@@ -3,6 +3,25 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script>
+/* Language choice. Only this root English page redirects; /ko/ never does.
+   pickLang decides from the browser's language list and the visitor's stored choice (localStorage "baton-lang"). No cookies, no network. */
+function pickLang(languages, stored) {
+  if (stored === 'en' || stored === 'ko') return stored;
+  for (var i = 0; i < (languages || []).length; i++) {
+    var l = String(languages[i]).toLowerCase();
+    if (/^ko(-|$)/.test(l)) return 'ko';
+    if (/^en(-|$)/.test(l)) return 'en';
+  }
+  return 'en';
+}
+try {
+  var stored = null;
+  try { stored = localStorage.getItem('baton-lang'); } catch (e) {}
+  var to = pickLang(navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language], stored);
+  if (to !== 'en') location.replace(to + '/' + location.hash);
+} catch (e) {}
+</script>
 <title>baton — pick up where you left off in Claude Code and Codex</title>
 <meta name="description" content="baton lets a new session start knowing how far the AI got, so you don't have to explain yesterday's work again. The handoff page is checked for secrets and personal paths the moment it is saved. It runs locally, it's free, and it needs no account.">
 <link rel="canonical" href="https://sulabo.github.io/baton/">
@@ -120,6 +139,23 @@ p { margin: 0; }
   opacity: 0; transform: translateY(4px); pointer-events: none; transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out); }
 .nav.is-scrolled:not(.cta-hidden) .nav-cta { opacity: 1; transform: none; pointer-events: auto; }
 .nav-cta:hover { background: var(--accent-hover); }
+
+/* ---------- language switcher (details/summary: opens and closes without JS) ---------- */
+.lang { position: relative; }
+.lang-switch > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-sm); font-weight: 500; color: var(--ink-2); white-space: nowrap;
+  padding: 6px 4px; border-radius: 6px; transition: color var(--dur-fast) var(--ease-out); }
+.lang-switch > summary::-webkit-details-marker { display: none; }
+.lang-switch > summary::after { content: ""; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); transition: transform var(--dur-fast) var(--ease-out); }
+.lang-switch[open] > summary::after { transform: translateY(1px) rotate(-135deg); }
+.lang-switch > summary:hover, .lang-switch[open] > summary { color: var(--ink); }
+.lang-short { display: none; }
+.lang-list { position: absolute; right: 0; top: calc(100% + 10px); min-width: 9rem; margin: 0; padding: 6px; list-style: none; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+.lang-list a { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding: 0.55rem 0.75rem; border-radius: 8px; }
+.lang-list a:hover { background: var(--field); }
+.lang-list a[aria-current="true"] { color: var(--ink); font-weight: 600; }
+.lang-list a[aria-current="true"]::after { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+.foot-links a[aria-current="true"] { color: var(--ink); font-weight: 600; }
+@media (max-width: 420px) { .nav-links { gap: var(--space-4); } .lang-cur { display: none; } .lang-short { display: inline; } } /* the switcher stays; it shows a short code */
 
 /* ---------- hero ---------- */
 .hero { position: relative; padding-top: clamp(120px, 16vw, 200px); padding-bottom: var(--section); }
@@ -423,7 +459,11 @@ html.lenis, html.lenis body { height: auto; }
     <ul class="nav-links">
       <li class="hide-sm"><a href="#how">How it works</a></li>
       <li class="hide-sm"><a href="#cost">Cost</a></li>
-      <li><a href="ko/" hreflang="ko" lang="ko">한국어</a></li>
+      <li class="lang"><details class="lang-switch"><summary aria-label="Language: English"><span class="lang-cur" lang="en">English</span><span class="lang-short" aria-hidden="true">EN</span></summary>
+        <ul class="lang-list">
+          <li><a href="./" hreflang="en" lang="en" data-lang="en" aria-current="true">English</a></li>
+          <li><a href="ko/" hreflang="ko" lang="ko" data-lang="ko">한국어</a></li>
+        </ul></details></li>
       <li class="hide-xs"><a href="https://github.com/sulabo/baton">GitHub</a></li>
       <li><a class="nav-cta" href="#install" tabindex="-1" id="navcta">Install</a></li>
     </ul>
@@ -665,7 +705,8 @@ html.lenis, html.lenis body { height: auto; }
         <li><a href="https://github.com/sulabo/baton">GitHub</a></li>
         <li><a href="https://github.com/sulabo/baton/releases">Releases</a></li>
         <li><a href="https://github.com/sulabo/baton/blob/main/CHANGELOG.md">Changelog</a></li>
-        <li><a href="ko/" hreflang="ko" lang="ko">한국어</a></li>
+        <li><a href="./" hreflang="en" lang="en" data-lang="en" aria-current="true">English</a></li>
+        <li><a href="ko/" hreflang="ko" lang="ko" data-lang="ko">한국어</a></li>
         <li><a href="https://github.com/sulabo/baton/blob/main/LICENSE">MIT License</a></li>
         <li><a href="mailto:msw0922@gmail.com">Contact</a></li>
       </ul>
@@ -679,6 +720,17 @@ html.lenis, html.lenis body { height: auto; }
   var root = document.documentElement;
   root.classList.add('js');
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // language switcher: remember the visitor's choice (so the English page stops redirecting), close on Esc or outside click
+  document.querySelectorAll('a[data-lang]').forEach(function (a) {
+    var save = function () { try { localStorage.setItem('baton-lang', a.dataset.lang); } catch (e) {} };
+    a.addEventListener('click', save); a.addEventListener('auxclick', save);
+  });
+  var langBox = document.querySelector('.lang-switch');
+  if (langBox) {
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && langBox.open) { langBox.open = false; langBox.querySelector('summary').focus(); } });
+    document.addEventListener('click', function (e) { if (langBox.open && !langBox.contains(e.target)) langBox.open = false; });
+  }
 
   // copy buttons
   document.querySelectorAll('.copy').forEach(function (b) {

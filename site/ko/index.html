@@ -124,6 +124,23 @@ p { margin: 0; }
 .nav.is-scrolled:not(.cta-hidden) .nav-cta { opacity: 1; transform: none; pointer-events: auto; }
 .nav-cta:hover { background: var(--accent-hover); }
 
+/* ---------- language switcher (details/summary: opens and closes without JS) ---------- */
+.lang { position: relative; }
+.lang-switch > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-sm); font-weight: 500; color: var(--ink-2); white-space: nowrap;
+  padding: 6px 4px; border-radius: 6px; transition: color var(--dur-fast) var(--ease-out); }
+.lang-switch > summary::-webkit-details-marker { display: none; }
+.lang-switch > summary::after { content: ""; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); transition: transform var(--dur-fast) var(--ease-out); }
+.lang-switch[open] > summary::after { transform: translateY(1px) rotate(-135deg); }
+.lang-switch > summary:hover, .lang-switch[open] > summary { color: var(--ink); }
+.lang-short { display: none; }
+.lang-list { position: absolute; right: 0; top: calc(100% + 10px); min-width: 9rem; margin: 0; padding: 6px; list-style: none; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+.lang-list a { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding: 0.55rem 0.75rem; border-radius: 8px; }
+.lang-list a:hover { background: var(--field); }
+.lang-list a[aria-current="true"] { color: var(--ink); font-weight: 600; }
+.lang-list a[aria-current="true"]::after { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+.foot-links a[aria-current="true"] { color: var(--ink); font-weight: 600; }
+@media (max-width: 420px) { .nav-links { gap: var(--space-4); } .lang-cur { display: none; } .lang-short { display: inline; } } /* the switcher stays; it shows a short code */
+
 /* ---------- hero ---------- */
 .hero { position: relative; padding-top: clamp(120px, 16vw, 200px); padding-bottom: var(--section); }
 .hero-grid { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 6fr); gap: clamp(32px, 6vw, 88px); align-items: center; }
@@ -457,7 +474,11 @@ body { word-break: keep-all; }
     <ul class="nav-links">
       <li class="hide-sm"><a href="#how">작동 방식</a></li>
       <li class="hide-sm"><a href="#cost">비용</a></li>
-      <li><a href="../" hreflang="en" lang="en">English</a></li>
+      <li class="lang"><details class="lang-switch"><summary aria-label="언어: 한국어"><span class="lang-cur" lang="ko">한국어</span><span class="lang-short" aria-hidden="true">KO</span></summary>
+        <ul class="lang-list">
+          <li><a href="../" hreflang="en" lang="en" data-lang="en">English</a></li>
+          <li><a href="./" hreflang="ko" lang="ko" data-lang="ko" aria-current="true">한국어</a></li>
+        </ul></details></li>
       <li class="hide-xs"><a href="https://github.com/sulabo/baton">GitHub</a></li>
       <li><a class="nav-cta" href="#install" tabindex="-1" id="navcta">설치</a></li>
     </ul>
@@ -700,7 +721,8 @@ body { word-break: keep-all; }
         <li><a href="https://github.com/sulabo/baton">GitHub</a></li>
         <li><a href="https://github.com/sulabo/baton/releases">릴리스</a></li>
         <li><a href="https://github.com/sulabo/baton/blob/main/CHANGELOG.md">변경 기록</a></li>
-        <li><a href="../" hreflang="en" lang="en">English</a></li>
+        <li><a href="../" hreflang="en" lang="en" data-lang="en">English</a></li>
+        <li><a href="./" hreflang="ko" lang="ko" data-lang="ko" aria-current="true">한국어</a></li>
         <li><a href="https://github.com/sulabo/baton/blob/main/LICENSE">MIT 라이선스</a></li>
         <li><a href="mailto:msw0922@gmail.com">연락하기</a></li>
       </ul>
@@ -714,6 +736,17 @@ body { word-break: keep-all; }
   var root = document.documentElement;
   root.classList.add('js');
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // language switcher: remember the visitor's choice (so the English page stops redirecting), close on Esc or outside click
+  document.querySelectorAll('a[data-lang]').forEach(function (a) {
+    var save = function () { try { localStorage.setItem('baton-lang', a.dataset.lang); } catch (e) {} };
+    a.addEventListener('click', save); a.addEventListener('auxclick', save);
+  });
+  var langBox = document.querySelector('.lang-switch');
+  if (langBox) {
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && langBox.open) { langBox.open = false; langBox.querySelector('summary').focus(); } });
+    document.addEventListener('click', function (e) { if (langBox.open && !langBox.contains(e.target)) langBox.open = false; });
+  }
 
   // copy buttons
   document.querySelectorAll('.copy').forEach(function (b) {

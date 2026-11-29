@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
-"""site/: 영어판과 한국어판(ko/)은 손으로 맞춘 두 벌이다. 요소 id·측정 숫자·서로 가리키는 링크가 갈라지면 실패한다."""
+"""site/: 영어판·한국어판(ko/)은 손으로 맞춘 두 벌이다. 요소 id·측정 숫자·서로 가리키는 링크가 갈라지면 실패한다."""
+import json
 import os
 import re
+import shutil
+import subprocess
 import unittest
+from html.parser import HTMLParser
+from urllib.parse import urljoin
 
 SITE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "site")
 
@@ -17,7 +22,7 @@ def measured_numbers(page):
     m = re.search(r'<section class="measured.*?</section>', page, re.S)
     assert m, "measured section not found"
     text = re.sub(r"<[^>]+>", " ", m.group(0))
-    return set(re.findall(r"\d[\d,]*", text))
+    return {t.rstrip(",") for t in re.findall(r"\d[\d,]*", text)}  # 문장부호 쉼표('712,')가 숫자에 붙지 않게
 
 
 class SitePagesTest(unittest.TestCase):
@@ -58,6 +63,97 @@ class SitePagesTest(unittest.TestCase):
                              (int(meta(page, "og:image:width")), int(meta(page, "og:image:height"))))
             self.assertEqual(meta(page, "og:url"), canon(page))
             self.assertEqual(meta(page, "twitter:card"), "summary_large_image")
+
+
+BASE = "https://sulabo.github.io/baton/"
+URLS = {"en": BASE, "ko": BASE + "ko/"}
+PAGES = {"en": ("index.html",), "ko": ("ko", "index.html")}
+
+
+class LinkCollector(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.tags = []  # (tag, attrs dict)
+
+    def handle_starttag(self, tag, attrs):
+        self.tags.append((tag, dict(attrs)))
+
+
+def tags_of(page):
+    c = LinkCollector()
+    c.feed(page)
+    c.close()
+    return c.tags
+
+
+class PageParseTest(unittest.TestCase):
+    def test_pages_parse_and_json_ld_loads(self):
+        for name, page in (("en", read("index.html")), ("ko", read("ko", "index.html"))):
+            tags_of(page)  # html.parser가 예외 없이 끝까지 읽는다
+            blocks = re.findall(r'<script type="application/ld\+json">(.*?)</script>', page, re.S)
+            self.assertGreaterEqual(len(blocks), 1, name)
+            for b in blocks:
+                json.loads(b)
+
+    def test_same_element_ids(self):
+        ids = lambda p: sorted(re.findall(r'\bid="([^"]+)"', p))
+        self.assertEqual(ids(read("index.html")), ids(read("ko", "index.html")))
+
+    def test_no_chinese_left_in_site(self):
+        for root, _, files in os.walk(SITE):
+            for f in files:
+                if f.endswith((".html", ".xml", ".txt")):
+                    text = open(os.path.join(root, f), encoding="utf-8").read()
+                    self.assertNotIn("zh" + "-Hans", text, f)  # 리터럴을 쪼개 쓴 건 이 파일이 grep에 걸리지 않게 하려는 것
+                    self.assertNotRegex(text, r'(?:href|loc)="?[^"\s<]*z' + 'h/', f)
+        self.assertFalse(os.path.exists(os.path.join(SITE, "zh")))
+
+
+class LanguageLinksTest(unittest.TestCase):
+    def test_hreflang_alternates_on_every_page(self):
+        want = {"en": BASE, "ko": BASE + "ko/", "x-default": BASE}
+        for name, parts in PAGES.items():
+            got = {a["hreflang"]: a["href"] for t, a in tags_of(read(*parts)) if t == "link" and a.get("rel") == "alternate"}
+            self.assertEqual(got, want, name)
+
+    def test_switcher_links_both_languages_and_marks_current(self):
+        for name, parts in PAGES.items():
+            page_url = URLS[name]
+            tags = tags_of(read(*parts))
+            links = [a for t, a in tags if t == "a" and "data-lang" in a]
+            for where in ("switcher", "footer"):
+                # 같은 두 링크가 스위처와 푸터에 한 번씩(문서 순서: 스위처 먼저)
+                chunk = links[:2] if where == "switcher" else links[2:]
+                self.assertEqual(len(chunk), 2, (name, where))
+                self.assertEqual({urljoin(page_url, a["href"]): a["hreflang"] for a in chunk},
+                                 {URLS["en"]: "en", URLS["ko"]: "ko"}, (name, where))
+                for a in chunk:
+                    self.assertEqual(a["lang"], a["hreflang"])
+                current = [a for a in chunk if a.get("aria-current")]
+                self.assertEqual([a["hreflang"] for a in current], [name], (name, where))
+            self.assertEqual(len(links), 4, name)
+
+
+def pick_lang_source():
+    m = re.search(r"function pickLang\(.*?\n}\n", read("index.html"), re.S)
+    assert m, "pickLang not found in site/index.html"
+    return m.group(0)
+
+
+class AutoLanguageTest(unittest.TestCase):
+    def test_only_the_root_page_redirects(self):
+        self.assertIn("location.replace", read("index.html"))
+        for parts in (("ko", "index.html"),):
+            self.assertNotIn("location.replace", read(*parts))
+            self.assertNotIn("pickLang", read(*parts))
+
+    @unittest.skipUnless(shutil.which("node"), "node가 없어 pickLang 동작 시험을 건너뜀(설치하면 실행된다)")
+    def test_pick_lang_cases(self):
+        cases = [(["ko-KR", "en"], None, "ko"), (["zh-CN"], None, "en"), (["en-US", "ko"], None, "en"),
+                 (["ja"], None, "en"), ([], None, "en"), (["ko-KR"], "en", "en"), (["en"], "ko", "ko"), (["en"], "zh", "en")]
+        js = pick_lang_source() + "\nconsole.log(JSON.stringify(%s.map(function (c) { return pickLang(c[0], c[1]); })));" % json.dumps([[c[0], c[1]] for c in cases])
+        out = subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout
+        self.assertEqual(json.loads(out), [c[2] for c in cases])
 
 
 ROOT = os.path.dirname(SITE)
