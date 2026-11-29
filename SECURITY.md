@@ -2,11 +2,11 @@
 
 ## Supported versions
 
-baton is in beta. Security fixes go into the latest release only.
+Security fixes go into the latest release only.
 
 | Version | Supported |
 |---|---|
-| Latest `1.0.0-beta.x` release | Yes |
+| Latest release | Yes |
 | Anything older | No — please upgrade |
 
 ## What counts as a security issue
