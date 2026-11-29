@@ -6,9 +6,9 @@
 ---
 
 ## 0. 지금 진행 중 (Day 0)
-- 홈페이지(`site/`) 다듬기 및 가격표 초안 반영 PR 작업 중
-- AEO 세팅 (`llms.txt`, FAQ 섹션, JSON-LD 구조화 데이터)
-- 무료 플러그인 디렉터리 등재 방식 확인 및 제출 준비
+- **홈페이지 다듬기 & AEO — PR #44 오픈 완료**: 비교표·가격표 초안, `llms.txt`, FAQ 섹션, JSON-LD 구조화 데이터를 담은 PR [#44](https://github.com/sulabo/baton/pull/44)(`feat/site-aeo-polish`)가 CI 7/7 통과(2026-11-29 16:48 KST 기준) 상태로 **머지 대기** 중
+- **디렉터리 6곳 방식 실사·복붙 키트 작성 완료**: 6곳 모두 계정이나 결제 없이 지금 바로 제출할 수는 없다는 결론. 곳별 제출 방식·필요 조건·바로 붙여넣을 카피를 [DIRECTORY-KIT.md](DIRECTORY-KIT.md)에 정리
+- **다음 한 수**: PR #44 머지 → `sulabo` GitHub 계정으로 `claudepluginhub` URL 제출(30초). 나머지는 자동 수집을 기다리거나 Claude 유료 플랜 전환 후 진행
 
 ---
 
@@ -19,7 +19,12 @@
 - [ ] **사이트 방문 분석 연결**: 랜딩 페이지 방문 및 설치 클릭 이벤트 추적
 - [ ] **PR #4 머지 & 보안 제보 탭 켜기**: 저장소 Security 탭 "Report a vulnerability" 활성화
 - [ ] **표준 문구 통일**: 제목·H1·description·문서 첫 문장을 동일 포지션 문구로 정렬
-- [ ] **무료 플러그인 디렉터리 5곳 등재**: `claudepluginhub.com`, `flowy.sh`, `claudemarket.ai`, `codeagent.directory`, `skills.branolabs.com` 등
+- [ ] **무료 플러그인 디렉터리 6곳 등재**: 실사 결과대로([DIRECTORY-KIT.md](DIRECTORY-KIT.md)) 곳별로 다르게 진행
+  - `claudepluginhub.com` — **GitHub 로그인 후 URL 제출**: `https://www.claudepluginhub.com/tools/submit-plugin`에서 `sulabo`로 로그인 → `https://github.com/sulabo/baton` 한 줄 넣기. 통과하면 Verified owner 배지·설명 수정 권한
+  - `flowy.sh` · `codeagent.directory` — **자동 크롤링, 제출 폼 없음**: `.claude-plugin/marketplace.json`이 크롤 대상이라 등재되면 자동 반영. flowy는 `/listings/sulabo-baton` 404(2026-11-29). codeagent의 스킬·서브에이전트 목록은 **별 50개** 조건이라 현재 미자격
+  - `claudemarket.ai` — **$29 1회 결제 필요**: 48시간 내 게시·환불 보장. 결제 여부 결정 필요
+  - `claude.com/marketplace/plugins`(Anthropic 공식) · `skills.branolabs.com` — **유료 Claude 플랜(Pro/Max/Ultra/Team/Enterprise) + 조직(`sulabo`) 소유** 조건. Free 계정은 제출 불가이므로 **플랜 전환 후 진행**. branolabs는 Anthropic 카탈로그를 다시 읽는 구조라 공식 등재 뒤 자동 반영
+  - 하지 않을 것: 여러 계정 반복 제출, 별·설치 수 구매, 지금 유료 슬롯 결제
 - [ ] **대기자(Waitlist) 폼 연결**: 결제 버튼 없이 이메일 등록 테스트
 - [ ] **커뮤니티 답글 10개**: `r/ClaudeAI`, `r/cursor`, Hacker News 등에 컨텍스트 유실 질문 맞춤 답글
 
