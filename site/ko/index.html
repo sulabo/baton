@@ -5,8 +5,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>baton — Claude Code와 Codex를 위한 검사형 세션 인계</title>
-<meta name="description" content="baton은 Claude Code와 Codex를 위한 검사형 세션 인계 플러그인이에요. AI 코딩 에이전트가 새 대화마다 프로젝트를 처음부터 다시 읽지 않게 해요. 작업이 끝나면 한 장짜리 HANDOFF.md를 남기고, 저장하는 순간 비밀값과 빠진 항목을 검사하고, 다음 대화는 그 한 장에서 시작해요. 로컬에서 돌고, 무료고, 계정이 필요 없어요.">
+<title>baton — Claude Code와 Codex에서 어제 하던 일을 바로 이어서</title>
+<meta name="description" content="baton은 새 대화에서도 AI가 어디까지 했는지 알고 시작하게 해요. 어제 한 일을 다시 설명하지 않아도 돼요. 그 한 장은 저장하는 순간 비밀값과 개인 경로를 검사해요. 로컬에서 돌고, 무료고, 계정이 필요 없어요.">
 <link rel="canonical" href="https://sulabo.github.io/baton/ko/">
 <link rel="alternate" hreflang="en" href="https://sulabo.github.io/baton/">
 <link rel="alternate" hreflang="ko" href="https://sulabo.github.io/baton/ko/">
@@ -17,8 +17,8 @@
 <meta property="og:locale" content="ko_KR">
 <meta property="og:locale:alternate" content="en_US">
 <meta property="og:url" content="https://sulabo.github.io/baton/ko/">
-<meta property="og:title" content="baton — Claude Code와 Codex를 위한 검사형 세션 인계">
-<meta property="og:description" content="Claude Code와 Codex를 위한 검사형 세션 인계. 저장할 때 검사하는 한 장짜리 HANDOFF.md로 다음 대화는 멈춘 곳에서 시작하고, 다시 읽지 않아요. 로컬에서 돌고, 무료고, 계정이 필요 없어요.">
+<meta property="og:title" content="baton — Claude Code와 Codex에서 어제 하던 일을 바로 이어서">
+<meta property="og:description" content="새 대화에서도 AI가 어디까지 했는지 알고 시작해요. 그 한 장은 저장할 때 비밀값과 개인 경로를 검사해요. 로컬에서 돌고, 무료고, 계정이 필요 없어요.">
 <meta property="og:image" content="https://sulabo.github.io/baton/og-ko.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -36,7 +36,7 @@
  * motion: entrance blur+rise (one curve) · relay line draw · nav morph · sticky 3-step story · drift rows stagger · reduced-motion = off
  * studied: yes · DNA-source: url + browser capture · pre-emit critique: P4 H4 E4 S5 R4 V4
  */
-/* Layout: one message per screen; asymmetric hero, sticky three-step story, dark measured band, centred install, FAQ, statement footer. */
+/* Layout: one message per screen; asymmetric hero, sticky three-step story, four strength cards, dark cost band, try-it-first, centred install, FAQ, statement footer. */
 /* 웹 글꼴이 오기 전 대체 글꼴의 폭을 맞춘다 — 글꼴이 바뀔 때 제목 줄바꿈이 달라져 히어로 카드가 밀리던 것(CLS 0.22, Lighthouse 원인 "Web font loaded").
  * 값은 같은 본문 4,000자를 두 글꼴로 잰 폭 비율(2026-11-23, Chrome). 최종 화면은 그대로다. */
 @font-face { font-family: "Zilla Slab Fallback"; src: local("Georgia"); size-adjust: 96.79%; ascent-override: 97.12%; descent-override: 26.86%; line-gap-override: 0%; }
@@ -128,11 +128,6 @@ p { margin: 0; }
 .hero { position: relative; padding-top: clamp(120px, 16vw, 200px); padding-bottom: var(--section); }
 .hero-grid { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 6fr); gap: clamp(32px, 6vw, 88px); align-items: center; }
 .hero-copy { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); min-width: 0; }
-.pill { justify-self: start; display: inline-flex; align-items: center; gap: 8px; max-width: 100%; font-size: var(--text-xs); font-weight: 500; color: var(--ink-2);
-  border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px 4px 4px; background: var(--card); text-decoration: none; transition: border-color var(--dur-fast) var(--ease-out); }
-.pill:hover { border-color: var(--ink-quiet); }
-.pill b { flex: none; white-space: nowrap; font-weight: 600; color: var(--on-accent); background: var(--accent); border-radius: 999px; padding: 2px 8px; }
-.pill span { min-width: 0; overflow-wrap: anywhere; }
 .hero h1 { font-size: var(--text-display); line-height: 1.02; letter-spacing: -0.035em; }
 .install { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-6); align-items: center; }
 .cmd { display: flex; align-items: center; gap: 10px; min-width: 0; max-width: 100%; font: 400 var(--text-sm)/1.3 var(--font-mono); color: var(--ink);
@@ -166,19 +161,12 @@ p { margin: 0; }
 .out .w { color: var(--warn); }
 .fresh { display: inline-flex; align-items: center; gap: 6px; }
 .fresh i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); display: inline-block; }
-.table-wrap { overflow-x: auto; }
-.drift { width: 100%; border-collapse: collapse; font-family: var(--font-mono); font-size: var(--text-xs); line-height: 1.5; font-variant-numeric: tabular-nums; }
-.drift th { text-align: left; font-weight: 500; color: var(--ink-3); padding: 10px 16px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-.drift td { padding: 10px 16px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-.drift tr:last-child td { border-bottom: 0; }
-.v-re { color: var(--warn); }
-.v-fresh { color: var(--ok); }
 .summary { padding: 12px 16px; border-top: 1px solid var(--line); font-family: var(--font-mono); font-size: var(--text-xs); color: var(--ink-2); }
 
 /* ---------- pin: hero stays while the problem band covers it ---------- */
 .pin { position: relative; }
-.problem, .story, .mapsec, .measured, .diff, .get, .faq, .foot { position: relative; z-index: 1; }
-.story, .mapsec, .diff, .kit, .get, .faq, .foot { background: var(--paper); }
+.problem, .story, .strengths, .measured, .trysec, .get, .faq, .foot { position: relative; z-index: 1; }
+.story, .strengths, .trysec, .get, .faq, .foot { background: var(--paper); }
 @media (min-width: 900px) { .js .pin > .hero { position: sticky; top: 0; z-index: 0; } }
 .hero-fade { transform-origin: 50% 30%; will-change: opacity, transform, filter; }
 
@@ -208,9 +196,6 @@ html.lenis, html.lenis body { height: auto; }
   background: linear-gradient(to right, var(--ink-quiet) 0 var(--c, 100%), var(--accent) var(--c, 100%) 100%); }
 .cost-v { justify-self: end; font: 400 clamp(1.25rem, 1rem + 0.8vw, 1.625rem)/1 var(--font-display); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--ink); white-space: nowrap; }
 .cost-nudge { max-width: 34em; font-size: var(--text-sm); color: var(--ink-2); }
-.flip { display: grid; gap: var(--space-1); padding-top: var(--space-4); border-top: 1px solid var(--line); }
-.flip-n { font: 400 clamp(1.5rem, 1.15rem + 1.2vw, 2.125rem)/1.15 var(--font-display); letter-spacing: -0.02em; color: var(--ink); }
-.flip-t { font-size: var(--text-sm); color: var(--ink-2); }
 
 /* ---------- story (Sol-style: pinned stage, sliding step track, sliding panel strip) ---------- */
 .story { position: relative; }
@@ -243,17 +228,6 @@ html.lenis, html.lenis body { height: auto; }
   .js .strip .panel { margin: 0; height: var(--panel-h, 420px); display: grid; align-items: center; padding: 2px; }
 }
 
-/* ---------- index (concept map) ---------- */
-.mapsec { padding-block: var(--section); }
-.map-grid { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 6fr); gap: clamp(32px, 6vw, 88px); align-items: start; }
-.map-copy { display: grid; gap: var(--space-6); }
-.facts { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-4); border-top: 1px solid var(--line); }
-.facts li { display: grid; grid-template-columns: minmax(0, 9rem) minmax(0, 1fr); gap: var(--space-4); padding-top: var(--space-4); border-bottom: 1px solid var(--line); padding-bottom: var(--space-4); }
-.facts b { font-weight: 600; }
-.facts span { color: var(--ink-2); }
-.drift tbody tr { transition: opacity var(--dur-mid) var(--ease-out), transform var(--dur-mid) var(--ease-out); }
-.armed .drift tbody tr { opacity: 0; transform: translateY(8px); }
-
 /* ---------- measured (night band) ---------- */
 .measured { color: var(--night-ink); background: linear-gradient(180deg, var(--paper) 0, var(--night) 240px, var(--night) 42%, var(--night-2) 72%, var(--night-3) calc(100% - 260px), var(--paper) 100%); padding-block: calc(var(--section) + 200px) calc(var(--section) + 220px); }
 .measured h2 { color: var(--night-ink); }
@@ -268,32 +242,12 @@ html.lenis, html.lenis body { height: auto; }
 .stat p { color: var(--night-ink-2); max-width: 42ch; }
 .stat .scope { font-size: var(--text-xs); color: var(--night-ink-2); }
 .measured a { color: var(--night-ink); }
+.measured-head .scope { font-size: var(--text-xs); color: var(--night-ink-2); max-width: 46em; }
+.measured-foot { margin-top: var(--space-8); font-size: var(--text-sm); color: var(--night-ink-2); }
 
 /* ---------- different ---------- */
-.diff { padding-block: var(--section); }
-.diff-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(32px, 6vw, 88px); }
-.diff ol { list-style: none; margin: 0; padding: 0; display: grid; border-top: 1px solid var(--line); }
-.diff li { padding: var(--space-6) 0; border-bottom: 1px solid var(--line); display: grid; gap: var(--space-2); }
-.diff li p { color: var(--ink-2); }
-.kit { padding-block: var(--section); }
-.kit ol { list-style: none; margin: 0; padding: 0; display: grid; border-top: 1px solid var(--line); }
-.kit li { padding: var(--space-6) 0; border-bottom: 1px solid var(--line); display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: var(--space-2) var(--space-6); align-items: center; }
-.kit-mark { display: block; height: 2.7rem; width: auto; max-width: 100%; align-self: center; }
-.kit li p { color: var(--ink-2); }
-.kit li .how { font-size: var(--text-sm); color: var(--ink-3); margin-top: var(--space-1); }
-.kit .aside { font-size: var(--text-sm); color: var(--ink-3); margin-top: var(--space-6); max-width: 60ch; }
-@media (max-width: 640px) { .kit li { grid-template-columns: minmax(0, 1fr); } .kit-mark { height: 2.3rem; } }
-.diff .aside { font-size: var(--text-sm); color: var(--ink-3); margin-top: var(--space-6); max-width: 60ch; }
-
-/* ---------- hero proofs ---------- */
-.proofs { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3) var(--space-6); }
-.proofs li { display: grid; grid-template-columns: 8px minmax(0, 1fr); gap: 10px; align-items: start; font-size: var(--text-sm); line-height: 1.5; color: var(--ink-2); }
-.proofs li::before { content: ""; width: 6px; height: 6px; margin-top: 0.6em; border-radius: 50%; background: var(--accent); }
-.proofs b { display: block; font-weight: 600; color: var(--ink); }
-@media (max-width: 640px) { .proofs { grid-template-columns: minmax(0, 1fr); } }
 
 /* ---------- 비교 표 ---------- */
-.diff-head { display: grid; gap: var(--space-4); max-width: 44rem; margin-bottom: var(--space-12); }
 .cmp-wrap { overflow-x: auto; border-top: 1px solid var(--line); }
 .cmp { width: 100%; min-width: 700px; border-collapse: collapse; font-size: var(--text-sm); line-height: 1.55; }
 .cmp caption { caption-side: bottom; text-align: left; padding-top: var(--space-3); font-size: var(--text-xs); color: var(--ink-3); }
@@ -310,6 +264,24 @@ html.lenis, html.lenis body { height: auto; }
 .keeps li { display: grid; gap: var(--space-2); align-content: start; padding-top: var(--space-6); }
 .keeps p { font-size: var(--text-sm); color: var(--ink-2); }
 @media (max-width: 899px) { .keeps { grid-template-columns: minmax(0, 1fr); gap: 0; } .keeps li { border-bottom: 1px solid var(--line); padding-bottom: var(--space-4); } }
+
+/* ---------- strengths ---------- */
+.strengths { padding-block: var(--section); }
+.strengths-head { display: grid; gap: var(--space-4); max-width: 44rem; margin-bottom: var(--space-12); }
+.cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-6); }
+.cards li { padding: var(--space-8); display: grid; gap: var(--space-3); align-content: start; }
+.cards p { color: var(--ink-2); max-width: 40em; }
+.cards p.note { color: var(--ink-3); }
+
+/* ---------- try it first ---------- */
+.trysec { padding-block: var(--section); }
+.try-grid { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 6fr); gap: clamp(32px, 6vw, 88px); align-items: start; }
+.try-copy { display: grid; gap: var(--space-6); }
+.facts { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-4); border-top: 1px solid var(--line); }
+.facts li { display: grid; grid-template-columns: minmax(0, 9rem) minmax(0, 1fr); gap: var(--space-4); padding-top: var(--space-4); border-bottom: 1px solid var(--line); padding-bottom: var(--space-4); }
+.facts b { font-weight: 600; }
+.facts span { color: var(--ink-2); }
+.trysec .row .cmd { margin-top: var(--space-2); }
 
 /* ---------- install ---------- */
 .get { padding-block: var(--section); text-align: center; }
@@ -352,7 +324,8 @@ html.lenis, html.lenis body { height: auto; }
 
 @media (max-width: 359px) { .nav-links li.hide-xs { display: none; } } /* 언어 링크와 설치 버튼이 들어갈 자리 */
 @media (max-width: 899px) {
-  .hero-grid, .problem-inner, .story-grid, .map-grid, .diff-grid { grid-template-columns: minmax(0, 1fr); }
+  .hero-grid, .problem-inner, .story-grid, .try-grid { grid-template-columns: minmax(0, 1fr); }
+  .cards { grid-template-columns: minmax(0, 1fr); }
   .nav-links li.hide-sm { display: none; }
   .relay { display: none; }
   .steps { gap: var(--space-16); }
@@ -365,7 +338,6 @@ html.lenis, html.lenis body { height: auto; }
   html { scroll-behavior: auto; }
   .js .enter, .js .relay { animation: none; }
   *, *::before, *::after { transition-duration: 1ms !important; }
-  .armed .drift tbody tr { opacity: 1; transform: none; }
 }
 /* 한국어판: 한글은 Pretendard(라틴 글자는 영어판 글꼴 그대로), 낱말 중간에서 줄을 바꾸지 않는다 */
 body { word-break: keep-all; }
@@ -374,7 +346,7 @@ body { word-break: keep-all; }
 .lede { max-width: 30em; }
 .step p { max-width: 30em; }
 .stat p { max-width: 30em; }
-.diff .aside { max-width: 36em; }
+.cards p { max-width: 30em; }
 .tabpanel .note { max-width: 32em; }
 .faq details p { max-width: 36em; }
 .foot-statement { max-width: 15em; }
@@ -389,19 +361,22 @@ body { word-break: keep-all; }
       "@type": "SoftwareApplication",
       "@id": "https://sulabo.github.io/baton/ko/#software",
       "name": "baton",
-      "alternateName": "baton — Claude Code와 Codex를 위한 검사형 세션 인계",
+      "alternateName": "baton — Claude Code와 Codex에서 어제 하던 일을 바로 이어서",
       "url": "https://sulabo.github.io/baton/ko/",
-      "description": "baton은 Claude Code와 Codex를 위한 검사형 세션 인계 플러그인이에요. AI 코딩 에이전트가 새 대화마다 프로젝트를 처음부터 다시 읽지 않게 해요. 한 장짜리 HANDOFF.md를 저장하는 순간 비밀값·홈 경로·길이·필수 항목을 검사하고, 이어서 하자고 할 때 다음 대화에 나이와 그 뒤 커밋 수를 첫 줄에 붙여 넣어요. 개념 지도(CONCEPTS.md)가 개념마다 파일과 마지막 확인 커밋을 기록해서, /drift는 바뀐 개념만 보여 줘요. 무료(MIT), 계정 없음. 훅은 네트워크 요청을 하지 않고, 릴레이 엔진은 claude와 codex를 실행해 각자의 모델을 불러요.",
+      "description": "baton은 새 대화에서도 AI가 어디까지 했는지 알고 시작하게 해요. 어제 한 일을 다시 설명하지 않아도 돼요. 한 장짜리 HANDOFF.md를 저장하는 순간 비밀번호·개인 경로·길이·필수 항목을 검사하고, 이어서 하자고 할 때 다음 대화에 날짜와 그 뒤 커밋 수를 첫 줄에 붙여 넣어요. 개념 지도(CONCEPTS.md)가 개념마다 파일과 마지막 확인 커밋을 기록해서, /drift는 바뀐 개념만 보여 줘요. 릴레이 엔진은 Claude가 사용 한도에 걸리면 Codex로 일을 넘겨요. /cost-check는 지난 30일을 계산상으로 따져 봐요. 무료(MIT), 계정 없음. 훅은 네트워크 요청을 하지 않아요(스크립트 검색 결과, 실행 추적은 아님). 릴레이 엔진은 claude와 codex를 실행하고, 둘은 각자의 모델을 불러요.",
       "applicationCategory": "DeveloperApplication",
       "applicationSubCategory": "AI 코딩 에이전트 플러그인",
       "operatingSystem": "macOS, Linux",
-      "softwareVersion": "1.0.4",
+      "softwareVersion": "1.1.1",
       "license": "https://github.com/sulabo/baton/blob/main/LICENSE",
       "codeRepository": "https://github.com/sulabo/baton",
       "downloadUrl": "https://github.com/sulabo/baton",
       "installUrl": "https://sulabo.github.io/baton/ko/#install",
       "isAccessibleForFree": true,
-      "inLanguage": ["ko", "en"],
+      "inLanguage": [
+        "ko",
+        "en"
+      ],
       "offers": {
         "@type": "Offer",
         "name": "Free (로컬 플러그인, MIT)",
@@ -411,8 +386,10 @@ body { word-break: keep-all; }
       "featureList": [
         "HANDOFF.md를 200줄·8,700자 안으로 씀",
         "저장하는 순간 검사: 길이, 필수 항목, 비밀값, 홈 경로, 개인 단어",
-        "이어서 하자고 할 때 대화당 한 번, 나이와 그 뒤 커밋 수와 함께 넣음",
+        "이어서 하자고 할 때 대화당 한 번, 날짜와 그 뒤 커밋 수와 함께 넣음",
         "개념 지도(CONCEPTS.md)와 /drift로 바뀐 개념만 다시 봄",
+        "릴레이 엔진: Claude가 사용 한도에 걸리면 Codex로 넘기고, 나중에 새 Claude 대화로 돌아옴",
+        "/cost-check: 지난 30일 Claude Code 대화를 계산상으로 따져 봄(읽기만 함)",
         "계정 없음. 훅은 네트워크 요청을 하지 않아요(스크립트 검색 결과, 실행 추적은 아님). 릴레이 엔진은 claude와 codex를 실행하고, 둘은 각자의 모델을 불러요"
       ],
       "publisher": {
@@ -428,63 +405,43 @@ body { word-break: keep-all; }
       "mainEntity": [
         {
           "@type": "Question",
-          "name": "baton이 인터넷으로 무언가를 보내나요?",
-          "acceptedAnswer": {"@type": "Answer", "text": "훅은 내 컴퓨터에서 도는 Python·셸 스크립트예요. 스크립트를 검색해 보니 네트워크 호출은 없었어요(실행 중에 추적한 건 아니에요). ~/.cache/baton에 작은 기록을 남기지만, 프롬프트 내용은 저장하지 않아요. 릴레이 엔진은 예외예요. claude와 codex를 실행하고, 둘은 각자의 모델을 불러요. 내 요청과 호출마다의 출력은 <저장소>/.baton/에, Codex의 세션 기록은 ~/.cache/baton/relay/codex-home/에 남아요."}
+          "name": "인터넷으로 무언가를 보내나요?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "훅은 아무것도 보내지 않아요. 내 컴퓨터에서만 돌고, 스크립트에 네트워크 호출이 없어요(코드를 검색해 확인했어요. 실행 중에 추적한 건 아니에요). 프롬프트 내용도 저장하지 않아요. 릴레이 엔진만 예외예요. claude와 codex를 실행해서, 각자의 모델을 불러요."
+          }
         },
         {
           "@type": "Question",
-          "name": "토큰이 줄어드나요?",
-          "acceptedAnswer": {"@type": "Answer", "text": "실험에서는 진행 상황을 물을 때 40–54% 줄었어요. 실제 사용에서는 아직 줄지 않았어요. 조건은 위의 지금까지 잰 것에 있어요."}
-        },
-        {
-          "@type": "Question",
-          "name": "/compact나 /resume과 뭐가 달라요?",
-          "acceptedAnswer": {"@type": "Answer", "text": "/compact는 지금 대화를 요약해서 이어 가고, /resume은 지난 대화를 다시 열어요. 둘 다 대화 하나를 계속 이어 가요. baton은 새 대화를 열 때 쓰고, 다음 대화에 직접 읽고 고칠 수 있는 한 장을 건네요. 작업이 끝난 시점에서 맞대 본 실험에서는 둘 다 다음 작업을 맞게 이어 갔고, 인계서 쪽 비용이 /compact의 약 1.7배였어요. 미리 정한 판정 규칙은 저장소 2곳이 있어야 해서 판정을 내리지 못했어요."}
-        },
-        {
-          "@type": "Question",
-          "name": "어떤 말을 하면 인계서가 들어가나요?",
-          "acceptedAnswer": {"@type": "Answer", "text": "이어서, 어디까지, 인계, handoff 같은 말이 프롬프트에 있으면 들어가요. 그런 말이 없으면 넣지 않아요. 이런 말은 /baton-setup에서 더 추가할 수 있어요."}
-        },
-        {
-          "@type": "Question",
-          "name": "DECISIONS.md가 꼭 있어야 하나요?",
-          "acceptedAnswer": {"@type": "Answer", "text": "아니요. 파일이 바뀌었는지는 git 기록만으로 알 수 있어요. 다만 결정 기록이 없으면 정했는데 아직 안 만든 것은 찾지 못하고, 파일이 없는 개념도 추적하지 않아요."}
+          "name": "계정이 필요한가요?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "아니요. 계정이나 로그인 없이 무료로 쓸 수 있어요."
+          }
         },
         {
           "@type": "Question",
           "name": "내 파일을 바꾸나요?",
-          "acceptedAnswer": {"@type": "Answer", "text": "네, HANDOFF.md는 바뀔 수 있어요. Claude Code에서는 파일을 3개 이상 고치거나, 대화가 25만·45만 토큰을 넘은 그 턴에, 마지막 인계서 뒤에 한 일이 있으면 baton이 AI에게 이 파일을 갱신하라고 해요. BATON_HANDOFF_AUTO=off로 끌 수 있어요. CONCEPTS.md는 요청할 때만 써요. 훅이 직접 파일을 고치지는 않고, 커밋도 하지 않아요."}
-        },
-        {
-          "@type": "Question",
-          "name": "계정이나 인터넷이 필요한가요?",
-          "acceptedAnswer": {"@type": "Answer", "text": "계정도 로그인도 필요 없어요. 훅은 네트워크 요청을 하지 않고(스크립트를 검색한 결과이고, 실행 중에 추적한 건 아니에요) ~/.cache/baton에 작은 기록을 남겨요. 릴레이 엔진은 예외예요. claude와 codex를 실행하고, 둘은 각자의 모델을 부르니 그때는 인터넷이 필요해요."}
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "네, HANDOFF.md는 바뀔 수 있어요. Claude Code에서는 파일을 3개 이상 고쳤을 때, 그리고 대화가 25만·45만 토큰을 넘었고 그 턴에 마지막 인계서 뒤에 한 일이 있을 때 AI에게 인계서를 고쳐 달라고 해요. 알림만 받고 싶으면 BATON_HANDOFF_AUTO=off로 꺼요. CONCEPTS.md는 요청할 때만 써요. 훅이 직접 파일을 고치거나 커밋하지는 않아요."
+          }
         },
         {
           "@type": "Question",
           "name": "Codex에서도 되나요?",
-          "acceptedAnswer": {"@type": "Answer", "text": "네, 스킬 모드로 돼요. Claude Code에서는 훅과 슬래시 명령을 다 쓰고, Codex에서는 스킬이 같은 검사와 같은 파일 쓰기를 해요. 훅은 신뢰함으로 표시한 뒤에만 돌아가요."}
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "네. Codex에서는 스킬이 같은 검사를 하고 같은 파일을 써요. 훅은 '신뢰함'으로 표시하면 켜져요. 릴레이 엔진은 Claude가 한도에 걸리면 Codex로 일을 넘겨요."
+          }
         },
         {
           "@type": "Question",
-          "name": "claude-mem과 뭐가 달라요?",
-          "acceptedAnswer": {"@type": "Answer", "text": "하는 일이 달라서 같이 쓸 수 있어요. claude-mem은 대화를 알아서 기록하고 다음 대화에 지난 기록의 색인을 먼저 보여 줘요. baton은 작업이 끝날 때 AI가 한 장을 쓰게 하고, 그 장을 저장하는 순간 검사하고, 첫 줄에 나이를 적어요."}
-        },
-        {
-          "@type": "Question",
-          "name": "인계서에는 뭐가 들어가요?",
-          "acceptedAnswer": {"@type": "Answer", "text": "짧은 여덟 칸이에요. 목표와 완료 조건, 확인된 사실과 결정(직접 본 것은 [V], 기억만 하는 것은 [?]), 관련 파일·심볼, 이미 한 변경, 실패한 접근법, 검증 증거, 남은 리스크와 다음 행동, 승격 후보. 첫 줄은 작성일이고, 200줄·8,700자 안으로 써요."}
-        },
-        {
-          "@type": "Question",
-          "name": "한도에 걸렸을 때 이어서 하려면?",
-          "acceptedAnswer": {"@type": "Answer", "text": "인계서를 써 달라고 하고 새 대화를 열어 어디까지 했지라고 물으면 돼요. Claude Code에서는 25만 토큰, 45만 토큰을 넘은 그 턴에, 마지막 인계서 뒤에 한 일이 있으면 baton이 먼저 인계서를 써 두게 해요."}
-        },
-        {
-          "@type": "Question",
-          "name": "팀용은 나왔나요?",
-          "acceptedAnswer": {"@type": "Answer", "text": "아직이에요. 지금도 인계서는 저장소 안의 파일이라, 팀이 커밋하고 리뷰에서 읽고 CI에서 검사할 수는 있어요."}
+          "name": "한국어와 영어 둘 다 쓸 수 있나요?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "네. 컴퓨터 언어가 한국어면 한국어로 나와요. BATON_LANG을 ko나 en으로 정하면 직접 고를 수 있어요. \"이어서\", \"어디까지 했지?\" 같은 말을 하면 인계서가 들어가요. 이런 말은 /baton-setup에서 더 추가할 수 있어요."
+          }
         }
       ]
     }
@@ -499,7 +456,7 @@ body { word-break: keep-all; }
     <a class="wordmark" href="#top" aria-label="baton, 맨 위로"><svg viewBox="0 0 100 50" aria-hidden="true"><path d="M66.87 12.32 C67.41 12.12 67.95 11.93 68.51 11.77 C69.07 11.60 69.64 11.45 70.21 11.33 C70.79 11.20 71.38 11.10 71.98 11.02 C72.58 10.95 73.18 10.89 73.80 10.87 C74.41 10.85 75.03 10.85 75.66 10.89 C76.28 10.93 76.91 11.00 77.54 11.11 C78.16 11.22 78.80 11.36 79.42 11.55 C80.04 11.73 80.66 11.95 81.27 12.21 C81.87 12.47 82.47 12.77 83.05 13.11 C83.63 13.46 84.19 13.84 84.72 14.27 C85.25 14.69 85.77 15.16 86.24 15.66 C86.71 16.16 87.16 16.70 87.56 17.28 C87.95 17.85 88.32 18.46 88.63 19.09 C88.93 19.72 89.20 20.39 89.41 21.07" fill="none" stroke="var(--accent)" stroke-width="8" stroke-linecap="round"/><path d="M89.41 28.93 C89.09 29.98 88.62 31.01 88.06 31.94 C87.51 32.87 86.82 33.74 86.08 34.51 C85.34 35.27 84.49 35.95 83.62 36.53 C82.75 37.10 81.81 37.58 80.86 37.96 C79.92 38.34 78.93 38.61 77.96 38.81 C76.99 39.01 76.00 39.10 75.03 39.13 C74.07 39.17 73.11 39.11 72.18 39.00 C71.25 38.90 70.33 38.71 69.45 38.49 C68.57 38.27 67.71 37.99 66.88 37.68 C66.04 37.37 65.24 37.01 64.47 36.62 C63.69 36.24 62.94 35.82 62.22 35.39 C61.49 34.95 60.79 34.49 60.11 34.01 C59.43 33.54 58.78 33.04 58.14 32.54 C57.50 32.03 56.88 31.51 56.27 30.98 C55.66 30.46 55.07 29.92 54.49 29.38 C53.90 28.84 53.33 28.29 52.77 27.74 C52.20 27.19 51.64 26.64 51.08 26.08 C50.53 25.53 49.97 24.97 49.42 24.42 C48.86 23.86 48.30 23.31 47.74 22.75 C47.18 22.20 46.61 21.65 46.03 21.11 C45.46 20.57 44.87 20.02 44.27 19.49 C43.67 18.96 43.06 18.44 42.43 17.92 C41.80 17.41 41.16 16.91 40.49 16.42 C39.83 15.94 39.14 15.46 38.43 15.01 C37.72 14.56 36.99 14.13 36.23 13.73 C35.46 13.33 34.68 12.95 33.86 12.62 C33.05 12.28 32.21 11.97 31.34 11.72 C30.47 11.47 29.57 11.26 28.66 11.11 C27.74 10.97 26.79 10.87 25.83 10.86 C24.88 10.85 23.90 10.90 22.92 11.04 C21.95 11.18 20.96 11.40 20.00 11.73 C19.04 12.05 18.08 12.46 17.18 12.98 C16.28 13.50 15.40 14.12 14.62 14.83 C13.83 15.53 13.09 16.35 12.47 17.24 C11.85 18.12 11.31 19.11 10.92 20.13 C10.53 21.14 10.24 22.25 10.10 23.34 C9.97 24.43 9.97 25.57 10.10 26.66 C10.24 27.75 10.52 28.86 10.92 29.87 C11.31 30.89 11.85 31.88 12.47 32.76 C13.09 33.65 13.83 34.46 14.61 35.17 C15.40 35.88 16.28 36.50 17.18 37.02 C18.08 37.54 19.04 37.95 20.00 38.27 C20.96 38.60 21.95 38.82 22.92 38.96 C23.89 39.10 24.88 39.15 25.83 39.14 C26.79 39.13 27.74 39.03 28.65 38.89 C29.57 38.74 30.47 38.53 31.34 38.28 C32.21 38.03 33.05 37.72 33.86 37.38 C34.68 37.05 35.46 36.67 36.23 36.27 C36.99 35.87 37.72 35.44 38.43 34.99 C39.14 34.54 39.82 34.06 40.49 33.58 C41.16 33.09 41.80 32.59 42.43 32.08 C43.06 31.56 43.67 31.04 44.27 30.51 C44.87 29.98 45.45 29.43 46.03 28.89 C46.61 28.35 47.18 27.80 47.74 27.25 C48.30 26.69 48.86 26.14 49.42 25.58 C49.97 25.03 50.53 24.47 51.08 23.92 C51.64 23.36 52.20 22.81 52.77 22.26 C53.33 21.71 53.90 21.16 54.49 20.62 C55.07 20.08 55.66 19.54 56.27 19.02 C56.88 18.49 57.50 17.97 58.14 17.47 C58.78 16.96 59.43 16.46 60.11 15.99 C60.79 15.51 61.49 15.05 62.22 14.61 C62.94 14.18 63.69 13.76 64.47 13.38 C65.24 12.99 66.04 12.63 66.87 12.32" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>baton</a>
     <ul class="nav-links">
       <li class="hide-sm"><a href="#how">작동 방식</a></li>
-      <li class="hide-sm"><a href="#compare">비교</a></li>
+      <li class="hide-sm"><a href="#cost">비용</a></li>
       <li><a href="../" hreflang="en" lang="en">English</a></li>
       <li class="hide-xs"><a href="https://github.com/sulabo/baton">GitHub</a></li>
       <li><a class="nav-cta" href="#install" tabindex="-1" id="navcta">설치</a></li>
@@ -513,32 +470,25 @@ body { word-break: keep-all; }
     <svg class="relay" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M44 50 C 48 50, 49 54, 53 54" vector-effect="non-scaling-stroke"/></svg>
     <div class="container hero-grid hero-fade">
       <div class="hero-copy">
-        <a class="pill enter d1" href="https://github.com/sulabo/baton/releases"><b>새 버전</b><span>v1.1.1 · 지난 30일 비용을 계산상으로 따져 봐요</span></a>
-        <h1 id="hero-title" class="enter d1">AI가 <span class="nw">새 대화마다</span> 프로젝트를 처음부터 <span class="nw"><span class="mark-accent">다시 읽지</span> 않게.</span></h1>
-        <p class="lede enter d2">어제 한 일을 설명하느라 오늘 토큰을 쓰지 않아도 돼요. <span class="nw">새 대화를 열면</span> AI가 <span class="nw">멈춘 곳과</span> <span class="nw">다음 할 일부터</span> 말해요.</p>
+        <h1 id="hero-title" class="enter d1">어제 하던 일, 오늘 <span class="nw"><span class="mark-accent">바로 이어서.</span></span></h1>
+        <p class="lede enter d2">새 대화에서도 AI가 어디까지 했는지 알고 시작해요. 어제 한 일을 다시 설명하지 않아도 돼요.</p>
         <div class="install enter d3" id="hero-install">
           <div class="cmd"><code>/plugin marketplace add sulabo/baton</code><button class="copy" type="button" id="copy-hero" data-copy="/plugin marketplace add sulabo/baton">복사</button></div>
-          <a class="textlink" href="https://github.com/sulabo/baton">GitHub에서 보기</a>
+          <a class="textlink" href="#try">내 비용 먼저 계산해 보기</a>
         </div>
-        <p class="note enter d3"><span class="nw">Claude Code</span>와 Codex에서 써요. git과 python3가 필요해요. 무료 오픈소스예요(MIT).</p>
-        <ul class="proofs enter d3">
-          <li><span><b>저장하는 순간 검사해요</b>비밀값, 홈 경로, 빠진 항목은 커밋 전에 걸러요.</span></li>
-          <li><span><b>첫 줄에 나이를 적어요</b>며칠 전 인계서인지, 그 뒤 커밋이 몇 개인지.</span></li>
-          <li><span><b>바뀐 것만 다시 봐요</b>마지막 확인 뒤 파일이 움직인 개념만 <code>/drift</code>가 골라요.</span></li>
-          <li><span><b>훅은 내 컴퓨터에서만 돌아요</b>계정은 없고 MIT예요. 릴레이 엔진은 claude와 codex를 실행해 각자의 모델을 불러요.</span></li>
-        </ul>
+        <p class="note enter d3"><span class="nw">Claude Code</span>와 Codex에서 쓸 수 있어요. 무료 오픈소스(MIT)예요.</p>
       </div>
       <figure class="card enter d4" style="margin:0">
         <div class="card-top"><span><strong>새 대화의 첫 순간</strong> · <span class="nw">데모 저장소</span></span><span class="tag">실제 출력 · 줄임</span></div>
         <div class="rows">
           <div class="row"><div class="row-head"><span>나</span></div><div>어디까지 했지?</div></div>
-          <div class="row"><div class="row-head"><span>baton 없이</span><span class="tag">파일 6개부터 읽음</span></div><p class="note">인계서 주입을 끈 같은 설정</p>
+          <div class="row"><div class="row-head"><span>baton 없이</span><span class="tag">파일 6개부터 읽음</span></div><p class="note">baton만 끈 같은 환경</p>
             <div class="out">$ <span class="nw">git status ·</span> <span class="nw">git log ·</span> <span class="nw">ls -la ·</span> <span class="nw">cat HANDOFF.md</span><br>$ <span class="nw">cat src/*.ts README.md</span></div></div>
           <div class="row"><div class="row-head"><span class="fresh"><i></i>baton과 함께</span><span class="tag">파일 2개만 확인</span></div>
             <div class="out">$ <span class="nw">git status ·</span> <span class="nw">git log ·</span> <span class="nw">cat src/levels.ts src/game.ts</span></div>
             <div>레벨 데이터를 넣기 직전에서 멈춰 있습니다. … 다음에 할 일: <code>src/levels.ts</code>에 1~3레벨을 넣습니다.</div></div>
         </div>
-        <div class="summary"><span class="nw">호출 3번 → 2번 ·</span> <span class="nw">비용 $0.38 → $0.34 ·</span> <span class="nw">입력 토큰 152K → 102K</span><br><span class="nw">각 1번 실행,</span> 비용은 <span class="nw">API 가격 환산.</span> 실제 사용에서는 토큰이 아직 <span class="nw">줄지 않았어요.</span></div>
+        <div class="summary"><span class="nw">호출 3번 → 2번 ·</span> <span class="nw">비용 $0.38 → $0.34 ·</span> <span class="nw">입력 토큰 152K → 102K</span><br>데모 저장소에서 <span class="nw">각 1번 실행한 결과예요.</span> 비용은 <span class="nw">API 단가로 환산했어요.</span></div>
       </figure>
     </div>
   </section>
@@ -546,9 +496,9 @@ body { word-break: keep-all; }
   <section class="problem gutter" aria-labelledby="problem-title">
     <div class="container problem-inner" data-rise="120">
       <figure class="cost">
-        <p class="cost-head"><b>85%</b><span>는 대화 양이 점선을 넘은 뒤에 쓴 비용이에요.</span></p>
+        <p class="cost-head"><b>85%</b><span>는 대화가 길어진 뒤에 나간 비용이에요.</span></p>
         <div>
-          <p class="cost-title">AI를 부를 때마다 다시 읽는 대화 양</p>
+          <p class="cost-title">AI가 매번 다시 읽는 대화 양</p>
           <div class="cost-plot">
             <span class="cost-over" aria-hidden="true"><span class="cost-mark">첫 호출의 2배</span></span>
             <span class="cost-k">첫 호출</span><span class="cost-bar" style="--v:23.2%"><i></i></span><b class="cost-v">67K</b>
@@ -556,15 +506,13 @@ body { word-break: keep-all; }
             <span class="cost-k">100번째</span><span class="cost-bar" style="--v:100%;--c:46.4%"><i></i></span><b class="cost-v">289K</b>
           </div>
         </div>
-        <p class="cost-nudge">baton은 대화 양이 25만 토큰, 45만 토큰을 넘을 때 그 턴에, 마지막 인계서 뒤에 한 일(파일 고침, 파일을 쓰는 명령, 맡긴 일 속 고침)이 있으면 AI가 인계서를 써 두게 해서, 새로 시작할 수 있게 <span class="nw">해 줘요(Claude Code).</span> 만든 사람 한 명의 대화로 다시 계산해 보니 이 크기쯤부터 새로 시작하는 쪽이 대개 더 쌌어요. 실제로 얼마나 아끼는지는 아직 <span class="nw">재지 않았어요.</span></p>
-        <figcaption class="note">호출은 AI 모델에 한 번 요청하는 것, K는 토큰(AI가 읽는 글의 단위) 1,000개예요. 만든 사람의 대화 중 호출이 20번 이상인 60개(메인 대화만)의 중앙값이고, 100번째는 그중 37개 기준이에요. <span class="nw">2026-08-31~09-30</span>, 비용은 API 가격 기준이에요.</figcaption>
+        <p class="cost-nudge">대화가 길어지면 baton이 새 대화로 넘어가자고 알려 줘요. 만든 사람의 기록으로 계산해 보니, 이때는 새로 시작하는 쪽이 대개 더 쌌어요.</p>
+        <figcaption class="note">호출은 AI 모델에 한 번 요청하는 것, K는 토큰(AI가 읽는 글의 단위) 1,000개예요. 만든 사람의 대화 중 호출이 20번 이상인 60개(메인 대화만)의 중앙값이고, 100번째는 그중 37개 기준이에요. <span class="nw">2026-08-31~09-30</span>, 비용은 API 단가 기준이에요.</figcaption>
       </figure>
       <div style="display:grid;gap:var(--space-4)">
-        <p class="label">문제</p>
-        <h2 id="problem-title"><span class="nw">대화가 길어질수록,</span> <span class="nw">비용은 대부분</span> <span class="nw">후반에 나가요.</span></h2>
-        <p class="muted">AI를 부를 때마다, 그때까지 나눈 대화가 전부 다시 들어가요. 그래서 대화가 길어질수록 같은 일도 비싸져요. <span class="nw">새 대화를</span> 열면 가벼워지지만, AI는 어디까지 했는지 찾느라 지난 기록부터 다시 열어요.</p>
-        <p class="flip"><span class="flip-n"><span class="nw">42개 중 41개</span> → <span class="nw">11개 중 3개</span></span><span class="flip-t">진행 상황을 물으며 시작한 대화 중, AI가 <span class="nw">첫 5번 호출 안에</span> 인계서를 다시 연 대화예요. <span class="nw">baton 설치 전 → 설치 후.</span> 일부만 읽은 대화는 <span class="nw">설치 전 3개,</span> <span class="nw">설치 후 2개예요.</span></span></p>
-        <p class="note">실제 사용, 설치 전 <span class="nw">08-31~10-04</span> · 설치 후 <span class="nw">10-19~11-20</span>. 설치 후는 대화가 11개뿐이라 방향만 보여 줘요. 같은 대화들에서 첫 5번 호출의 입력 토큰은 오히려 <span class="nw">339–404K → 446–494K</span>로 늘었어요(주별 중앙값). 자세한 숫자는 아래 <span class="nw">"지금까지 잰 것"에</span> 있어요.</p>
+        <p class="label">왜 비싸질까요</p>
+        <h2 id="problem-title"><span class="nw">대화가 길어질수록</span> <span class="nw">AI는 같은 내용을</span> <span class="nw">계속 다시 읽어요.</span></h2>
+        <p class="muted">AI는 답할 때마다 지금까지 나눈 대화를 처음부터 다시 읽어요. 그래서 같은 일을 해도 대화가 길수록 비용이 커져요. 새 대화를 열면 가벼워지지만, 이번엔 어디까지 했는지 찾느라 파일을 다시 뒤져요.</p>
       </div>
     </div>
   </section>
@@ -576,17 +524,32 @@ body { word-break: keep-all; }
       <div class="container">
         <div class="story-head" data-rise="60">
           <p class="label">작동 방식</p>
-          <h2 id="how-title"><span class="nw">대화가 바뀌어도,</span> <span class="nw">일은 <span class="mark-accent">이어져요.</span></span></h2>
+          <h2 id="how-title"><span class="nw">끝낼 때 한 장 남기고,</span> <span class="nw">다음엔</span> <span class="nw"><span class="mark-accent">그 한 장부터</span></span> <span class="nw">시작해요.</span></h2>
         </div>
         <div class="story-grid" data-rise="160">
           <div class="steps-window">
           <span class="rail" aria-hidden="true"><i></i></span>
           <ol class="steps" id="steps">
             <li class="step is-active">
-              <span class="step-num">1 · 대화를 마칠 때</span>
-              <h3><span class="nw">작업을 끝내면,</span> <span class="nw">AI가 인계서 한 장을</span> <span class="nw">남겨요.</span></h3>
-              <p>저장하는 순간, 비밀번호나 빠진 항목이 없는지 검사해요.</p>
-              <p class="fine"><span class="nw">Claude Code</span>에서는 파일을 3개 이상 고치면 baton이 AI에게 <span class="nw">인계서(HANDOFF.md)를</span> 갱신하라고 해요. <span class="nw">"인계서 써 줘"</span>라고 해도 돼요. 검사는 <span class="nw">정해진 때에</span> 도는 스크립트(훅)가 해요.</p>
+              <span class="step-num">1 · 일을 마칠 때</span>
+              <h3><span class="nw">AI가 한 장짜리</span> <span class="nw">인계서를 남겨요.</span></h3>
+              <p><code>HANDOFF.md</code>라는 짧은 파일이에요. 직접 읽고 고칠 수 있어요.</p>
+              <p class="fine">파일을 3개 이상 고치면 baton이 AI에게 인계서를 써 달라고 해요. 대화가 25만·45만 토큰을 넘었을 때도, 그 턴에 마지막 인계서 뒤에 한 일이 있으면 그렇게 해요. <span class="nw">"인계서 써 줘"</span>라고 직접 말해도 돼요.</p>
+              <div class="panel">
+                <figure class="card" style="margin:0">
+                  <div class="card-top"><span><strong>HANDOFF.md</strong> · <span class="nw">들어가는 것</span></span><span class="tag">200줄 이내</span></div>
+                  <div class="rows">
+                    <div class="row"><div class="out">첫 줄: 작성한 날짜<br>1. 목표와 완료 조건<br>2. 확인된 사실과 결정 — 직접 본 것은 <span class="b">[V]</span>, 기억만 하는 것은 <span class="b">[?]</span><br>3. 관련 파일과 심볼<br>4. 이미 한 변경<br>5. 실패한 접근법<br>6. 검증 증거<br>7. 남은 리스크와 다음 행동<br>8. 승격 후보</div></div>
+                    <div class="row"><div class="row-head"><span>직접 읽고 고칠 수 있는 일반 파일이에요.</span></div></div>
+                  </div>
+                </figure>
+              </div>
+            </li>
+            <li class="step">
+              <span class="step-num">2 · 저장할 때</span>
+              <h3><span class="nw">저장하는 순간</span> <span class="nw">자동으로 검사해요.</span></h3>
+              <p>비밀번호, API 키, 내 컴퓨터 경로가 들어가 있으면 저장할 때 바로 걸러요. 빠진 항목도 알려 줘요.</p>
+              <p class="fine">걸린 값은 화면에 다시 띄우지 않아요.</p>
               <div class="panel">
                 <figure class="card" style="margin:0">
                   <div class="card-top"><span><strong>저장한 HANDOFF.md</strong> · <span class="nw">데모 저장소</span></span><span class="tag">실제 출력</span></div>
@@ -602,10 +565,10 @@ body { word-break: keep-all; }
               </div>
             </li>
             <li class="step">
-              <span class="step-num">2 · 다음 대화</span>
-              <h3><span class="nw">다음 대화는,</span> <span class="nw">그 한 장에서</span> <span class="nw">시작해요.</span></h3>
-              <p><span class="nw">"어디까지 했지?"라고</span> 물으면, AI가 파일을 뒤지기 전에 <span class="nw">그 한 장을</span> 받아요.</p>
-              <p class="fine">한 대화에 한 번 넣어요. <span class="nw">인계서가 바뀌었거나</span> <span class="nw">대화가 압축됐으면</span> 다시 넣어요. 언제 썼는지, <span class="nw">그 뒤</span> 커밋(저장소에 남긴 변경)이 <span class="nw">몇 개인지도</span> 함께 알려 줘요.</p>
+              <span class="step-num">3 · 다음 대화에서</span>
+              <h3><span class="nw">"이어서"라고 하면</span> <span class="nw">바로 시작해요.</span></h3>
+              <p><span class="nw">"어디까지 했지?"</span>나 <span class="nw">"이어서"</span>라고 하면, AI가 파일을 뒤지기 전에 그 한 장부터 읽어요. 첫 줄에 언제 썼는지, 그 뒤로 커밋이 몇 개 쌓였는지 나와요.</p>
+              <p class="fine">한 대화에 한 번만 넣어요. 인계서가 바뀌면 다시 넣어요.</p>
               <div class="panel">
                 <figure class="card" style="margin:0">
                   <div class="card-top"><span><strong>새 대화</strong> · <span class="nw">데모 저장소</span></span><span class="tag">실제 출력</span></div>
@@ -617,24 +580,6 @@ body { word-break: keep-all; }
                 </figure>
               </div>
             </li>
-            <li class="step">
-              <span class="step-num">3 · 코드가 바뀐 뒤</span>
-              <h3><span class="nw">코드가 바뀌면,</span> <span class="nw">다시 볼 곳을</span> <span class="nw">알려 줘요.</span></h3>
-              <p><span class="nw">새 대화를</span> 열 때, <span class="nw">다시 볼 곳이</span> <span class="nw">몇 군데인지</span> <span class="nw">한 줄로</span> <span class="nw">보여 줘요.</span></p>
-              <p class="fine">아래에서 설명하는 <span class="nw">개념 지도(CONCEPTS.md)에</span> 이름마다 파일과 마지막으로 확인한 커밋을 적어 두고, git 기록으로 세어 봐요. 자세한 표는 <code>/drift</code>.</p>
-              <div class="panel">
-                <figure class="card" style="margin:0">
-                  <div class="card-top"><span><strong>/drift</strong> · <span class="nw">데모 저장소</span></span><span class="tag">실제 출력</span></div>
-                  <div class="row"><div class="out"><span class="b">[baton]</span> 개념 지도에서 다시 확인할 개념이 2개 있어요(그대로인 개념 1개). 자세히 보려면 /drift</div></div>
-                  <div class="table-wrap"><table class="drift"><thead><tr><th>#</th><th>개념</th><th>상태</th><th>판정</th></tr></thead><tbody>
-                    <tr><td>1</td><td>목숨</td><td>일치</td><td class="v-re">재확인 필요 — 커밋 1건</td></tr>
-                    <tr><td>2</td><td>점수</td><td>일치</td><td class="v-fresh">신선</td></tr>
-                    <tr><td>3</td><td>레벨</td><td>미구현</td><td class="v-re">재확인 필요 — 기준 없음</td></tr>
-                  </tbody></table></div>
-                  <div class="summary">요약: 재확인 2 · 신선 1 · 규칙 개념 0</div>
-                </figure>
-              </div>
-            </li>
           </ol>
           </div>
           <div class="strip-window"><div class="strip" id="strip"></div></div>
@@ -643,93 +588,71 @@ body { word-break: keep-all; }
     </div>
   </section>
 
-  <section class="mapsec gutter" aria-labelledby="map-title">
-    <div class="container map-grid">
-      <div class="map-copy" data-rise="80">
-        <p class="label">개념 지도</p>
-        <h2 id="map-title"><span class="sent"><span class="nw">바뀐 개념만</span> <span class="nw">다시 봐요.</span></span> <span class="sent"><span class="nw">나머지는</span> <span class="nw">건너뛰어요.</span></span></h2>
-        <p class="muted">게임의 "목숨", "점수"처럼 프로젝트에서 부르는 이름마다, 관련 파일과 마지막으로 확인한 때를 <span class="nw">적어 둬요(<code>CONCEPTS.md</code>).</span> <span class="nw">새 대화를 열면</span> AI가 <span class="nw">이 목록을</span> 먼저 받아요. 이름마다 <span class="nw">주로 넷 중 하나가</span> 붙어요.</p>
-        <ul class="facts">
-          <li><b>신선</b><span>확인한 뒤로 파일이 그대로예요. <span class="nw">건너뛰어도 돼요.</span></span></li>
-          <li><b>커밋 N건</b><span>확인한 뒤로 파일을 바꾼 커밋이 N건 있어요. <span class="nw">다시 봐요.</span></span></li>
-          <li><b>기준 없음</b><span>확인한 기록이 아직 없어요. 그래서 그대로라고 치지 않아요.</span></li>
-          <li><b>문서 커밋 N건</b><span>코드는 그대로인데, 그 코드를 설명하는 문서가 바뀌었어요.</span></li>
-        </ul>
+  <section class="strengths gutter" id="strengths" aria-labelledby="strengths-title">
+    <div class="container">
+      <div class="strengths-head" data-rise="80">
+        <p class="label">할 수 있는 일</p>
+        <h2 id="strengths-title"><span class="nw">baton이 대신 챙겨 주는</span> <span class="nw"><span class="mark-accent">네 가지</span></span></h2>
       </div>
-      <figure class="card" style="margin:0" id="map-card" data-rise="200">
-        <div class="card-top"><span><strong>대화를 <span class="nw">시작할 때</span></strong> · <span class="nw">데모 저장소</span></span><span class="tag">1,500자 이하 · 실제 출력</span></div>
-        <div class="row"><div class="out"><span class="b">[baton]</span> 이 저장소 개념 지도(CONCEPTS.md) 색인이다. 작업에 맞는 개념의 파일부터 연다. 개념은 탐색 앵커다 — 실제 동작은 코드로 확인한다. 자세한 근거는 CONCEPTS.md의 그 절에.<br>1. 목숨 — 시작할 때 목숨 수 · 파일: src/lives.ts<br>2. 점수 — 코인 하나당 점수 · 파일: src/score.ts<br>3. 레벨 — 레벨 목록, 아직 비어 있음 · 파일: src/levels.ts</div></div>
-      </figure>
+      <ul class="cards" data-rise="140">
+        <li class="card">
+          <h3>바로 이어서 시작해요</h3>
+          <p>새 대화가 어디까지 했는지 알고 시작해요. 데모에서는 AI가 처음 연 파일이 6개에서 2개로 줄었어요.</p>
+          <p class="note">데모 저장소, 각 1번 실행.</p>
+        </li>
+        <li class="card">
+          <h3>비밀번호와 개인 경로를 막아요</h3>
+          <p>API 키나 비밀번호, 내 컴퓨터 경로가 인계서에 들어가면 저장할 때 걸러요. 막을 단어를 직접 더할 수도 있어요.</p>
+        </li>
+        <li class="card">
+          <h3>바뀐 곳만 다시 봐요</h3>
+          <p>개념 지도(<code>CONCEPTS.md</code>)가 개념마다 관련 파일을 기억해요. <code>/drift</code>를 실행하면 그 뒤로 바뀐 부분만 골라 보여 줘요.</p>
+        </li>
+        <li class="card">
+          <h3>한도에 걸려도 멈추지 않아요</h3>
+          <p>Claude 사용 한도에 걸리면 릴레이 엔진이 Codex로 이어서 일하고, 한도가 풀리면 Claude로 돌아와요. 같은 창에서 계속 입력하면 돼요.</p>
+          <p class="note">저장소를 내려받아 <code>claude</code> 대신 <code>relay/baton</code>을 실행하세요. Codex는 없어도 돼요.</p>
+        </li>
+      </ul>
     </div>
   </section>
 
-  <section class="measured gutter" id="measured" aria-labelledby="measured-title">
+  <section class="measured gutter" id="cost" aria-labelledby="cost-title">
     <div class="container">
       <div class="measured-head" data-rise="80">
-        <p class="label">지금까지 잰 것</p>
-        <h2 id="measured-title"><span class="sent"><span class="nw">실험에서는</span> <span class="nw">토큰이 줄었어요.</span></span> <span class="sent"><span class="nw">실제 사용에서는</span> <span class="nw">아직이에요.</span></span></h2>
-        <p>모두 만든 사람 한 명이 자기 저장소에서 잰 숫자예요. 실제 사용은 평소에 쓴 대화의 기록이고, 실험은 <span class="nw">같은 저장소 상태에서</span> 조건만 바꿔 되풀이한 결과예요. 조건과 출처는 <a class="nw" href="https://github.com/sulabo/baton/blob/main/README.ko.md#baton을-쓰고-달라진-것">README의 결과 표</a>에 있어요.</p>
+        <p class="label">비용</p>
+        <h2 id="cost-title"><span class="nw">같은 한도로</span> <span class="nw">더 오래 일하세요.</span></h2>
+        <p>대화가 길어지면 AI가 같은 내용을 다시 읽느라 비용이 커져요. baton은 그 전에 한 장으로 정리해 새 대화로 넘겨요.</p>
       </div>
       <div class="stats" data-rise="160">
-        <div class="stat"><div class="n">40–54%</div><p>진행 상황을 물을 때 인계서를 넣었더니 줄어든 <span class="nw">입력 토큰이에요.</span> AI가 일을 마치기까지 주고받은 횟수도 중앙값 <span class="nw">5–6번</span>에서 3번으로 줄었어요.</p><p class="scope">실험. 저장소 3곳, 조건마다 <span class="nw">3~5번</span>.</p></div>
-        <div class="stat"><div class="n">+11%</div><p>관련 없는 작업에 인계서를 넣었더니, <span class="nw">입력 토큰이</span> 오히려 이만큼 늘었어요.</p><p class="scope">실험. 저장소 1곳, 5번. 그래서 물어볼 때만 넣어요.</p></div>
-        <div class="stat"><div class="n"><span class="nw">$1.00 →</span> <span class="nw">$0.68</span></div><p>대화 한 번의 평균 비용이에요. 인계서 없이는 $1.00이었고, <span class="nw">인계서 한 장</span> 전체를 넣으면 $0.68이었어요. 줄인 <span class="nw">요약 카드만</span> 넣으면 <span class="nw">$0.88–1.05였고,</span> AI가 5번 모두 파일을 다시 열었어요.</p><p class="scope">실험, API 가격 환산. 저장소 1곳, 조건마다 5번, <span class="nw">2026-09</span>. 전체·카드 실험은 기준 실험 뒤에 따로 돌렸어요. 그래서 baton은 요약이 아니라 <span class="nw">한 장 전체를</span> 넣어요.</p></div>
-        <div class="stat"><div class="n"><span class="nw">61–71K →</span> <span class="nw">77–87K</span></div><p>실제 사용에서 대화 첫 호출에 담긴 대화 양이에요. 줄지 않고 늘었어요. <span class="nw">같은 기간에</span> 다른 플러그인이 처음부터 차지하는 양도 커져서, baton 몫을 떼어 보지 못했어요.</p><p>따로 찾은 문제도 있었어요. 같은 인계서가 대화 39개에 269번 들어갔어요(대화를 시작할 때 들어간 건 32번). 지금은 대화마다 <span class="nw">한 번만</span> 넣고, 그 효과는 아직 재지 못했어요.</p><p class="scope">주별 중앙값, 설치 전 <span class="nw">08-31~10-04</span> · 설치 후 <span class="nw">10-19~11-20</span>. 인계서 횟수는 <span class="nw">10-04~11-19</span>.</p></div>
+        <div class="stat"><div class="n">계산상 18–34% 덜</div><p>만든 사람의 지난 30일 대화로 계산한 값이에요.</p><p class="scope"><code>/cost-check</code>로 계산했어요. 대화 50개, API 단가로 $459–712 기준이에요<span class="nw">(2026-11-29).</span> 실제 사용에서 줄어든 양은 아직 재지 않았어요.</p></div>
+        <div class="stat"><div class="n"><span class="nw">42개 중 41개 →</span> <span class="nw">11개 중 3개</span></div><p class="scope">설치 전 → 설치 후</p><p>진행 상황을 물었을 때 AI가 파일을 다시 뒤진 대화</p><p class="scope">첫 5번 호출 안에 인계서를 다시 연 대화를 셌어요. 일부만 읽은 대화는 <span class="nw">설치 전 3개,</span> <span class="nw">설치 후 2개예요.</span> 만든 사람의 실제 사용(설치 전 <span class="nw">08-31~10-04</span>, 설치 후 <span class="nw">10-19~11-20</span>)이고, 설치 후 대화가 11개라 방향만 보여 줘요.</p></div>
       </div>
+      <p class="measured-foot">측정 조건은 <a class="nw" href="https://github.com/sulabo/baton/blob/main/README.ko.md#baton을-쓰고-달라진-것">README 결과 표</a>에 있어요.</p>
     </div>
   </section>
 
-  <section class="diff gutter" id="compare" aria-labelledby="diff-title">
-    <div class="container">
-      <div class="diff-head" data-rise="80">
-        <p class="label">다른 도구와 함께</p>
-        <h2 id="diff-title"><span class="sent"><span class="nw"><code style="font-size:0.8em">/compact</code>는</span> <span class="nw">그대로 쓰세요.</span></span> <span class="sent"><span class="nw">baton은</span> <span class="nw">새 대화를 맡아요.</span></span></h2>
-        <p class="lede">같은 문제의 <span class="nw">서로 다른 반쪽을</span> 맡아요. 컴팩트는 대화 하나를 계속 이어 가고, baton은 새 대화에 읽고 검사하고 남에게 건넬 수 있는 한 장을 줘요.</p>
+  <section class="trysec gutter" id="try" aria-labelledby="try-title">
+    <div class="container try-grid">
+      <div class="try-copy" data-rise="80">
+        <p class="label">먼저 해 보기</p>
+        <h2 id="try-title"><span class="nw">내 기록으로</span> <span class="nw">먼저 계산해 보세요.</span></h2>
+        <p class="muted"><code>/cost-check</code>가 지난 30일 대화 기록을 읽고, baton을 썼다면 비용이 얼마나 달라지는지 계산해 줘요. 계산에 쓴 가정도 함께 보여 줘요.</p>
+        <ul class="facts">
+          <li><b>읽기만 해요</b><span>합계만 보여 주고 아무것도 저장하지 않아요.</span></li>
+          <li><b>기록이 밖으로 나가지 않아요</b><span>내 컴퓨터 안에서만 계산해요.</span></li>
+          <li><b>무료예요</b><span>계정 없이 쓸 수 있어요. MIT 라이선스예요.</span></li>
+        </ul>
       </div>
-      <div class="cmp-wrap" data-rise="140">
-        <table class="cmp">
-          <caption>다른 도구에 대한 내용은 <span class="nw">2026-11-21</span>·<span class="nw">11-22</span>·<span class="nw">11-29</span>에 각자 문서와 가격 페이지에서 읽은 것이에요.</caption>
-          <thead>
-            <tr><th scope="col"> </th><th scope="col">Claude Code 기본 기능<span class="note">/compact · /resume</span></th><th scope="col">claude-mem<span class="note"><a href="https://github.com/thedotmack/claude-mem">thedotmack/claude-mem</a></span></th><th scope="col" class="col-baton">baton</th></tr>
-          </thead>
-          <tbody>
-            <tr><th scope="row">무엇을 넘기나</th><td>지금 대화를 요약한 것</td><td>지난 대화를 기록해 만든 색인</td><td class="col-baton">이번 작업에 대한 한 장</td></tr>
-            <tr><th scope="row">누가 쓰나</th><td>모델이 대화에서</td><td>두 번째 에이전트가 알아서</td><td class="col-baton">요청할 때, 또는 <span class="nw">작업이 끝날 때</span> AI가</td></tr>
-            <tr><th scope="row">저장할 때 검사</th><td>검사할 것이 없어요</td><td>문서에 없어요</td><td class="col-baton">길이, 필수 항목, 비밀값, 홈 경로, 개인 단어</td></tr>
-            <tr><th scope="row">도착할 때 나이</th><td>없어요</td><td>문서에 없어요</td><td class="col-baton">첫 줄에 작성일과 그 뒤 커밋 수</td></tr>
-            <tr><th scope="row">어디에 있나</th><td>대화 안</td><td><code>~/.claude-mem</code> 아래 SQLite와 임베딩</td><td class="col-baton">저장소 안의 평범한 파일</td></tr>
-            <tr><th scope="row">계정·네트워크</th><td>Claude 말고는 없어요</td><td>기본은 로컬, Cloud Sync는 선택</td><td class="col-baton">계정은 없어요. 훅은 네트워크 요청을 하지 않고, 릴레이 엔진은 claude와 codex를 실행해 각자의 모델을 불러요</td></tr>
-            <tr><th scope="row">가격</th><td>쓰는 요금제에 포함</td><td>엔진 무료(Apache-2.0), Cloud Sync 월 $12·연 $99</td><td class="col-baton">무료(MIT)</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <ul class="keeps" data-rise="180">
-        <li><h3><span class="nw">인계서는</span> <span class="nw">이어서 하자고 할 때만</span> <span class="nw">넣어요</span></h3><p>보조 AI(서브에이전트)나 다른 대화가 보낸 메시지에는 넣지 않아요.</p></li>
-        <li><h3><span class="nw">AI가 아니라</span> <span class="nw">규칙이 검사해요</span></h3><p>마지막으로 커밋한 판에 있던 줄이 빠져도 알려 줘요. 실패한 방법이나 결정이 말없이 사라지지 않게요.</p></li>
-        <li><h3><span class="nw">결정, 코드, 문서가</span> <span class="nw">어긋난 곳을 짚어요</span></h3><p>정해 두고 아직 안 만든 것처럼, 셋이 서로 <span class="nw">다른 말을</span> 하는 곳을 개념마다 표시해요.</p></li>
-      </ul>
-      <p class="aside">2026-11-21과 11-22에 살펴본 도구 중, <span class="nw">이 세 가지를</span> 문서에 적어 둔 곳은 없었어요. 기억 쪽에서 가장 가까운 건 claude-mem이고 그 일은 잘해요 — 아무것도 쓰지 않고 되살리고 싶다면 그걸 쓰고, baton은 옆에 같이 둘 수 있어요. <a class="textlink" href="https://github.com/sulabo/baton/blob/main/docs/GUIDE.ko.md#다른-도구와-비교">전체 비교 보기</a></p>
-    </div>
-  </section>
-
-  <section class="kit gutter" id="tools" aria-labelledby="kit-title">
-    <div class="container diff-grid" data-rise="100">
-      <div style="display:grid;gap:var(--space-4);align-content:start">
-        <p class="label">들어 있는 것</p>
-        <h2 id="kit-title"><span class="sent"><span class="nw">baton에 든</span> <span class="nw">일곱 가지</span></span></h2>
-      </div>
-      <div>
-        <ol>
-          <li><img class="kit-mark" src="../marks/handoff.svg" alt="handoff" height="30"><div><p>한 장짜리 인계서를 쓰고, <code>DECISIONS.md</code>로 옮길 것도 함께 살펴요.</p><p class="how">“인계서 써 줘”라고 말하기</p></div></li>
-          <li><img class="kit-mark" src="../marks/driftmap.svg" alt="driftmap" height="30"><div><p>개념 지도(<code>CONCEPTS.md</code>)를 만들고 최신으로 유지해요.</p><p class="how">“개념 지도 만들어 줘”라고 말하기</p></div></li>
-          <li><img class="kit-mark" src="../marks/drift.svg" alt="drift" height="30"><div><p>다시 확인할 개념만 골라 보여 주고 끝나요.</p><p class="how"><code>/drift</code></p></div></li>
-          <li><img class="kit-mark" src="../marks/promote.svg" alt="promote" height="30"><div><p>며칠째 살아남은 규칙과 말없이 빠진 결정을 찾아요.</p><p class="how"><code>/promote</code></p></div></li>
-          <li><img class="kit-mark" src="../marks/setup.svg" alt="setup" height="30"><div><p>설치하고 한 번 돌려요. 문턱과 막을 개인 자료 단어를 제안해요.</p><p class="how"><code>/baton-setup</code></p></div></li>
-          <li><img class="kit-mark" src="../marks/doctor.svg" alt="doctor" height="30"><div><p>이 저장소에서 플러그인이 돌 준비가 됐는지 점검해요.</p><p class="how"><code>/baton-doctor</code></p></div></li>
-          <li><img class="kit-mark" src="../marks/explain.svg" alt="explain" height="30"><div><p>baton 규칙이 이 프롬프트를 어떻게 판단하는지 보여 줘요. 아무것도 바꾸지 않아요.</p><p class="how"><code>/baton-explain</code></p></div></li>
-        </ol>
-        <p class="aside">슬래시 명령은 Claude Code에서만 돼요. Codex에서는 스킬 이름으로 요청하세요.</p>
-      </div>
+      <figure class="card" style="margin:0" data-rise="200">
+        <div class="card-top"><span><strong>내 지난 30일</strong></span><span class="tag">읽기만 해요</span></div>
+        <div class="rows">
+          <div class="row"><p class="note">설치 없이 해 보려면</p>
+            <div class="cmd"><code>git clone https://github.com/sulabo/baton</code><button class="copy" type="button" id="copy-t1" data-copy="git clone https://github.com/sulabo/baton">복사</button></div>
+            <div class="cmd"><code>python3 baton/lib/cost_check.py</code><button class="copy" type="button" id="copy-t2" data-copy="python3 baton/lib/cost_check.py">복사</button></div></div>
+          <div class="row"><p class="note">baton을 이미 설치했다면 <code>/cost-check</code>를 실행하세요.</p></div>
+        </div>
+      </figure>
     </div>
   </section>
 
@@ -744,32 +667,25 @@ body { word-break: keep-all; }
       <div class="tabpanel" role="tabpanel" id="panel-claude" aria-labelledby="tab-claude">
         <div class="cmd"><code>/plugin marketplace add sulabo/baton</code><button class="copy" type="button" id="copy-c1" data-copy="/plugin marketplace add sulabo/baton">복사</button></div>
         <div class="cmd"><code>/plugin install baton@baton</code><button class="copy" type="button" id="copy-c2" data-copy="/plugin install baton@baton">복사</button></div>
-        <p class="note"><span class="nw">Claude Code</span> 안에서 실행하세요. 그다음 <span class="nw">새 대화를</span> 열고 <span class="nw"><code>/baton-doctor</code>를</span> 실행하세요.</p>
+        <p class="note"><span class="nw">Claude Code</span>에서 실행하세요. git과 python3만 있으면 돼요. 그다음 <span class="nw">새 대화를</span> 열고 <span class="nw"><code>/baton-doctor</code>를</span> 실행하세요.</p>
       </div>
       <div class="tabpanel" role="tabpanel" id="panel-codex" aria-labelledby="tab-codex" hidden>
         <div class="cmd"><code>codex plugin marketplace add sulabo/baton</code><button class="copy" type="button" id="copy-x1" data-copy="codex plugin marketplace add sulabo/baton">복사</button></div>
         <div class="cmd"><code>codex plugin add baton@baton</code><button class="copy" type="button" id="copy-x2" data-copy="codex plugin add baton@baton">복사</button></div>
-        <p class="note">Codex 0.155 이상에서 돼요. 플러그인 훅을 '신뢰함'으로 표시해야 훅이 돌아가요.</p>
+        <p class="note">Codex 0.155 이상에서 돼요. 플러그인 훅을 '신뢰함'으로 표시하면 훅이 켜져요.</p>
       </div>
     </div>
   </section>
 
   <section class="faq gutter" aria-labelledby="faq-title">
     <div class="faq-inner" data-rise="80" data-stay>
-      <h2 id="faq-title">설치하기 전에.</h2>
+      <h2 id="faq-title">자주 묻는 질문</h2>
       <div>
-        <details open><summary>baton이 인터넷으로 무언가를 보내나요?</summary><p>훅은 내 컴퓨터에서 도는 Python·셸 스크립트예요. 스크립트를 검색해 보니 네트워크 호출은 없었어요(실행 중에 추적한 건 아니에요). <code>~/.cache/baton</code>에 작은 기록을 남기지만, 프롬프트 내용은 저장하지 않아요. 릴레이 엔진은 예외예요. <code>claude</code>와 <code>codex</code>를 실행하고, 둘은 각자의 모델을 불러요. 내 요청과 호출마다의 출력은 <code>&lt;저장소&gt;/.baton/</code>에, Codex의 세션 기록은 <code>~/.cache/baton/relay/codex-home/</code>에 남아요.</p></details>
-        <details><summary>토큰이 줄어드나요?</summary><p>실험에서는 진행 상황을 물을 때 <span class="nw">40–54%</span> 줄었어요. 실제 사용에서는 아직 줄지 않았어요. 조건은 위의 <span class="nw">"지금까지 잰 것"에</span> 있어요.</p></details>
-        <details><summary>/compact나 /resume과 뭐가 달라요?</summary><p><code>/compact</code>는 지금 대화를 요약해서 이어 가고, <code>/resume</code>은 지난 대화를 다시 열어요. 둘 다 대화 하나를 계속 이어 가요. baton은 <span class="nw">새 대화를</span> 열 때 써요. 대화 양이 25만 토큰, 45만 토큰을 넘은 그 턴에, 마지막 인계서 뒤에 한 일(파일 고침, 파일을 쓰는 명령, 맡긴 일 속 고침)이 있으면 AI가 인계서를 써 두게 하고<span class="nw">(Claude Code)</span>, 다음 대화에 직접 읽고 고칠 수 있는 <span class="nw">한 장을</span> 건네요. 작업이 끝난 시점에서 맞대 본 실험(baton 저장소에서 미리 짠 대화, 5번씩)에서는 고친 뒤 둘 다 다음 작업을 맞게 이어 갔고, 인계서 쪽 비용이 <code>/compact</code>의 약 1.7배였어요(중앙값이고, 프롬프트 캐시가 살아 있다고 쳤을 때예요. 보고된 비용 그대로는 1.2배예요). 다른 저장소 하나는 2026-11-25에 뺐어요. 그 저장소에서는 <code>/compact</code> 쪽에도 인계서가 들어갔기 때문이에요. 미리 정한 판정 규칙은 저장소 2곳이 있어야 해서, 규칙대로면 판정을 내릴 수 없어요.</p></details>
-        <details><summary>어떤 말을 하면 인계서가 들어가나요?</summary><p>"이어서", "어디까지", "인계", "handoff" <span class="nw">같은 말이</span> 프롬프트에 있으면 들어가요. 그런 말이 없으면 넣지 않아요. 이런 말은 <span class="nw"><code>/baton-setup</code>에서</span> 더 추가할 수 있어요.</p></details>
-        <details><summary>DECISIONS.md가 꼭 있어야 하나요?</summary><p>아니요. 파일이 바뀌었는지는 git 기록만으로 알 수 있어요. 다만 결정 기록이 없으면 <span class="nw">"정했는데 아직 안 만든 것"</span>은 찾지 못해요. 파일이 없는 개념도 추적하지 않아요.</p></details>
-        <details><summary>내 파일을 바꾸나요?</summary><p>네, <code>HANDOFF.md</code>는 바뀔 수 있어요. <span class="nw">Claude Code</span>에서는 파일을 3개 이상 고치거나, 대화가 25만·45만 토큰을 넘은 그 턴에, 마지막 인계서 뒤에 한 일(파일 고침, 파일을 쓰는 명령, 맡긴 일 속 고침)이 있으면 baton이 AI에게 이 파일을 갱신하라고 해요. 제안만 받고 싶으면 <span class="nw"><code>BATON_HANDOFF_AUTO=off</code>로</span> 꺼요. <code>CONCEPTS.md</code>는 요청할 때만 AI가 써요. 훅이 직접 파일을 고치지는 않고, 커밋도 하지 않아요.</p></details>
-        <details><summary>계정이나 인터넷이 필요한가요?</summary><p>계정도 로그인도 필요 없어요. 훅은 네트워크 요청을 하지 않고(스크립트를 검색한 결과이고, 실행 중에 추적한 건 아니에요) <code>~/.cache/baton</code>에 작은 기록을 남겨요. 릴레이 엔진은 예외예요. <code>claude</code>와 <code>codex</code>를 실행하고, 둘은 각자의 모델을 부르니 그때는 인터넷이 필요해요.</p></details>
-        <details><summary>Codex에서도 되나요?</summary><p>네, 스킬 모드로 돼요. Claude Code에서는 훅과 슬래시 명령을 다 쓰고, Codex에서는 스킬이 같은 검사와 같은 파일 쓰기를 해요. 훅은 '신뢰함'으로 표시한 뒤에만 돌아가요.</p></details>
-        <details><summary>claude-mem과 뭐가 달라요?</summary><p>하는 일이 달라서 같이 쓸 수 있어요. claude-mem은 대화를 알아서 기록하고 다음 대화에 지난 기록의 색인을 먼저 보여 줘요. baton은 작업이 끝날 때 AI가 한 장을 쓰게 하고, 그 장을 저장하는 순간 검사하고, 첫 줄에 나이를 적어요.</p></details>
-        <details><summary>인계서에는 뭐가 들어가요?</summary><p>짧은 여덟 칸이에요. 목표와 완료 조건, 확인된 사실과 결정(직접 본 것은 [V], 기억만 하는 것은 [?]), 관련 파일·심볼, 이미 한 변경, 실패한 접근법, 검증 증거, 남은 리스크와 다음 행동, 승격 후보. 첫 줄은 작성일이고, 200줄·8,700자 안으로 써요.</p></details>
-        <details><summary>한도에 걸렸을 때 이어서 하려면?</summary><p>인계서를 써 달라고 하고 새 대화를 열어 "어디까지 했지?"라고 물으면 돼요. Claude Code에서는 25만 토큰, 45만 토큰을 넘은 그 턴에, 마지막 인계서 뒤에 한 일(파일 고침, 파일을 쓰는 명령, 맡긴 일 속 고침)이 있으면 baton이 먼저 인계서를 써 두게 해요.</p></details>
-        <details><summary>팀용은 나왔나요?</summary><p>아직이에요. 지금도 인계서는 저장소 안의 파일이라, 팀이 커밋하고 리뷰에서 읽고 CI에서 검사할 수는 있어요.</p></details>
+        <details open><summary>인터넷으로 무언가를 보내나요?</summary><p>훅은 아무것도 보내지 않아요. 내 컴퓨터에서만 돌고, 스크립트에 네트워크 호출이 없어요(코드를 검색해 확인했어요. 실행 중에 추적한 건 아니에요). 프롬프트 내용도 저장하지 않아요. 릴레이 엔진만 예외예요. <code>claude</code>와 <code>codex</code>를 실행해서, 각자의 모델을 불러요.</p></details>
+        <details><summary>계정이 필요한가요?</summary><p>아니요. 계정이나 로그인 없이 무료로 쓸 수 있어요.</p></details>
+        <details><summary>내 파일을 바꾸나요?</summary><p>네, <code>HANDOFF.md</code>는 바뀔 수 있어요. <span class="nw">Claude Code</span>에서는 파일을 3개 이상 고쳤을 때, 그리고 대화가 25만·45만 토큰을 넘었고 그 턴에 마지막 인계서 뒤에 한 일이 있을 때 AI에게 인계서를 고쳐 달라고 해요. 알림만 받고 싶으면 <span class="nw"><code>BATON_HANDOFF_AUTO=off</code>로</span> 꺼요. <code>CONCEPTS.md</code>는 요청할 때만 써요. 훅이 직접 파일을 고치거나 커밋하지는 않아요.</p></details>
+        <details><summary>Codex에서도 되나요?</summary><p>네. Codex에서는 스킬이 같은 검사를 하고 같은 파일을 써요. 훅은 '신뢰함'으로 표시하면 켜져요. 릴레이 엔진은 Claude가 한도에 걸리면 Codex로 일을 넘겨요.</p></details>
+        <details><summary>한국어와 영어 둘 다 쓸 수 있나요?</summary><p>네. 컴퓨터 언어가 한국어면 한국어로 나와요. <code>BATON_LANG</code>을 <code>ko</code>나 <code>en</code>으로 정하면 직접 고를 수 있어요. "이어서", "어디까지 했지?" 같은 말을 하면 인계서가 들어가요. 이런 말은 <span class="nw"><code>/baton-setup</code>에서</span> 더 추가할 수 있어요.</p></details>
       </div>
     </div>
   </section>
@@ -784,9 +700,9 @@ body { word-break: keep-all; }
         <li><a href="https://github.com/sulabo/baton">GitHub</a></li>
         <li><a href="https://github.com/sulabo/baton/releases">릴리스</a></li>
         <li><a href="https://github.com/sulabo/baton/blob/main/CHANGELOG.md">변경 기록</a></li>
-        <li><a href="#compare">비교</a></li>
         <li><a href="../" hreflang="en" lang="en">English</a></li>
         <li><a href="https://github.com/sulabo/baton/blob/main/LICENSE">MIT 라이선스</a></li>
+        <li><a href="mailto:msw0922@gmail.com">연락하기</a></li>
       </ul>
     </div>
   </div>
@@ -933,21 +849,6 @@ body { word-break: keep-all; }
   (wide.addEventListener ? wide.addEventListener('change', function () { layoutStory(); request(); }) : wide.addListener(function () { layoutStory(); request(); }));
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { layoutStory(); active = -1; request(); });
   layoutStory(); frame();
-
-  // drift rows stagger when the map card enters (armed only if below the fold at load)
-  var card = document.getElementById('map-card');
-  if (!reduce && 'IntersectionObserver' in window && card.getBoundingClientRect().top > window.innerHeight) {
-    card.classList.add('armed');
-    var rows = card.querySelectorAll('tbody tr');
-    var io2 = new IntersectionObserver(function (es) {
-      if (es[0].isIntersecting) {
-        rows.forEach(function (tr, k) { tr.style.transitionDelay = (k * 120) + 'ms'; });
-        card.classList.remove('armed'); io2.disconnect();
-      }
-    }, { threshold: 0.35 });
-    io2.observe(card);
-    setTimeout(function () { card.classList.remove('armed'); }, 8000);
-  }
 })();
 </script>
 </body>

@@ -31,7 +31,7 @@ class SitePagesTest(unittest.TestCase):
 
     def test_same_measured_numbers(self):
         en, ko = measured_numbers(self.en), measured_numbers(self.ko)
-        self.assertIn("269", en)  # 숫자를 실제로 뽑고 있는지
+        self.assertIn("459", en)  # 숫자를 실제로 뽑고 있는지
         self.assertEqual(en, ko)
 
     def test_language_links_point_at_each_other(self):
@@ -77,7 +77,7 @@ class ContextRuleDocsTest(unittest.TestCase):
                                  (read("ko", "index.html"), "25만", ("마지막 인계서 뒤에 한 일", "그 턴에"))):
             blocks = re.findall(r"<(?:p|details)[ >].*?</(?:p|details)>", page, re.S)
             hits = [b for b in blocks if num in b]
-            self.assertGreaterEqual(len(hits), 3, num)  # 비용 절 한 곳 + FAQ 두 곳
+            self.assertGreaterEqual(len(hits), 2, num)  # 작동 1단계 한 곳 + FAQ 한 곳(v2에서 비용 절의 규칙 문단을 뺐다)
             for b in hits:
                 for cond in conds:
                     self.assertIn(cond, b, b[:120])
