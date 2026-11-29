@@ -267,15 +267,15 @@ class HandoffInjectTest(unittest.TestCase):
         self.assertNotIn("## 2. 저장 슬롯", result.stdout)
         self.assertIn("실제 동작은 필요한 경우 코드로 확인한다", result.stdout)
 
-    @unittest.skipUnless(os.path.isfile(os.path.join(REPO, ".data", "snapshots", "steam-2846107-map", "CONCEPTS.md")),
+    @unittest.skipUnless(os.path.isfile(os.path.join(REPO, ".data", "snapshots", "game-map", "CONCEPTS.md")),
                          "실험 스냅샷(.data/, gitignore)은 소유자 로컬에만 있다")
     def test_real_snapshot_prompt_matches_title_word_before_em_dash(self):
-        root = os.path.join(REPO, ".data", "snapshots", "steam-2846107-map")
-        prompt = "PLAYER-GUIDE.md의 엔딩 설명이 최신 결정과 맞는지 확인하고, 안 맞으면 고쳐줘."
+        root = os.path.join(REPO, ".data", "snapshots", "game-map")
+        prompt = "GAME-GUIDE.md의 엔딩 설명이 최신 결정과 맞는지 확인하고, 안 맞으면 고쳐줘."
         result = self.run_hook(root, prompt, {"BATON_CONCEPT_INJECT": "on"})
         self.assertEqual(result.returncode, 0)
         self.assertIn("## 1. 엔딩 판정 — 무엇이 결말을 가르는가", result.stdout)
-        self.assertIn("PLAYER-GUIDE.md", result.stdout)
+        self.assertIn("GAME-GUIDE.md", result.stdout)
         self.assertNotIn("## 2. 방·챕터 구조", result.stdout)
 
     def test_concept_injection_uses_docs_concepts_fallback(self):

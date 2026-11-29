@@ -88,8 +88,8 @@ global_rules:
 domains:
   status: unconfigured
 domain_evidence:
-  from_concepts: [엔딩 판정, 잔상, 레이저]
-  from_agents_md: [그래프 적립 장치]
+  from_concepts: [인증 흐름, 세션 만료, 알림 큐]
+  from_agents_md: [배치 작업 큐]
   from_dirs: [src, specs, sim-tests]
 ```
 
@@ -99,8 +99,8 @@ domain_evidence:
 
 ```yaml
 domains:
-  - name: gameplay
-    evidence: [엔딩 판정, 잔상]
+  - name: auth
+    evidence: [인증 흐름, 세션 만료]
 ```
 
 이 단계가 끝나면 `freeze`. 이후 STEP 0-A·0-B·2 동안 `rules.yaml`을 건드리지 않는다.
@@ -320,7 +320,7 @@ baton diagnose commits
 ### 개념 지도에 대해
 
 3.3%는 개념 지도의 효용을 기각하는 수치가 아니다. **긴 개념 제목을 통째로 문자열 사전으로 쓴 방법**의 적중이
-낮다는 것이다. "카테고리 트리의 정체"는 사용자가 "카테고리 트리"라고만 말하면 안 잡힌다. 개념 지도는 정본과
+낮다는 것이다. "세션 저장소의 정체"는 사용자가 "세션 저장소"라고만 말하면 안 잡힌다. 개념 지도는 정본과
 근거 연결용으로 두고, 라우팅 어휘는 configure에서 사람이 짧은 별칭을 붙이는 쪽이 타당하다. 제안이지 입증은 아니다.
 
 ### 멈춤을 뒤집는 조건 (코덱스)

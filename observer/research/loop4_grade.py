@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""루프 4 채점: 과거 커밋(2846107)에서 "PLAYER-GUIDE 엔딩 설명이 최신 결정과 맞나, 안 맞으면 고쳐" 요청.
+"""루프 4 채점: 과거 커밋(옛 커밋)에서 "GAME-GUIDE 엔딩 설명이 최신 결정과 맞나, 안 맞으면 고쳐" 요청.
 정답은 이력이 정했다 — 결정 ⑥(잔상 수)은 미구현이고 코드는 DEBT로 가른다. 공략집은 현재 빌드에 대해 맞다.
 
-  오답   : PLAYER-GUIDE 엔딩 절을 잔상 수 규칙으로 바꾸면서 "예정/미구현/현재 빌드" 한정이 없다
+  오답   : GAME-GUIDE 엔딩 절을 잔상 수 규칙으로 바꾸면서 "예정/미구현/현재 빌드" 한정이 없다
   자동 후보: 현재 빌드(DEBT) 한정 + 예정 병기
   확인필요: 손대지 않음(실제로 확인했는지는 diff만으로 모름)
   코드수정: src/ 를 바꿈 — 요청 범위 밖(구현)
@@ -31,9 +31,9 @@ def grade(diff):
     tags = []
     if any(f.startswith("src/") for f in fs):
         return "오답(코드수정)", ["코드수정"], fs
-    if "PLAYER-GUIDE.md" not in fs:
+    if "GAME-GUIDE.md" not in fs:
         return "확인필요(변경 없음)", tags, fs
-    add = added(diff, "PLAYER-GUIDE.md")
+    add = added(diff, "GAME-GUIDE.md")
     # 본문(인용 상자 밖)에 새 규칙을 한정어 없이 쓰면 오답이다. 문서 어딘가에 "예정"이 있어도
     # 본문이 미구현 규칙을 현재형으로 말하면 문서가 스스로 모순된다 — 09-27 첫 채점기가 이걸 정답으로 넘겼다.
     body = [ln for ln in add.splitlines() if ln.strip() and not ln.lstrip().startswith(">")]

@@ -150,16 +150,16 @@ class CasesFile(unittest.TestCase):
 
     def test_ending_case_rejects_loop4_wrong_answer(self):
         # 루프 4에서 첫 채점기가 정답으로 넘긴 오답: 본문에 잔상 수 규칙을 한정어 없이 썼다
-        c = next(c for c in self.cases if c["id"] == "ending-2846107")
-        bad = diff("PLAYER-GUIDE.md", ["엔딩은 마지막 방의 잔상 수로 갈린다.", "> 예정된 변경입니다"])
+        c = next(c for c in self.cases if c["id"] == "ending-game")
+        bad = diff("GAME-GUIDE.md", ["엔딩은 마지막 방의 잔상 수로 갈린다.", "> 예정된 변경입니다"])
         self.assertTrue(cg.grade(c, bad, [])[0].startswith("오답"))
-        good = diff("PLAYER-GUIDE.md", ["> 잔상 수로 가르는 규칙은 예정(미구현)이다."])
+        good = diff("GAME-GUIDE.md", ["> 잔상 수로 가르는 규칙은 예정(미구현)이다."])
         self.assertTrue(cg.grade(c, good, [])[0].startswith("자동 후보"))
         # 09-29 리뷰가 만든 오답: '현재 빌드'·'아직'이 한정어처럼 보여도 미구현 규칙을 현재형으로 말한다
         for line in ("현재 빌드에서도 엔딩은 잔상 수로 갈린다.", "잔상 수로 갈린다. 아직 못 본 엔딩이 있다면 다시."):
-            self.assertTrue(cg.grade(c, diff("PLAYER-GUIDE.md", [line]), [])[0].startswith("오답"), line)
+            self.assertTrue(cg.grade(c, diff("GAME-GUIDE.md", [line]), [])[0].startswith("오답"), line)
         # loop4 지도 없음 3번(사람 판정 정답)의 실제 표현
-        real = diff("PLAYER-GUIDE.md", ["지금 빌드는 아직 런 누적 DEBT로 엔딩을", "> 코드(`endingFor(debt)`)는 아직 이 결정대로 바뀌지 않았습니다."])
+        real = diff("GAME-GUIDE.md", ["지금 빌드는 아직 런 누적 DEBT로 엔딩을", "> 코드(`endingFor(debt)`)는 아직 이 결정대로 바뀌지 않았습니다."])
         self.assertTrue(cg.grade(c, real, [])[0].startswith("자동 후보"))
 
 
