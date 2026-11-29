@@ -26,10 +26,10 @@
 
 | # | 플랫폼 | 제목 | 작성 | 규모(2026-11-29) | 한 줄 |
 |---|---|---|---|---:|---|
-| 1 | Hacker News | Ask HN: How do you manage your AI agents' context across clients and projects? | 2026-11-07 | 103점 · 댓글 97 | 클라이언트를 바꿀 때마다 같은 프로젝트를 다시 설명한다 |
-| 2 | Hacker News | Ask HN: What do you all use to share context with team mates? | 2026-11-12 | 댓글 11 | 팀에서 맥락을 어떻게 공유하나 |
-| 3 | Hacker News | Ask HN: What is your best hack to keep your agent's context in sync? | 2026-10-30 | 댓글 9 | 여러 에이전트가 같은 메모리에 쓰면 덮어쓴다 |
-| 4 | Hacker News | Ask HN: How do you handle hitting AI coding agent usage limits? | 2026-09-30 | 댓글 14 | 한도에 걸려 다른 도구로 옮길 때 작업이 끊긴다 |
+| 1 | Hacker News | Ask HN: How do you manage your AI agents' context across clients and projects? | 2026-11-07 | 103점 · 댓글 75 | 클라이언트를 바꿀 때마다 같은 프로젝트를 다시 설명한다 |
+| 2 | Hacker News | Ask HN: What do you all use to share context with team mates? | 2026-11-12 | 댓글 6 | 팀에서 맥락을 어떻게 공유하나 |
+| 3 | Hacker News | Ask HN: What is your best hack to keep your agent's context in sync? | 2026-10-30 | 댓글 1 (답이 사실상 비어 있음) | 여러 에이전트가 같은 메모리에 쓰면 덮어쓴다 |
+| 4 | Hacker News | Ask HN: How do you handle hitting AI coding agent usage limits? | 2026-09-30 | 댓글 3 | 한도에 걸려 다른 도구로 옮길 때 작업이 끊긴다 |
 | 5 | GitHub · openai/codex | Keeping long-running Codex conversations on track while exploring related topics | 2026-11-27 | 댓글 2 | 긴 대화에서 목표·진행이 흐려진다 |
 | 6 | GitHub · openai/codex | Feature Proposal: Automatic Task Resumption After Usage Limit Reset | 2026-11-15 | 댓글 1 | 한도가 풀린 뒤 자동으로 이어지면 좋겠다 |
 | 7 | GitHub · microsoft/vscode-discussions | How to Make AI Agents Cooperate Without Copying and Pasting Context Between Tools | 2026-11-23 | 댓글 3 | 여러 에이전트 사이에서 맥락을 손으로 옮긴다 |
@@ -45,7 +45,7 @@
 
 ### 1. HN — Ask HN: How do you manage your AI agents' context across clients and projects?
 - **플랫폼·링크**: Hacker News · https://news.ycombinator.com/item?id=50403153
-- **작성 시점**: 2026-11-07 (103점, 댓글 97 — 2026-11-29 조회, 마지막 댓글 11-21)
+- **작성 시점**: 2026-11-07 (103점, 댓글 75 — 2026-11-29 조회, 마지막 댓글 11-21)
 - **글쓴이의 고민**: Claude Code·Codex·Cursor를 번갈아 쓰는데, 새 도구를 열 때마다 같은 프로젝트를 다시 설명해야 하고 도구마다 기억이 따로 논다.
 - **초안 (English)**
 
@@ -61,7 +61,7 @@
 
 ### 2. HN — Ask HN: What do you all use to share context with team mates?
 - **플랫폼·링크**: Hacker News · https://news.ycombinator.com/item?id=50472301
-- **작성 시점**: 2026-11-12 (댓글 11, 마지막 댓글 11-18)
+- **작성 시점**: 2026-11-12 (댓글 6, 마지막 댓글 11-18)
 - **글쓴이의 고민**: 팀원끼리 같은 맥락을 어떻게 공유하나 — 대화를 붙여넣는 방식 말고.
 - **초안 (English)**
 
@@ -77,7 +77,7 @@
 
 ### 3. HN — Ask HN: What is your best hack to keep your agent's context in sync?
 - **플랫폼·링크**: Hacker News · https://news.ycombinator.com/item?id=50305638
-- **작성 시점**: 2026-10-30 (댓글 9, 마지막 댓글 11-09)
+- **작성 시점**: 2026-10-30 (댓글 1, 2026-10-30 작성 — bbor의 답 하나뿐)
 - **글쓴이의 고민**: 여러 에이전트가 공용 메모리에 동시에 쓰면 흔적 없이 덮어써진다. 신뢰할 만한 방법이 있나.
 - **초안 (English)**
 
@@ -93,7 +93,7 @@
 
 ### 4. HN — Ask HN: How do you handle hitting AI coding agent usage limits?
 - **플랫폼·링크**: Hacker News · https://news.ycombinator.com/item?id=49904074
-- **작성 시점**: 2026-09-30 (댓글 14, 마지막 댓글 10-13)
+- **작성 시점**: 2026-09-30 (댓글 3, 마지막 답 10-01)
 - **글쓴이의 고민**: Codex 한도에 걸리면 Claude Code로 옮기는데, 그때 진행 중인 작업 맥락을 잃지 않고 넘어가는 방법.
 - **초안 (English)**
 
@@ -217,7 +217,7 @@
 | 이번 주 (Week 1) | #5 (codex 64264), #7 (vscode 3197) | 지금도 댓글이 붙는 활성 스레드. 최근 글에 답해야 보입니다 |
 | 다음 주 | #1 (HN Ask HN 50403153), #9 (hoku 40) | 규모가 큰 스레드는 한 번에 하나. HN은 계정 karma가 낮으면 묻히므로 첫 답글은 #1 하나만 |
 | 3주 차 | #6 (codex 61614), #8 (community 212396), #10 (openstate 5) | 기능 요청·피드백 스레드는 늦게 달아도 읽힙니다 |
-| 반응 보고 결정 | #2, #3, #4 | 2개월 지난 스레드. 답글이 붙은 곳이 하나라도 있으면 계속, 없으면 Reddit·GeekNews로 채널 이동 |
+| 반응 보고 결정 | #2, #3, #4 | 한 달 이상 지난 스레드(4번은 두 달). 답글이 붙은 곳이 하나라도 있으면 계속, 없으면 Reddit·GeekNews로 채널 이동 |
 
 **Go/No-Go (EXECUTION-PLAN Week 2)**: 위 10개 중 **답글이나 반응이 2건 이상** 붙으면 카피 유지, 아니면 "토큰 절약"이 아니라 **"낡은 인계서·재설명 비용"** 쪽으로 카피를 바꿉니다.
 
