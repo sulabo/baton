@@ -1,0 +1,18 @@
+---
+description: Works out, from your last 30 days of Claude Code sessions, what they cost at API prices and how much less (or more) they would have cost had baton's rule moved them to a fresh session. A calculation, reads only. 지난 30일 세션 기록에 baton 규칙을 대입해, API 단가로 얼마였고 계산상 얼마나 줄어드는지(또는 더 드는지) 보인다. 읽기만 한다.
+allowed-tools: Bash(python3 ${CLAUDE_PLUGIN_ROOT}/lib/cost_check.py), Bash(python3 ${CLAUDE_PLUGIN_ROOT}/lib/cost_check.py *)
+---
+
+Run `python3 ${CLAUDE_PLUGIN_ROOT}/lib/cost_check.py` exactly in this form (pre-approved, read only). Claude Code fills in
+the plugin path when it loads this file; don't replace it with a shell variable. If `$ARGUMENTS` is given, append it
+(`--days N`, `--tokens N`, `--min-calls N`).
+
+Reply in the user's language. The script prints in English or Korean (`BATON_LANG`, then the system locale).
+
+1. Pass the result on as it is, **with the assumptions block and the last line** (the records never leave this
+   computer). Don't drop the assumptions to make it shorter.
+2. Call it what the script calls it: a calculation, not a measurement. Keep the script's direction: "less on paper" or
+   "more on paper" (계산상 줄어든다 / 더 든다). Never say "baton saved" or "you will save".
+3. If it counted 0 sessions, that is "could not count", not "nothing was spent": point to the folder and the options it
+   names.
+4. Stop there. Don't run other commands or change any setting.

@@ -46,7 +46,7 @@ jobs:
         shell: bash
         run: |
           python --version
-          git ls-files -z 'hooks/test_*.py' 'lib/test_*.py' 'observer/**/test_*.py' 'tools/test_*.py' \
+          git ls-files -z 'hooks/test_*.py' 'lib/test_*.py' 'observer/**/test_*.py' 'tools/test_*.py' 'relay/test_*.py' \
             | xargs -0 python -m unittest -v
 
   manifest:

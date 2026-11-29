@@ -22,7 +22,7 @@ baton is a checked session handoff for Claude Code and Codex. When you ask a new
 
 It works on two plain files in your repo, `HANDOFF.md` and `CONCEPTS.md`, through local hooks (small scripts that run at set moments).
 
-> Version `1.0.4`. Every number below comes from one person's use.
+> Version `1.1.1`. Every number below comes from one person's use.
 
 <p align="center">
   <img src="docs/assets/how-it-works.png" width="100%" alt="How it works. 1: In session 1 you finish some work and say “write a handoff”. 2: HANDOFF.md, one page you can read and edit, checked when saved. 3: In session 2 you ask “where were we?” and the page goes in once. 4: The agent starts at the next step, not by searching for where it left off. Result: sessions that re-opened HANDOFF.md in their first 5 model calls went from 41 of 42 before install to 3 of 11 after, in the author's real-use sessions that began with a progress question.">
@@ -59,7 +59,7 @@ All our numbers come from the author's own repositories. Sources and commands: [
 - **Loaded once, with its age.** Ask "where were we?" in the next session. The handoff goes in once per session (again if the file changed or the conversation was compacted), with a line saying how old it is and how many commits came after it. Up to 3 entries you marked "(must read)" come next, in one line of their own.
 - **A handoff before the context balloons.** When the context of a model call passes 250K tokens, and again at 450K (defaults), the agent saves a handoff at the end of a turn that did work since the last one (edits, file-writing commands, or edits made by a delegated agent), and tells you that, by a recount of the author's sessions, from this size on a new conversation is usually cheaper (Claude Code only). The thresholds come from a recount of 50 of the author's sessions that includes the cost of writing the handoff, so they are an estimate from one person's sessions. Those sessions had a 1M-token context window. On a 200K window the conversation is compacted before 250K, so the rule doesn't fire. You can lower `BATON_SPLIT_TOKENS`, but whether starting fresh is cheaper at that size wasn't measured (in the 1M-window sessions, 150K was usually a loss).
 - **A concept map that knows what changed.** `CONCEPTS.md` ties each concept to its decision, code, and docs. `/drift` shows which concepts need a re-check: files changed since the last check, or no check recorded.
-- **Local.** The hooks are Python and shell scripts on your machine. A search of the scripts found no network calls (not a runtime trace). They keep a small log under `~/.cache/baton` that never stores prompt text.
+- **Local.** The hooks are Python and shell scripts on your machine. A search of the scripts found no network calls (not a runtime trace). They keep a small log under `~/.cache/baton` that never stores prompt text. The [relay engine](#relay-engine-one-conversation-across-fresh-sessions) is the exception: it runs `claude` and `codex`, which call their models, and it keeps your requests and each call's output under `<repo>/.baton/` and Codex's session logs under `~/.cache/baton/relay/codex-home/`.
 
 ## Get started
 
@@ -99,6 +99,29 @@ codex plugin add baton@baton
 Codex runs plugin hooks only after you mark them as trusted. It has no slash commands, so ask for the skills instead (`/baton-doctor` isn't available there). The context-growth notice, the handoff auto-write and nudge, and the save-time check don't run on Codex.
 
 </details>
+
+## Relay engine: one conversation across fresh sessions
+
+New in 1.1.0. `relay/baton` is a chat you run in a repo instead of `claude`. When the context gets heavy, it has Claude write the handoff and opens a fresh session that starts from it. When Claude hits a usage limit, it hands the same handoff to Codex and later goes back to a fresh Claude session. You keep typing into the same chat.
+
+You need `git`, `python3` 3.9 or later, and the `claude` CLI. Codex is optional (log in with `codex login` first). Without it, add `--solo`.
+
+```bash
+git clone https://github.com/sulabo/baton ~/baton-relay
+cd path/to/your-repo
+~/baton-relay/relay/baton          # without Codex: ~/baton-relay/relay/baton --solo
+```
+
+- **Your branch stays as it is.** Commits go to a new work branch `baton/<time>`. Merge it yourself when you are happy with it.
+- **It asks before anything leaves your machine or is hard to undo:** push, network, deploys, writes outside the repo, edits to the repo's Claude settings. Clean-up inside the repo, such as `rm -r`, is handed back to the agent with a note to do the work another way, without asking you (the third time for the same command, it asks).
+- **It stops at a budget.** `--budget` defaults to $10 of Claude cost, as the Claude CLI reports it. `/status` shows what it spent. `/exit` writes a last handoff before it ends.
+- **What it keeps:** your requests word for word and each call's raw output under `<repo>/.baton/` (kept out of git), and Codex's settings and session logs under `~/.cache/baton/relay/codex-home/`.
+
+Limits: the approval check reads command words only, so a script that reaches the network gets through. The Codex sessions it opens run without hooks, so Codex's sandbox (no network) is the only boundary there. The handoff can be committed both by the baton skill inside the session and by the runner. The chat's own messages are in Korean for now. How much it saves in real use has not been measured yet. Details: [guide](docs/GUIDE.md#relay-engine).
+
+## Cost check: what your last 30 days would have cost
+
+New in 1.1.1. `/cost-check` reads your Claude Code session logs from the last 30 days and works out what they cost at API prices, and how much less (or more) on paper had each session moved to a fresh one past 250K tokens of context. It prints its assumptions with the result, and your records never leave your computer. On the author's last 30 days: 50 sessions, $459–712 at API prices, 18–34% less on paper. Without the plugin: clone this repo and run `python3 lib/cost_check.py`. Details: [guide](docs/GUIDE.md#cost-check-your-last-30-days-with-the-rule-applied).
 
 ## When not to use it
 
