@@ -156,6 +156,61 @@ class AutoLanguageTest(unittest.TestCase):
         self.assertEqual(json.loads(out), [c[2] for c in cases])
 
 
+RESEARCH = sorted(d for d in os.listdir(os.path.join(SITE, "research")) if os.path.isfile(os.path.join(SITE, "research", d, "index.html")))
+
+
+class ResearchPagesTest(unittest.TestCase):
+    """research/: 영어로만 둔 연구 보고서. 목록·사이트맵·llms.txt가 보고서를 빠뜨리거나 링크가 끊기면 실패한다."""
+
+    def pages(self):
+        yield "research/", read("research", "index.html")
+        for d in RESEARCH:
+            yield "research/%s/" % d, read("research", d, "index.html")
+
+    def test_reports_found(self):
+        self.assertGreaterEqual(len(RESEARCH), 4)  # 0개를 "다 통과"로 읽지 않게
+
+    def test_each_page_is_english_with_its_own_canonical_and_json_ld(self):
+        for path, page in self.pages():
+            self.assertIn('<html lang="en">', page, path)
+            tags = tags_of(page)
+            canon = [a["href"] for t, a in tags if t == "link" and a.get("rel") == "canonical"]
+            self.assertEqual(canon, [BASE + path], path)
+            og = [a["content"] for t, a in tags if t == "meta" and a.get("property") == "og:url"]
+            self.assertEqual(og, [BASE + path], path)
+            desc = [a.get("content") for t, a in tags if t == "meta" and a.get("name") == "description"]
+            self.assertEqual(len(desc), 1, path)
+            self.assertGreater(len(desc[0] or ""), 50, path)  # content= 빠진 메타가 두 쪽에 있었다(11-30 검수)
+            blocks = re.findall(r'<script type="application/ld\+json">(.*?)</script>', page, re.S)
+            self.assertEqual(len(blocks), 1, path)
+            self.assertEqual(json.loads(blocks[0])["url"], BASE + path)
+            self.assertNotIn("<!--WORDMARK-->", page)
+
+    def test_relative_links_resolve(self):
+        n = 0
+        for path, page in self.pages():
+            for t, a in tags_of(page):
+                ref = a.get("href") if t in ("a", "link") else a.get("src") if t in ("img", "script") else None
+                if not ref or re.match(r"[a-z]+:", ref) or ref.startswith("#"):
+                    continue
+                target = os.path.normpath(os.path.join(SITE, path, ref.split("#")[0]))
+                if os.path.isdir(target):
+                    target = os.path.join(target, "index.html")
+                self.assertTrue(os.path.isfile(target), (path, ref))
+                n += 1
+        self.assertGreater(n, 10)  # 링크를 실제로 세고 있는지
+
+    def test_index_sitemap_llms_and_homepages_list_every_report(self):
+        hub, sitemap, llms = read("research", "index.html"), read("sitemap.xml"), read("llms.txt")
+        self.assertIn("<loc>%sresearch/</loc>" % BASE, sitemap)
+        for d in RESEARCH:
+            self.assertIn('href="%s/"' % d, hub)
+            self.assertIn("<loc>%sresearch/%s/</loc>" % (BASE, d), sitemap)
+            self.assertIn("%sresearch/%s/" % (BASE, d), llms)
+        self.assertEqual(read("index.html").count('href="research/"'), 2)  # 메뉴와 푸터
+        self.assertEqual(read("ko", "index.html").count('href="../research/" hreflang="en"'), 2)
+
+
 ROOT = os.path.dirname(SITE)
 
 

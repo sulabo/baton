@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Starting a new session from a handoff — baton research</title>
+<meta name="description" content="Does handing a new AI coding session a one-page handoff stop it from digging through the repository first? Real use: 41 of 42 sessions re-read the handoff before install, 3 of 11 after. Snapshot runs: 43–54% fewer input tokens on a progress question.">
+<link rel="canonical" href="https://sulabo.github.io/baton/research/handoff-start/">
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="baton">
+<meta property="og:url" content="https://sulabo.github.io/baton/research/handoff-start/">
+<meta property="og:title" content="Starting a new session from a handoff">
+<meta property="og:description" content="Real use: 41 of 42 sessions re-read the handoff before install, 3 of 11 after. Snapshot runs: 43–54% fewer input tokens on a progress question.">
+<meta property="og:image" content="https://sulabo.github.io/baton/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zilla+Slab:wght@400;600&family=Hanken+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="../research.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "Starting a new session from a handoff",
+  "description": "Real use: 41 of 42 sessions re-read the handoff before install, 3 of 11 after. Snapshot runs: 43–54% fewer input tokens on a progress question.",
+  "datePublished": "2026-11-30",
+  "dateModified": "2026-11-30",
+  "inLanguage": "en",
+  "url": "https://sulabo.github.io/baton/research/handoff-start/",
+  "author": { "@type": "Person", "name": "sulabo", "url": "https://github.com/sulabo" },
+  "publisher": { "@type": "Organization", "name": "baton", "url": "https://sulabo.github.io/baton/" },
+  "isPartOf": { "@type": "CollectionPage", "name": "baton research", "url": "https://sulabo.github.io/baton/research/" },
+  "isBasedOn": ["https://github.com/sulabo/baton/blob/main/docs/research/LOOP_PLAN.md", "https://github.com/sulabo/baton/blob/main/docs/research/round2-E-ab.md"],
+  "about": ["Claude Code", "session handoff", "context injection", "token cost"]
+}
+</script>
+</head>
+<body>
+
+<header class="gutter">
+  <div class="top">
+    <a class="wordmark" href="../../" aria-label="baton home"><svg viewBox="0 0 100 50" aria-hidden="true"><path d="M66.87 12.32 C67.41 12.12 67.95 11.93 68.51 11.77 C69.07 11.60 69.64 11.45 70.21 11.33 C70.79 11.20 71.38 11.10 71.98 11.02 C72.58 10.95 73.18 10.89 73.80 10.87 C74.41 10.85 75.03 10.85 75.66 10.89 C76.28 10.93 76.91 11.00 77.54 11.11 C78.16 11.22 78.80 11.36 79.42 11.55 C80.04 11.73 80.66 11.95 81.27 12.21 C81.87 12.47 82.47 12.77 83.05 13.11 C83.63 13.46 84.19 13.84 84.72 14.27 C85.25 14.69 85.77 15.16 86.24 15.66 C86.71 16.16 87.16 16.70 87.56 17.28 C87.95 17.85 88.32 18.46 88.63 19.09 C88.93 19.72 89.20 20.39 89.41 21.07" fill="none" stroke="var(--accent)" stroke-width="8" stroke-linecap="round"/><path d="M89.41 28.93 C89.09 29.98 88.62 31.01 88.06 31.94 C87.51 32.87 86.82 33.74 86.08 34.51 C85.34 35.27 84.49 35.95 83.62 36.53 C82.75 37.10 81.81 37.58 80.86 37.96 C79.92 38.34 78.93 38.61 77.96 38.81 C76.99 39.01 76.00 39.10 75.03 39.13 C74.07 39.17 73.11 39.11 72.18 39.00 C71.25 38.90 70.33 38.71 69.45 38.49 C68.57 38.27 67.71 37.99 66.88 37.68 C66.04 37.37 65.24 37.01 64.47 36.62 C63.69 36.24 62.94 35.82 62.22 35.39 C61.49 34.95 60.79 34.49 60.11 34.01 C59.43 33.54 58.78 33.04 58.14 32.54 C57.50 32.03 56.88 31.51 56.27 30.98 C55.66 30.46 55.07 29.92 54.49 29.38 C53.90 28.84 53.33 28.29 52.77 27.74 C52.20 27.19 51.64 26.64 51.08 26.08 C50.53 25.53 49.97 24.97 49.42 24.42 C48.86 23.86 48.30 23.31 47.74 22.75 C47.18 22.20 46.61 21.65 46.03 21.11 C45.46 20.57 44.87 20.02 44.27 19.49 C43.67 18.96 43.06 18.44 42.43 17.92 C41.80 17.41 41.16 16.91 40.49 16.42 C39.83 15.94 39.14 15.46 38.43 15.01 C37.72 14.56 36.99 14.13 36.23 13.73 C35.46 13.33 34.68 12.95 33.86 12.62 C33.05 12.28 32.21 11.97 31.34 11.72 C30.47 11.47 29.57 11.26 28.66 11.11 C27.74 10.97 26.79 10.87 25.83 10.86 C24.88 10.85 23.90 10.90 22.92 11.04 C21.95 11.18 20.96 11.40 20.00 11.73 C19.04 12.05 18.08 12.46 17.18 12.98 C16.28 13.50 15.40 14.12 14.62 14.83 C13.83 15.53 13.09 16.35 12.47 17.24 C11.85 18.12 11.31 19.11 10.92 20.13 C10.53 21.14 10.24 22.25 10.10 23.34 C9.97 24.43 9.97 25.57 10.10 26.66 C10.24 27.75 10.52 28.86 10.92 29.87 C11.31 30.89 11.85 31.88 12.47 32.76 C13.09 33.65 13.83 34.46 14.61 35.17 C15.40 35.88 16.28 36.50 17.18 37.02 C18.08 37.54 19.04 37.95 20.00 38.27 C20.96 38.60 21.95 38.82 22.92 38.96 C23.89 39.10 24.88 39.15 25.83 39.14 C26.79 39.13 27.74 39.03 28.65 38.89 C29.57 38.74 30.47 38.53 31.34 38.28 C32.21 38.03 33.05 37.72 33.86 37.38 C34.68 37.05 35.46 36.67 36.23 36.27 C36.99 35.87 37.72 35.44 38.43 34.99 C39.14 34.54 39.82 34.06 40.49 33.58 C41.16 33.09 41.80 32.59 42.43 32.08 C43.06 31.56 43.67 31.04 44.27 30.51 C44.87 29.98 45.45 29.43 46.03 28.89 C46.61 28.35 47.18 27.80 47.74 27.25 C48.30 26.69 48.86 26.14 49.42 25.58 C49.97 25.03 50.53 24.47 51.08 23.92 C51.64 23.36 52.20 22.81 52.77 22.26 C53.33 21.71 53.90 21.16 54.49 20.62 C55.07 20.08 55.66 19.54 56.27 19.02 C56.88 18.49 57.50 17.97 58.14 17.47 C58.78 16.96 59.43 16.46 60.11 15.99 C60.79 15.51 61.49 15.05 62.22 14.61 C62.94 14.18 63.69 13.76 64.47 13.38 C65.24 12.99 66.04 12.63 66.87 12.32" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>baton</a>
+    <a class="top-link" href="https://github.com/sulabo/baton">GitHub</a>
+  </div>
+</header>
+
+<main class="gutter">
+  <article>
+    <div class="col report-head">
+      <p class="crumb"><a href="../">Research</a> · Handoff</p>
+      <h1>Starting a new session from a handoff</h1>
+      <p class="dek">When you open a new session and ask where things stand, the AI usually digs through the repository and re-reads the last handoff before it answers. We checked whether putting the handoff in front of it at the start stops that, in snapshot runs and in the author's real use.</p>
+      <p class="meta"><span><b>Published</b> <time datetime="2026-11-30">2026-11-30</time></span><span><b>Data</b> snapshot runs, <span class="nw">September 2026</span>; real use, <span class="nw">2026-08-31 to 11-20</span></span></p>
+    </div>
+
+    <div class="col">
+      <section class="summary" aria-labelledby="sum-title">
+        <h2 id="sum-title">Summary</h2>
+        <ul>
+          <li>In the author's real use, sessions that opened by asking to continue or asking about progress and then re-read <code>HANDOFF.md</code> within 5 calls went from <strong>41 of 42</strong> before install to <strong>3 of 11</strong> after. Eleven sessions show a direction, not a size.</li>
+          <li>In snapshot runs, a progress question used <strong>43–54% fewer input tokens</strong> with the handoff put in, in each of three repos, and the median session took 3 turns instead of 5–6.</li>
+          <li>A short summary card did not do the same job. With a card the AI still opened the handoff in 5 of 5 runs; with the whole page, in 0 of 5. So baton puts in the whole page.</li>
+          <li>On an unrelated task the handoff only added cost (about <strong>11% more</strong> input tokens, in one repository over 5 runs), so baton puts it in only when you ask to continue or ask about progress.</li>
+          <li>In real use, tokens did not go down. The fixed context of every session grew over the same weeks, and baton put the same handoff in again too often.</li>
+        </ul>
+      </section>
+
+      <div class="prose">
+        <h2>The question</h2>
+        <p>A new session is cheap, but it starts knowing nothing. Asked "where were we?", the AI runs <code>git status</code> and <code>git log</code>, lists the folder, opens the handoff file, and reads the source files it mentions. That is several calls before any work, each one re-reading everything before it.</p>
+        <p>baton's answer is to hand the session the handoff up front: when your prompt asks to continue or asks about progress, a prompt hook puts the whole <code>HANDOFF.md</code> into the context. The question is whether the AI then trusts it and starts working, or reads everything anyway.</p>
+
+        <h2>What a card can't carry</h2>
+        <p>The first design was a small card, the goal, the relevant files and the failed approaches, about 3 KB. We tested it against the whole page in snapshot runs: a copy of a repository with no remote, reset between runs, the same first prompt ("read the handoff and continue") and at most 6 turns, 5 runs per arm.</p>
+      </div>
+
+      <figure class="fig" aria-labelledby="t1-title">
+        <p class="fig-title" id="t1-title">Table 1. What went in at the start, and what the AI read in its first 5 turns</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th scope="col">Put in at the start</th><th scope="col">Size</th><th scope="col">Files read (median)</th><th scope="col">Re-read the handoff</th><th scope="col">Turns (median)</th><th scope="col">Cost per session (mean)</th></tr></thead>
+          <tbody>
+            <tr><td>Nothing</td><td><span class="d">—</span></td><td>4</td><td>5 of 5</td><td>6</td><td>$1.00</td></tr>
+            <tr><td>Card, 3 sections</td><td>2,755 B</td><td>5</td><td>5 of 5</td><td>6</td><td>$1.05</td></tr>
+            <tr><td>Card, 4 sections</td><td>4,054 B</td><td>3</td><td>5 of 5</td><td>5</td><td>$0.88</td></tr>
+            <tr class="is-focus"><td>The whole handoff</td><td>12,187 B</td><td>1</td><td>0 of 5</td><td>4</td><td>$0.68</td></tr>
+          </tbody>
+        </table></div>
+        <figcaption>Snapshot of a private documents repository, September 2026, 5 runs per row, at most 6 turns, cost at API prices. The first two rows alternated; the last two ran afterwards on the same day, so time effects are not ruled out. A second repository (a TypeScript game) gave the same direction: re-read 5 of 5 without the handoff, 0 of 5 with the whole page, mean cost $0.50 → $0.44. With the 4-section card the AI read only part of the file (its first 60 lines).</figcaption>
+      </figure>
+
+      <div class="prose">
+        <p>The cards failed for one reason. The next action in a handoff points at details that can sit in any section, and a card with fixed sections can't know which ones. So the AI opened the file to find them. The whole page, at 12 KB, had them, and the AI went straight to work.</p>
+
+        <h2>Which questions it helps</h2>
+        <p>Next we asked three kinds of prompt in a snapshot of the game repository, with and without the whole handoff put in at the start, 5 runs each (2026-09-27).</p>
+      </div>
+
+      <figure class="fig" aria-labelledby="t2-title">
+        <p class="fig-title" id="t2-title">Table 2. Input tokens per session by kind of prompt <span>· median, game repository</span></p>
+        <div class="table-wrap"><table>
+          <thead><tr><th scope="col">Prompt</th><th scope="col">Without</th><th scope="col">With the handoff</th><th scope="col">Change</th><th scope="col">Turns (median)</th></tr></thead>
+          <tbody>
+            <tr class="is-focus"><td>Progress question ("how far did we get, and what's next")</td><td>293,495</td><td>160,737</td><td>−45%</td><td>5 → 3</td></tr>
+            <tr><td>"Continue"</td><td>348,967</td><td>359,095</td><td>+3%</td><td>6 → 6</td></tr>
+            <tr><td>Unrelated task (what a test file checks)</td><td>192,547</td><td>213,904</td><td>+11%</td><td>4 → 4</td></tr>
+          </tbody>
+        </table></div>
+        <figcaption>5 runs per cell. "Without" re-read the handoff in 5 of 5 runs on the progress question and on "continue"; "with" in 0 of 5. On the unrelated task neither read it, so the handoff was pure extra input. The prompts were in Korean.</figcaption>
+      </figure>
+
+      <div class="prose">
+        <p>The handoff pays off where the AI would otherwise go looking for the state of the work: a progress question. On an unrelated task it is just more to read, so baton's hook puts it in only when the prompt asks to continue or asks about progress. If a prompt is worded in a way the hook doesn't recognise, the session simply runs as it would without baton.</p>
+        <p>We then repeated the progress question in two more repositories (3 runs per arm). The saving held in all three.</p>
+      </div>
+
+      <figure class="fig" aria-labelledby="f1-title">
+        <p class="fig-title" id="f1-title">Figure 1. Input tokens for a progress question <span>· median per session</span></p>
+        <p class="legend"><span><i class="sw sw-quiet"></i>Without the handoff</span><span><i class="sw"></i>With the handoff</span></p>
+        <div class="bars bars-paired">
+          <span class="k">baton repository</span><span class="bar"><i style="--v:100%"></i><i class="on" style="--v:46.42%"></i></span><span class="v">−54%</span>
+          <span class="k">Game repository</span><span class="bar"><i style="--v:95.31%"></i><i class="on" style="--v:52.2%"></i></span><span class="v">−45%</span>
+          <span class="k">Third repository</span><span class="bar"><i style="--v:90.63%"></i><i class="on" style="--v:52.08%"></i></span><span class="v">−43%</span>
+        </div>
+        <figcaption>baton 307,929 → 142,947 tokens (3 runs each); game 293,495 → 160,737 (5 runs each); a third, private Swift repository 279,086 → 160,377 (3 runs each). Median turns went from 5–6 to 3 in every repository. Bars share one scale, 0 to 307,929 tokens.</figcaption>
+        <details class="numbers">
+          <summary>Show the numbers</summary>
+          <div class="table-wrap"><table>
+            <thead><tr><th scope="col">Repository</th><th scope="col">Without</th><th scope="col">With</th><th scope="col">Turns</th><th scope="col">Runs per arm</th></tr></thead>
+            <tbody>
+              <tr><td>baton</td><td>307,929</td><td>142,947</td><td>6 → 3</td><td>3</td></tr>
+              <tr><td>Game</td><td>293,495</td><td>160,737</td><td>5 → 3</td><td>5</td></tr>
+              <tr><td>Third</td><td>279,086</td><td>160,377</td><td>5 → 3</td><td>3</td></tr>
+            </tbody>
+          </table></div>
+        </details>
+      </figure>
+
+      <div class="prose">
+        <p>One condition matters: the handoff has to fit. In one repository (3 runs per arm), with a 449-line handoff cut to 200 lines, the AI went back to the file in 2 of 3 runs and used 7% more input tokens than with nothing. baton's own handoff rule keeps the page under 200 lines, and the hook also stops at 9,000 characters.</p>
+
+        <h2>In real use</h2>
+        <p>Snapshot runs repeat one prompt in one repository. To see real use we read the author's own Claude Code logs: sessions whose first prompt asked to continue or asked about progress (the prompts baton's hook reacts to), and whether the AI opened <code>HANDOFF.md</code> with a read command or the Read tool within its first 5 calls. Merely naming the file didn't count; reading only part of it was counted separately.</p>
+      </div>
+
+      <figure class="fig" aria-labelledby="f2-title">
+        <p class="fig-title" id="f2-title">Figure 2. Sessions that re-read the handoff in their first 5 calls</p>
+        <div class="bars">
+          <span class="k">Before install</span><span class="bar"><i style="--v:97.62%"></i></span><span class="v">41 of 42</span>
+          <span class="k">After install</span><span class="bar is-focus"><i style="--v:27.27%"></i></span><span class="v">3 of 11</span>
+        </div>
+        <figcaption>The author's sessions that began by asking to continue or asking about progress. Before: 2026-08-31 to 10-04; 3 of the 41 read only part of the file. After: 10-19 to 11-20; 2 of the 3 read only part of it. Bar length is the share of sessions.</figcaption>
+      </figure>
+
+      <div class="prose">
+        <p>The AI stopped going back to the file in most sessions. But the sessions did not get cheaper.</p>
+      </div>
+
+      <figure class="fig" aria-labelledby="t3-title">
+        <p class="fig-title" id="t3-title">Table 3. The same sessions, before and after install <span>· range of weekly medians</span></p>
+        <div class="table-wrap"><table>
+          <thead><tr><th scope="col">Measure</th><th scope="col">Before</th><th scope="col">After</th></tr></thead>
+          <tbody>
+            <tr><td>Input tokens in the first 5 calls</td><td>339K–404K</td><td>446K–494K</td></tr>
+            <tr><td>Context of the first call</td><td>61K–71K</td><td>77K–87K</td></tr>
+          </tbody>
+        </table></div>
+        <figcaption>Weekly medians, measured on 2026-11-20. Before: five weeks from 2026-08-31; after: five weeks from 10-19.</figcaption>
+      </figure>
+
+      <div class="prose">
+        <p>Two things happened at once. The first call itself grew by about 16K tokens, from other plugins and instructions loaded into every session, and that can't be separated from baton's effect. And one cause was ours: from 2026-10-04 to 11-19 baton put a handoff in 269 times across 39 sessions, and only 32 of those were on a session's first prompt. The rest put the same page in again. baton now puts it in once per session; the effect of that change hasn't been measured yet.</p>
+
+        <h2>Limitations</h2>
+        <ul>
+          <li><strong>Small numbers.</strong> Snapshot arms ran 3–5 times each, and the after-install sample is 11 sessions.</li>
+          <li><strong>One person.</strong> All of the real-use data is the author's, with long agent sessions in their own repositories.</li>
+          <li><strong>Gone logs.</strong> Claude Code deletes session logs after 30 days by default, so the before-install count can't be run again.</li>
+          <li><strong>Costs don't compare across tables.</strong> The runs used different repositories, prompts and turn limits.</li>
+          <li><strong>Re-reading is not the same as being right.</strong> These counts say whether the AI went back to the file, not whether its work was correct.</li>
+        </ul>
+
+        <h2>What's next</h2>
+        <p>Measure real use again now that the handoff goes in once per session, on enough sessions to say something about size and not only direction.</p>
+
+        <h2>Sources</h2>
+        <ul class="refs">
+          <li><a href="https://github.com/sulabo/baton/blob/main/docs/research/round2-E-ab.md">Whole page against summary cards</a><span>docs/research/round2-E-ab.md (in Korean).</span></li>
+          <li><a href="https://github.com/sulabo/baton/blob/main/docs/research/LOOP_PLAN.md#L97">Snapshot loops 1–3 and the real-use baseline</a><span>docs/research/LOOP_PLAN.md (in Korean).</span></li>
+          <li><a href="https://github.com/sulabo/baton/blob/main/docs/GUIDE.md#measured-so-far">Measured so far</a><span>docs/GUIDE.md, with the real-use counts and the repeated-injection finding.</span></li>
+          <li><a href="https://github.com/sulabo/baton/blob/main/observer/research/usage_week.py">usage_week.py</a><span>The counter behind the real-use numbers, with its tests.</span></li>
+        </ul>
+      </div>
+
+      <nav class="next" aria-label="More research">
+        <a href="../">← All research</a>
+        <a href="../handoff-vs-compact/">Handoff or /compact →</a>
+      </nav>
+    </div>
+  </article>
+</main>
+
+<footer class="foot gutter">
+  <p><span>baton</span><a href="../../">Home</a><a href="../">Research</a><a href="https://github.com/sulabo/baton">GitHub</a><a href="https://github.com/sulabo/baton/blob/main/LICENSE">MIT License</a><a href="mailto:msw0922@gmail.com">Contact</a></p>
+</footer>
+
+</body>
+</html>

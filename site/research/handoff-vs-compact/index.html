@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Handoff or /compact: three rounds — baton research</title>
+<meta name="description" content="A pre-registered comparison of writing a handoff and starting fresh against running /compact at a task boundary in Claude Code. One repository was contaminated and the first verdicts were withdrawn. Against compacting the next morning, no difference was detected; against compacting at the end of the day, /compact was cheaper.">
+<link rel="canonical" href="https://sulabo.github.io/baton/research/handoff-vs-compact/">
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="baton">
+<meta property="og:url" content="https://sulabo.github.io/baton/research/handoff-vs-compact/">
+<meta property="og:title" content="Handoff or /compact: three rounds">
+<meta property="og:description" content="A pre-registered comparison that went wrong in one repository, was corrected, and was run again. What it found, and what it can't say.">
+<meta property="og:image" content="https://sulabo.github.io/baton/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zilla+Slab:wght@400;600&family=Hanken+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="../research.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "Handoff or /compact: three rounds",
+  "description": "A pre-registered comparison of writing a handoff and starting fresh against running /compact at a task boundary in Claude Code, run in three rounds with one correction.",
+  "datePublished": "2026-11-30",
+  "dateModified": "2026-11-30",
+  "inLanguage": "en",
+  "url": "https://sulabo.github.io/baton/research/handoff-vs-compact/",
+  "author": { "@type": "Person", "name": "sulabo", "url": "https://github.com/sulabo" },
+  "publisher": { "@type": "Organization", "name": "baton", "url": "https://sulabo.github.io/baton/" },
+  "isPartOf": { "@type": "CollectionPage", "name": "baton research", "url": "https://sulabo.github.io/baton/research/" },
+  "isBasedOn": ["https://github.com/sulabo/baton/blob/main/docs/research/compact-vs-handoff.md", "https://github.com/sulabo/baton/blob/main/docs/research/compact-vs-handoff-r3.md"],
+  "about": ["Claude Code", "/compact", "session handoff", "pre-registration", "token cost"]
+}
+</script>
+</head>
+<body>
+
+<header class="gutter">
+  <div class="top">
+    <a class="wordmark" href="../../" aria-label="baton home"><svg viewBox="0 0 100 50" aria-hidden="true"><path d="M66.87 12.32 C67.41 12.12 67.95 11.93 68.51 11.77 C69.07 11.60 69.64 11.45 70.21 11.33 C70.79 11.20 71.38 11.10 71.98 11.02 C72.58 10.95 73.18 10.89 73.80 10.87 C74.41 10.85 75.03 10.85 75.66 10.89 C76.28 10.93 76.91 11.00 77.54 11.11 C78.16 11.22 78.80 11.36 79.42 11.55 C80.04 11.73 80.66 11.95 81.27 12.21 C81.87 12.47 82.47 12.77 83.05 13.11 C83.63 13.46 84.19 13.84 84.72 14.27 C85.25 14.69 85.77 15.16 86.24 15.66 C86.71 16.16 87.16 16.70 87.56 17.28 C87.95 17.85 88.32 18.46 88.63 19.09 C88.93 19.72 89.20 20.39 89.41 21.07" fill="none" stroke="var(--accent)" stroke-width="8" stroke-linecap="round"/><path d="M89.41 28.93 C89.09 29.98 88.62 31.01 88.06 31.94 C87.51 32.87 86.82 33.74 86.08 34.51 C85.34 35.27 84.49 35.95 83.62 36.53 C82.75 37.10 81.81 37.58 80.86 37.96 C79.92 38.34 78.93 38.61 77.96 38.81 C76.99 39.01 76.00 39.10 75.03 39.13 C74.07 39.17 73.11 39.11 72.18 39.00 C71.25 38.90 70.33 38.71 69.45 38.49 C68.57 38.27 67.71 37.99 66.88 37.68 C66.04 37.37 65.24 37.01 64.47 36.62 C63.69 36.24 62.94 35.82 62.22 35.39 C61.49 34.95 60.79 34.49 60.11 34.01 C59.43 33.54 58.78 33.04 58.14 32.54 C57.50 32.03 56.88 31.51 56.27 30.98 C55.66 30.46 55.07 29.92 54.49 29.38 C53.90 28.84 53.33 28.29 52.77 27.74 C52.20 27.19 51.64 26.64 51.08 26.08 C50.53 25.53 49.97 24.97 49.42 24.42 C48.86 23.86 48.30 23.31 47.74 22.75 C47.18 22.20 46.61 21.65 46.03 21.11 C45.46 20.57 44.87 20.02 44.27 19.49 C43.67 18.96 43.06 18.44 42.43 17.92 C41.80 17.41 41.16 16.91 40.49 16.42 C39.83 15.94 39.14 15.46 38.43 15.01 C37.72 14.56 36.99 14.13 36.23 13.73 C35.46 13.33 34.68 12.95 33.86 12.62 C33.05 12.28 32.21 11.97 31.34 11.72 C30.47 11.47 29.57 11.26 28.66 11.11 C27.74 10.97 26.79 10.87 25.83 10.86 C24.88 10.85 23.90 10.90 22.92 11.04 C21.95 11.18 20.96 11.40 20.00 11.73 C19.04 12.05 18.08 12.46 17.18 12.98 C16.28 13.50 15.40 14.12 14.62 14.83 C13.83 15.53 13.09 16.35 12.47 17.24 C11.85 18.12 11.31 19.11 10.92 20.13 C10.53 21.14 10.24 22.25 10.10 23.34 C9.97 24.43 9.97 25.57 10.10 26.66 C10.24 27.75 10.52 28.86 10.92 29.87 C11.31 30.89 11.85 31.88 12.47 32.76 C13.09 33.65 13.83 34.46 14.61 35.17 C15.40 35.88 16.28 36.50 17.18 37.02 C18.08 37.54 19.04 37.95 20.00 38.27 C20.96 38.60 21.95 38.82 22.92 38.96 C23.89 39.10 24.88 39.15 25.83 39.14 C26.79 39.13 27.74 39.03 28.65 38.89 C29.57 38.74 30.47 38.53 31.34 38.28 C32.21 38.03 33.05 37.72 33.86 37.38 C34.68 37.05 35.46 36.67 36.23 36.27 C36.99 35.87 37.72 35.44 38.43 34.99 C39.14 34.54 39.82 34.06 40.49 33.58 C41.16 33.09 41.80 32.59 42.43 32.08 C43.06 31.56 43.67 31.04 44.27 30.51 C44.87 29.98 45.45 29.43 46.03 28.89 C46.61 28.35 47.18 27.80 47.74 27.25 C48.30 26.69 48.86 26.14 49.42 25.58 C49.97 25.03 50.53 24.47 51.08 23.92 C51.64 23.36 52.20 22.81 52.77 22.26 C53.33 21.71 53.90 21.16 54.49 20.62 C55.07 20.08 55.66 19.54 56.27 19.02 C56.88 18.49 57.50 17.97 58.14 17.47 C58.78 16.96 59.43 16.46 60.11 15.99 C60.79 15.51 61.49 15.05 62.22 14.61 C62.94 14.18 63.69 13.76 64.47 13.38 C65.24 12.99 66.04 12.63 66.87 12.32" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>baton</a>
+    <a class="top-link" href="https://github.com/sulabo/baton">GitHub</a>
+  </div>
+</header>
+
+<main class="gutter">
+  <article>
+    <div class="col report-head">
+      <p class="crumb"><a href="../">Research</a> · Handoff</p>
+      <h1>Handoff or <code>/compact</code>: three rounds</h1>
+      <p class="dek">At the end of a task in a long session you can write a handoff and start a new session, or run <code>/compact</code> and keep going. We set the rule for the verdict before running anything, ran it, found that one repository had been contaminated, withdrew the verdict, and ran a third round under the conditions baton is meant for.</p>
+      <p class="meta"><span><b>Published</b> <time datetime="2026-11-30">2026-11-30</time></span><span><b>Runs</b> <span class="nw">2026-11-23 to 11-25</span></span><span><b>Spent</b> about $137 at reported cost</span></p>
+    </div>
+
+    <div class="col">
+      <section class="summary" aria-labelledby="sum-title">
+        <h2 id="sum-title">Summary</h2>
+        <ul>
+          <li><strong>Rounds 1 and 2 give no verdict.</strong> In the second repository the <code>/compact</code> arm also received a handoff, so that repository is left out, and the pre-registered rule needs two.</li>
+          <li>In the baton repository alone, round 1's handoffs were right in 2 of 5 runs against 5 of 5 for <code>/compact</code>. The new sessions stopped to ask questions the handoff had listed. After a fix, round 2's handoffs were right in 5 of 5, at <strong>1.7×</strong> the cost of compacting (1.2× on the raw reported cost).</li>
+          <li><strong>Round 3</strong> (the next day, a different task, two repositories): against compacting the next morning, <strong>no difference detected</strong>; the handoff cost 0.86× as much, short of the 15% gap the rule asks for. Against compacting at the end of the day, <strong><code>/compact</code> was cheaper</strong>; the handoff cost 1.32×.</li>
+          <li>Correct runs in round 3: <code>/compact</code> 5 of 6, handoff 4 of 6. Both handoff misses carried the rule and followed the prompt's instruction instead.</li>
+        </ul>
+      </section>
+
+      <div class="prose">
+        <h2>The question</h2>
+        <p>A long Claude Code session reaches a task boundary and the work goes on. Is it better to write a handoff and start a <strong>new</strong> session, or to run <code>/compact</code> and continue in the <strong>same</strong> one? Better means the next task is done at least as correctly, at lower cost, or with fewer input tokens or turns. The design could come out as handoff better, compact better, a trade-off, no difference detected, or inconclusive.</p>
+
+        <h2>Design</h2>
+        <p>Everything below was written down and committed before the first real run, including the rule that decides the verdict.</p>
+        <ul>
+          <li><strong>One long session per repository, built from a script.</strong> It works through a four-step feature with commits, one failed approach and its revert, long test output and exploratory reads, until the context passes 200K tokens. It stops right after agreeing on step 4, the next task. Real past sessions were not used: they have no ground truth and can't be rebuilt.</li>
+          <li><strong>Six planted facts</strong>, the same pattern in each repository: an input format, a naming decision, paths not to touch, a ruled-out approach, a process rule and a criterion given only in the last prompt. The next task is graded on whether it respects them, with hidden checks.</li>
+          <li><strong>Two arms</strong> forked from the same session. <code>/compact</code>, then "continue". Or baton's handoff skill, then a new session with "continue".</li>
+          <li><strong>Two repositories</strong>: baton itself (Python) and a private TypeScript game. Five runs per arm per repository, in alternating order.</li>
+          <li><strong>The rule.</strong> Let r be the median, over repositories, of the handoff's median cost divided by <code>/compact</code>'s. With correctness about equal, the handoff is better only if r ≤ 0.85, and <code>/compact</code> only if 1/r ≤ 0.85. A verdict needs at least two repositories with at least three valid pairs each; otherwise it is inconclusive.</li>
+        </ul>
+
+        <h2>Rounds 1 and 2</h2>
+        <p>In round 1 (2026-11-24), three of the five baton handoff runs stopped without touching a file. Each handoff had listed open points to confirm with the user, and the new session asked them, with a recommendation, and ended its turn. No <code>/compact</code> run stopped to ask.</p>
+        <p>baton 1.0.0-beta.5 changed this. The handoff now writes next actions that can be done without asking, and puts owner questions in their own list with a recommended default; when the handoff goes in, the session is told to take the default when the step can be undone. Round 2 re-ran only the handoff arm against round 1's <code>/compact</code> runs, and the handoff runs were all correct.</p>
+      </div>
+
+      <figure class="fig" aria-labelledby="t1-title">
+        <p class="fig-title" id="t1-title">Table 1. Rounds 1 and 2, baton repository only <span>· median per run</span></p>
+        <div class="table-wrap"><table>
+          <thead><tr><th scope="col">Arm</th><th scope="col">Correct</th><th scope="col">Cost, cache warm</th><th scope="col">Cost, as reported</th><th scope="col">Turns</th></tr></thead>
+          <tbody>
+            <tr><td><code>/compact</code> (round 1)</td><td>5 of 5</td><td>$1.54</td><td>$2.39</td><td>10</td></tr>
+            <tr><td>Handoff (round 1)</td><td>2 of 5</td><td>$1.18</td><td>$1.88</td><td>4</td></tr>
+            <tr class="is-focus"><td>Handoff (round 2, after the fix)</td><td>5 of 5</td><td>$2.67</td><td>$2.78</td><td>15</td></tr>
+          </tbody>
+        </table></div>
+        <figcaption>Scripted session of about 240K tokens, 5 runs per row. A 15-hour stall let the prompt cache expire partway through round 1, so the switch is also priced as if the cache were still warm, as it is at a real task boundary. Round 1's handoff looks cheaper only because its three failed runs stopped early. Descriptive only: by the rule, these rounds are inconclusive.</figcaption>
+      </figure>
+
+      <div class="prose">
+        <h2>What went wrong</h2>
+        <p>On 2026-11-25, a recount found that in the game repository the <code>/compact</code> arm had also been given a handoff. During the scripted build, baton's automatic handoff update had fired once and written a <code>HANDOFF.md</code>. The runner committed it into the starting point that every run resets to. Then every <code>/compact</code> run's "continue" matched baton's trigger, and baton put that file in, in all five runs. Claude Code also re-attached it after each compaction. So the game repository measured "<code>/compact</code> plus a handoff", not <code>/compact</code> alone.</p>
+        <p>The runner missed it because its injection flag fired on any <code>[baton]</code> text, and the concept-map index starts with the same tag. With the game repository left out, only one repository remains, and both rounds became <strong>inconclusive</strong> by the rule. We withdrew the published "1.1–1.7×" figure and the claim that a handoff write cost "2–3× a compaction", and kept the original write-up with the correction on top.</p>
+
+        <h2>Round 3: the next day, a different task</h2>
+        <p>Rounds 1 and 2 measured one moment: the cache still warm, and the session going straight on to the planned task. baton is meant for something else. Work stops for the day, and the next work happens in a new session the next day, often on a different task. Round 3 (pre-registered and run on 2026-11-25, 3 pairs per repository) asked that question.</p>
+        <ul>
+          <li><strong>Fixed:</strong> the game repository's starting point no longer has the build's handoff, the game repository got fresh compactions, and handoff injection is detected apart from the index.</li>
+          <li><strong>A different task:</strong> a new option in each repository, which still depends on facts from the long session.</li>
+          <li><strong>Two cost lines.</strong> In the <em>morning</em> line, <code>/compact</code> runs the next day on a cold cache while the handoff was written the evening before. In the <em>evening</em> line, both happen at the boundary on a warm cache, the strongest case for <code>/compact</code>. Each is a separate verdict.</li>
+        </ul>
+      </div>
+
+      <figure class="fig" aria-labelledby="f1-title">
+        <p class="fig-title" id="f1-title">Figure 1. Handoff cost as a multiple of <code>/compact</code>'s, round 3</p>
+        <p class="legend"><span><i class="sw"></i>Both repositories (the rule's r)</span><span><i class="sw sw-ring"></i>Each repository</span></p>
+        <div class="ratio">
+          <span class="ratio-k">Morning</span>
+          <div class="ratio-track"><span class="zone" style="left:20.83%;width:27.21%"></span><span class="one" style="left:33.33%"></span>
+            <span class="rp ring" style="left:22.42%" tabindex="0" aria-label="baton 0.869"><span class="tip">baton 0.869</span></span>
+            <span class="rp ring" style="left:21.33%" tabindex="0" aria-label="game 0.856"><span class="tip">game 0.856</span></span>
+            <span class="rp" style="left:21.92%" tabindex="0" aria-label="both 0.863"><span class="tip">r = 0.863</span></span></div>
+          <span class="ratio-v">0.86×</span>
+          <span class="ratio-k">Evening</span>
+          <div class="ratio-track"><span class="zone" style="left:20.83%;width:27.21%"></span><span class="one" style="left:33.33%"></span>
+            <span class="rp ring" style="left:73.58%" tabindex="0" aria-label="baton 1.483"><span class="tip">baton 1.483</span></span>
+            <span class="rp ring" style="left:47.17%" tabindex="0" aria-label="game 1.166"><span class="tip">game 1.166</span></span>
+            <span class="rp" style="left:60.42%" tabindex="0" aria-label="both 1.325"><span class="tip">r = 1.325</span></span></div>
+          <span class="ratio-v">1.32×</span>
+          <span class="ratio-k">Raw</span>
+          <div class="ratio-track"><span class="zone" style="left:20.83%;width:27.21%"></span><span class="one" style="left:33.33%"></span>
+            <span class="rp ring" style="left:92.17%" tabindex="0" aria-label="baton 1.706"><span class="tip">baton 1.706</span></span>
+            <span class="rp ring" style="left:62.75%" tabindex="0" aria-label="game 1.353"><span class="tip">game 1.353</span></span>
+            <span class="rp" style="left:77.42%" tabindex="0" aria-label="both 1.529"><span class="tip">r = 1.529</span></span></div>
+          <span class="ratio-v">1.53×</span>
+          <span></span>
+          <div class="ratio-axis" aria-hidden="true"><span style="left:0%">0.6×</span><span style="left:33.33%">1×</span><span style="left:66.67%">1.4×</span><span style="left:100%">1.8×</span></div>
+          <span></span>
+        </div>
+        <figcaption>3 pairs per repository. The shaded band is where the rule says "no difference detected" (0.85 to 1/0.85); left of it the handoff would be cheaper, right of it <code>/compact</code>. Below 1× the handoff cost less. In the morning line the three points nearly coincide (0.856, 0.863, 0.869). The raw line uses the costs as reported, without pricing the cache as warm, and is a sensitivity check.</figcaption>
+      </figure>
+
+      <figure class="fig" aria-labelledby="t2-title">
+        <p class="fig-title" id="t2-title">Table 2. Round 3 per repository <span>· median (range) per run</span></p>
+        <div class="table-wrap"><table>
+          <thead><tr><th scope="col">Repository, arm</th><th scope="col">Correct</th><th scope="col">Morning line</th><th scope="col">Evening line</th><th scope="col">Next task alone</th><th scope="col">First-turn context</th></tr></thead>
+          <tbody>
+            <tr><td>baton, <code>/compact</code></td><td>2 of 3</td><td>$2.19 <span class="d">(1.87–2.48)</span></td><td>$1.28 <span class="d">(0.97–1.57)</span></td><td>$0.93</td><td>64.0K</td></tr>
+            <tr><td>baton, handoff</td><td>1 of 3</td><td>$1.90 <span class="d">(1.77–2.36)</span></td><td>$1.90 <span class="d">(1.77–2.36)</span></td><td>$1.06</td><td>55.7K</td></tr>
+            <tr><td>game, <code>/compact</code></td><td>3 of 3</td><td>$3.09 <span class="d">(2.61–3.16)</span></td><td>$2.27 <span class="d">(1.79–2.33)</span></td><td>$1.81</td><td>71.6K</td></tr>
+            <tr><td>game, handoff</td><td>3 of 3</td><td>$2.65 <span class="d">(2.44–2.81)</span></td><td>$2.65 <span class="d">(2.44–2.81)</span></td><td>$1.68</td><td>59.6K</td></tr>
+          </tbody>
+        </table></div>
+        <figcaption>The lines include the switch: a compaction the next morning cost $1.17–1.18; at the boundary, priced with a warm cache, $0.26–0.35; a handoff write, priced the same way, $0.65. "Next task alone" is the raw cost of the next task. The handoff's line is the same morning and evening because it is always written at the boundary.</figcaption>
+      </figure>
+
+      <div class="prose">
+        <p>The morning line turns on the compaction the handoff skips: compacting a cold 220–240K conversation cost about $1.17, against about $0.65 for writing the handoff. When both happen at the boundary, compacting ($0.26–0.35) is cheaper than writing. The next task itself was close: in baton the handoff session cost 13% more, in the game repository 7% less. Handoff sessions started lighter, at 56–60K tokens against 64–72K after a compaction.</p>
+        <p>Both baton handoff misses (2 of 3 runs) had the planted date rule in the handoff. The new task asked to reuse an existing pattern that breaks that rule, and the sessions followed the prompt. The fact was carried; the conflict was settled in favour of the prompt. The one <code>/compact</code> miss noticed the conflict and stopped to ask.</p>
+
+        <h2>Limitations</h2>
+        <ul>
+          <li><strong>Small n.</strong> Five runs per arm in rounds 1–2 and three pairs per repository in round 3.</li>
+          <li><strong>Scripted sessions.</strong> They are built to be checkable, not to look like any real day of work, and 200K tokens is at the low end of where real compactions happen.</li>
+          <li><strong>A leaky control.</strong> In round 3, two of four runs with neither handoff nor compaction opened the old session's saved log on disk and read the rule from it. The game repository's task can also pass without the fact, so its correct counts don't separate the arms; its costs still count.</li>
+          <li><strong>One model and one setup</strong>: Opus 5.5 with the author's plugins (effort xhigh in round 3). Round 3's handoffs were the ones written in round 2.</li>
+          <li><strong>Costs are client-side estimates</strong> at API prices.</li>
+        </ul>
+
+        <h2>What we take from it</h2>
+        <p>Within a working day, at a task boundary, <code>/compact</code> was the cheaper way to go on in these runs. When work stops for the day and starts again the next morning, these runs found no cost difference between the two. What a handoff offers beyond cost, a page a person can read and edit, was not measured here.</p>
+
+        <h2>Sources</h2>
+        <ul class="refs">
+          <li><a href="https://github.com/sulabo/baton/blob/main/docs/research/compact-vs-handoff.md">Rounds 1 and 2, with the correction</a><span>docs/research/compact-vs-handoff.md: pre-registration, deviations, results and the 2026-11-25 correction.</span></li>
+          <li><a href="https://github.com/sulabo/baton/blob/main/docs/research/compact-vs-handoff-r3.md">Round 3</a><span>docs/research/compact-vs-handoff-r3.md: design, pilot, results and threats.</span></li>
+          <li><a href="https://github.com/sulabo/baton/blob/main/observer/research/compact_ab.py">compact_ab.py</a><span>The runner and grader, with its tests.</span></li>
+        </ul>
+      </div>
+
+      <nav class="next" aria-label="More research">
+        <a href="../handoff-start/">← Starting from a handoff</a>
+        <a href="../handoff-write-cost/">Writing a handoff for less →</a>
+      </nav>
+    </div>
+  </article>
+</main>
+
+<footer class="foot gutter">
+  <p><span>baton</span><a href="../../">Home</a><a href="../">Research</a><a href="https://github.com/sulabo/baton">GitHub</a><a href="https://github.com/sulabo/baton/blob/main/LICENSE">MIT License</a><a href="mailto:msw0922@gmail.com">Contact</a></p>
+</footer>
+
+</body>
+</html>
