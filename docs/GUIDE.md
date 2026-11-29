@@ -7,6 +7,7 @@ This is the full reference for baton; the short overview is in the [README](../R
 - [The problem](#the-problem)
 - [What baton does](#what-baton-does): [handoff](#1-handoff-the-last-session-on-one-page), [concept map](#2-concept-map-which-parts-of-the-project-changed), [commands](#commands), [tune it to your history](#tune-it-to-your-history-optional-once)
 - [Quick start](#quick-start)
+- [Relay engine](#relay-engine)
 - [Language](#language)
 - [How it compares](#how-it-compares)
 - [Measured so far](#measured-so-far)
@@ -231,6 +232,70 @@ Codex runs plugin hooks only after you mark them as trusted. The Codex plugin sh
 
 </details>
 
+## Relay engine
+
+`relay/` holds a runner that keeps one conversation going across fresh sessions, and across Claude and Codex. Underneath it is the same plugin: every Claude session it opens loads the baton in the folder that `relay/` sits in (`--stage` changes that), so the baton skill writes the handoffs and the same checker checks them.
+
+### Start
+
+You need `git`, `python3` 3.9 or later, and the `claude` CLI. Codex is optional (log in with `codex login` first). Without it, add `--solo`.
+
+```bash
+git clone https://github.com/sulabo/baton ~/baton-relay
+cd path/to/your-repo
+~/baton-relay/relay/baton                 # the chat; all options: ~/baton-relay/relay/baton -h
+python3 ~/baton-relay/relay/baton_run.py status --repo .   # what the last run did
+git -C ~/baton-relay pull          # update the engine later
+```
+
+Run `relay/baton` by its path or an alias, not through a symlink: it finds the plugin from its own folder. It was tried on Claude Code 2.1.332; it relies on `claude -p` flags (`--permission-prompts`, `--include-hook-events`, `--tools`, `--plugin-dir`), so a CLI without them fails on the first call.
+
+In the chat, `/status` shows the state and what it spent, `/exit` writes a last handoff and ends, and Ctrl-C ends without one (while a turn is running, the first Ctrl-C stops only that request). At the end it prints the work branch and the `git merge` line to take it.
+
+### What it does
+
+- **Work branch.** At the start it puts the repo on a new branch `baton/<time>`. It commits there when it switches sessions, at `/exit`, when it writes the handoff while you are away, and when it stops (with `--shadow` in its default paragraph mode, also after each turn that changed files). Between those, the work stays in your working tree. It commits only files that changed since the run started, never `.baton/`, `.omc/`, `.omx/` or `.claude/settings.local.json`, and what you had staged stays staged.
+- **A fresh session when the context gets heavy.** After a turn, if the last model call's context is more than 79K tokens past the session's start (`--grow`), the same session writes the handoff. The runner checks it, asks for one fix if it fails, and commits. If it still fails, the runner commits the work and the chat stops. Then a fresh session opens with "이어서", so the baton hook loads the handoff. `--threshold N` sets a fixed limit instead. The 79K comes from a cost model fitted to the author's runs, not from a measured saving.
+- **Codex at a usage limit.** When one of Claude's usage windows reaches 90% (the 7-day window: 97%), the runner has the handoff written while it still can and gives Codex the same `HANDOFF.md`. When Claude is already at its limit, it can't write one, so Codex gets the last `HANDOFF.md` and the pack. The runner goes back to a fresh Claude session once the window opens again; after a real limit, not before `--claude-retry-after` seconds (default 1800). If Codex hits a limit too, it stops. With `--solo` it waits for the window instead, up to `--max-wait` seconds (default 6 hours). A window further away, or a limit that doesn't say when it opens, stops the run.
+- **The pack.** After every turn the runner rebuilds `.baton/pack.md` without calling a model: the first request, the last requests, the last answer, the files changed and commits made in this run, and approvals still waiting or refused. Every fresh session's first message ends with it, so even a hard limit with no handoff hands over the recent state.
+- **Your requests in full.** Every request goes, untrimmed, to `.baton/requests.md`. The handoff request points the writer there and at this run's `git log`, and asks it to quote decisions and "don't" conditions as you said them.
+- **Decisions as tests.** Each session's first work message asks the agent to leave a test for a decision when code can check it, unless your request said not to add files.
+- **Waiting for you.** `claude -p` keeps its prompt cache for an hour. When nobody types for 55 minutes, the runner keeps the cache warm with a short call (about $0.01, again every 55 minutes while that stays worth it), writes the handoff while the cache is still warm, or lets it go cold, whichever its cost model says is cheaper.
+- **Lean sessions.** The sessions it opens get only Bash, Read, Edit, Write, Glob, Grep and Skill, no MCP servers, and the other plugins turned on in your user settings turned off (project-level and synced plugins still load; the runner notes the first kind once in `.baton/relay-state.json`). Your `CLAUDE.md`, the hooks in your own settings, and your permission rules and mode still apply: a call they would ask about is denied in the session and comes to the chat as a question too. `--full-env` loads everything.
+
+### What asks you first
+
+The sessions run with a PreToolUse hook (`relay/relay_guard.py`). It denies calls that go outward (network, other services, publishing, deploys) or are hard to undo, and writes outside the repo, to the repo's Claude settings, to git config, or to `.baton/`. The chat then asks you: `y` this once, `a` for the rest of the run, `n` no. Clean-up inside the repo (`rm -r`, `find -delete`, `commit --amend`, git that moves branches) is turned back to the agent with a note to do the work another way, without asking you. The same command is turned back twice per run; the third time you are asked. A sweeping `git add -A` is denied and the agent is told to name its files.
+
+### Options
+
+| Option | What it does |
+|---|---|
+| `--solo` | Claude only. The shadow (below) is a fresh Claude session; at a limit it waits for the window. |
+| `--budget USD` | Stops before the total passes this (default 10, Claude's cost as the Claude CLI reports it; Codex calls aren't counted). |
+| `--model NAME` | Claude model for every session (default `sonnet`). |
+| `--grow N` · `--threshold N` | When to open a fresh session: N tokens past the session's start (default 79000), or a fixed context size. |
+| `--verify CMD` | After each work turn the runner itself runs your check command and writes the result into the pack. In `run`, `RELAY: DONE` counts only when the last check passed. The check runs code the agents wrote, outside Codex's sandbox and with network, so use only a check you would run yourself. |
+| `--shadow` · `--shadow-at switch` | The other company's AI reads what a successor would get and reports what it would get wrong; the working agent fills that into the handoff. `switch` does this once per switch instead of after every paragraph. |
+| `--allow KEY` | Grants one kind of call up front, e.g. `'Bash:npm install'`. |
+| `--full-env` | Loads your MCP servers, other plugins and all tools in its sessions too. |
+| `python3 relay/baton_run.py run --repo DIR --task FILE` | No chat (`relay/baton` always starts the chat): works through a task file one step at a time and stops when an approval is needed (the handoff is written first). |
+
+### What it keeps
+
+- `<repo>/.baton/`: the state (`relay-state.json`), your requests in full (`requests.md`), the pack, approvals and denials, the settings file the sessions use, and `relay-logs/<run>/` with each call's raw output, which holds the whole conversation. The runner adds `.baton/` to `.git/info/exclude`. Delete the folder when you no longer need it.
+- `~/.cache/baton/relay/codex-home/`: Codex runs with this as its `CODEX_HOME`, never with your `~/.codex`. It holds a `config.toml`, a symlink to your `~/.codex/auth.json` (never a copy), and what Codex itself keeps there: its session logs (`sessions/`, the whole conversation), its databases, and a trust entry per repo in `config.toml`. The Codex model is set in that `config.toml` (`gpt-6.1-sol` when it is first created); edit it to change.
+
+### Limits
+
+- The approval check reads command words only. `python3 -c "…"` or a script that pushes gets through, and so does a Bash write outside the repo (`cp`, `>`, `tee`; only the Write and Edit tools are checked for that). The agent is only told not to.
+- The Codex sessions the engine opens run without hooks. The approval check doesn't run there, and nothing keeps it from writing `.baton/requests.md`. Its workspace-write sandbox (no network) is the boundary.
+- Two parties commit the handoff: the baton skill inside the session (its checker-gated commit) and the runner after its own check. Both commit on the work branch.
+- "Changed since the run started" also catches edits you make in an editor during the run, so they land in the runner's commits.
+- The wait rule needs a terminal. With piped input, or while Codex is working, there is no timer.
+- The chat's own messages are in Korean for now.
+- How much it saves in real use has not been measured. The 79K step, the 90% window and the wait rule come from a cost model fitted to the author's runs. Whether the keep-warm call really hits the cache is checked from each call's cost after release.
+
 ## Language
 
 baton prints its messages in English or Korean. The setting changes only the messages; files are read in both languages.
@@ -360,10 +425,12 @@ Retrieval would match a prompt against aliases, go to that note, follow one hop 
 - If the agent writes `HANDOFF.md` in several `Edit` steps, every intermediate save comes back with "required section missing".
 - Handoff loading looks for `HANDOFF.md` at the git top level of the folder the hook runs in. Claude Code runs hooks in the project folder, so this is normally the repo you opened.
 - On Codex, the context-growth notice, the handoff auto-write and nudge, and the save-time check don't run (different session log format, and `apply_patch` gives no file path). The skill runs the checker itself instead.
+- The relay engine has limits of its own: see [its limits](#limits).
 
 ## Privacy and what runs on your machine
 
 - The hooks are Python and shell scripts that run locally: at session start, after `Bash` commands and file edits, on each prompt, and when a turn ends. Read [`hooks/`](../hooks/) before installing if that matters to you.
+- The [relay engine](#relay-engine) is not a hook and is different: it runs `claude` and `codex`, which call their models, and it keeps your requests and each call's output under `<repo>/.baton/` and Codex's session logs under `~/.cache/baton/relay/codex-home/` ([what it keeps](#what-it-keeps)).
 - The hooks and the scripts they call make no network requests. They read your git history and files in the repo. <!-- Basis: static search of hooks/, lib/, tools/ for urllib, requests, curl, wget, socket, http.client, URLs, and git fetch/pull/push/clone — 0 matches. Not a runtime trace. -->
 - The handoff and context-growth hooks append one line to `~/.cache/baton/runs.jsonl` for every prompt, every handoff check, and every notice. The folder is mode 700 and the file 600. Past 20 MB, the log is renamed to `runs.jsonl.1` (replacing the previous one) and a new log starts. A line holds the repo path, what the rules decided, and what was loaded. Prompt text is never stored: only a hash, the length, and the trigger words and concept titles that matched. Turn it off with `BATON_OBSERVE=off`.
 - To protect your edits to a handoff, baton keeps a small record per handoff file under `~/.cache/baton/handoff-files/`: the version's hash and hashes of the item text and words in the sections the dropped-lines check looks at — **no handoff text** (folder 700, files 600, removed by the Stop hook once untouched for 30 days).
