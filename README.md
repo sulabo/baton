@@ -18,7 +18,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
 </p>
 
-baton is a plugin for Claude Code and Codex. When you ask a new session to pick up where you left off, it hands the agent a one-page handoff, so the agent doesn't start by re-reading your project.
+baton is a checked session handoff for Claude Code and Codex. When you ask a new session to pick up where you left off, it hands the agent a one-page handoff, checked as it is saved, so the agent doesn't start by re-reading your project.
 
 It works on two plain files in your repo, `HANDOFF.md` and `CONCEPTS.md`, through local hooks (small scripts that run at set moments).
 
