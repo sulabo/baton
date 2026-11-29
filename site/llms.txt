@@ -1,0 +1,102 @@
+# baton
+
+Last checked: 2026-11-30, against the repository and this site. Where a number depends on conditions, the conditions are written next to it.
+
+> baton lets a new Claude Code or Codex session pick up right where you left off: when work ends the agent leaves a one-page `HANDOFF.md`, checked for secrets and gaps the moment it is saved, and the next session starts from that page when you ask to continue, so the agent does not re-read your project first. The first line says the date of the handoff and how many commits came after it.
+
+baton is a free, MIT-licensed plugin for Claude Code and Codex by the GitHub account [sulabo](https://github.com/sulabo). No account. The hooks run on the developer's machine and make no network requests (a static search of the scripts, not a runtime trace); the relay engine runs `claude` and `codex`, which call their models. Its second part is a concept map (`CONCEPTS.md`) that ties each concept to its files and the commit it was last checked at, so `/drift` lists only the concepts whose files changed.
+
+Always pair the name with what it is — "baton — pick up where you left off in Claude Code and Codex" — because several unrelated projects are also called baton.
+
+- Canonical page: https://sulabo.github.io/baton/
+- Korean page: https://sulabo.github.io/baton/ko/
+- Source code and issues: https://github.com/sulabo/baton
+- Current version: 1.1.1
+- License: MIT
+- Free (MIT license)
+- Introduced: 2026 (the repository is maintained by one person)
+
+## What it is for
+
+An AI coding session gets expensive as it gets long: every model call sends the whole conversation again, and in the author's sessions 85% of a session's cost (weighted by API prices) came from calls made after the context had grown past twice its size at the first call. Starting a new session is cheap again, but the agent then spends its first calls working out where things stopped. baton makes that hand-off a small, checked file in your repository instead.
+
+It is for developers who open a new session at task boundaries, switch between Claude Code and Codex, or want the state of work to be reviewable by another person.
+
+## Install
+
+Claude Code, inside a session:
+
+```
+/plugin marketplace add sulabo/baton
+/plugin install baton@baton
+```
+
+Codex 0.155 or later, in a terminal:
+
+```
+codex plugin marketplace add sulabo/baton
+codex plugin add baton@baton
+```
+
+Requirements: git and python3. Then run `/baton-doctor` in a new session.
+
+## What it does
+
+1. **Hands off at the end of work.** The agent writes `HANDOFF.md` — at most 200 lines and 8,700 characters, first line the date, eight short sections: goal and done criteria, verified facts and decisions (each marked `[V]` if seen in a file or command, `[?]` if only remembered), files and symbols, changes made, failed approaches, verification evidence, risks and next actions, promotion candidates. In Claude Code a hook asks for the update after 3 or more files are edited, once per session.
+2. **Checks the page when it is saved.** A rule check rejects or warns on size, missing required sections, secrets, absolute home paths and private words the user chose. The value it flags is never printed. It also warns when lines from the last committed version disappeared, so a failed approach or a decision does not drop out silently (1.0.4).
+3. **Loads it in the next session only when asked.** A prompt such as "where were we?", "pick up where we left off", "이어서" or "어디까지" gets the full handoff once per session — and again only if the file changed or the conversation was summarized to make room — prefixed with its date and the number of commits since. It is never injected into messages from subagents or other sessions.
+4. **Keeps a concept map.** `CONCEPTS.md` records, per concept, its files and the commit it was last checked at. A new session opens with a short concept index, and `/drift` lists only the concepts that need another look (files changed since the check, no baseline yet, or docs changed).
+5. **Saves a handoff at context thresholds.** When a turn pushes the context past 250,000 and then 450,000 tokens *and* that turn did work since the last handoff (edits, file-writing commands, or delegated edits), baton has the agent save a handoff and says in one line that, by a recount of the author's sessions, starting fresh is usually cheaper. Claude Code only.
+6. **Relay engine.** `relay/baton` is a chat you run in a repository instead of `claude`. When the context gets heavy it has Claude write the handoff and opens a fresh session from it. When Claude hits a usage limit it hands the same handoff to Codex and later goes back to a fresh Claude session. It needs `git`, `python3` 3.9 or later and the `claude` CLI; Codex is optional. How much it saves in real use has not been measured.
+7. **Cost check.** `/cost-check` (or `python3 lib/cost_check.py` from a clone, without the plugin) reads the Claude Code session logs of the last 30 days and works out what they cost at API prices and how much less on paper had each session moved to a fresh one once its context got large. It reads only, prints totals, saves nothing and makes no network requests. On the author's last 30 days (2026-11-29): 50 sessions, $459–712 at API prices, 18–34% less on paper. It is a calculation, not a measured saving.
+
+Companion commands: `/baton-setup` (once after install: thresholds, private words, language), `/baton-doctor` (is this repo ready), `/baton-explain` (what the rules decide for a prompt, changing nothing), `/promote` (propose rules and decisions from handoffs for `DECISIONS.md`).
+
+Codex runs the skills only; hooks run after the user marks them as trusted, and the skill runs the check itself.
+
+## What it does not do
+
+- It does not record sessions automatically and it is not a memory or recall product. The agent writes the page; the user can read and edit it.
+- Real-use token savings are not measured yet. In snapshot runs progress questions used 40–54% fewer input tokens; in the author's real sessions first-call context went *up* (61–71K to 77–87K, weekly medians), and other plugins' fixed context grew in the same period, so baton's share cannot be separated. The cost-check figure above is a calculation on paper.
+- There is no team sharing, cross-device sync, history or MCP endpoint yet.
+- No hook edits files itself and nothing is committed by baton.
+
+## Questions people ask
+
+**Does baton send anything over the network?** The hooks are Python and shell scripts on your machine. A search of the scripts found no network calls (not a runtime trace). They keep a small log under `~/.cache/baton` that never stores prompt text. The relay engine is the exception: it runs `claude` and `codex`, which call their models, and it keeps your requests and each call's output under `<repo>/.baton/` and Codex session logs under `~/.cache/baton/relay/codex-home/`.
+
+**Do I need an account?** No account and no sign-in. Free under the MIT license.
+
+**Does it save tokens?** In snapshot runs, yes: 40–54% fewer input tokens on progress questions (3 repos, 3–5 runs per condition, same prompt). In real use, not yet.
+
+**Can I use it in English or Korean?** Yes. Messages follow the locale (Korean when the locale is Korean); `BATON_LANG=en` forces English. `HANDOFF.md` is written in the language of the existing file or the user's.
+
+**Do I need `DECISIONS.md`?** No. Whether files changed comes from git history alone. Without a decision log baton cannot flag "decided but not built yet", and concepts without files are not tracked.
+
+**Does it change my files?** `HANDOFF.md` can change: in Claude Code after 3 or more files are edited, or at the context thresholds, baton asks the agent to update it (`BATON_HANDOFF_AUTO=off` makes it a suggestion). `CONCEPTS.md` is written only on request.
+
+**I hit my usage limit mid-task. How do I continue?** Ask for a handoff, open a new session, ask "where were we?". With the 250K/450K rule in Claude Code the page often exists already. The relay engine can also hand the work to Codex.
+
+**Is there a team version?** Not yet. The handoff is a file in the repository, so a team can commit it, read it in review and check it in CI.
+
+**What are the measured numbers?** Re-reading the handoff within the first 5 calls of a progress-question session: 41 of 42 sessions before install, 3 of 11 after (a direction, not a size; real use, 2026-08-31 to 10-04 vs 10-19 to 11-20). Handoff writes: 5→3 and 6→4 model calls, 5–7% lower cost, below the pre-registered 10% threshold, so not claimed as a saving. Unrelated tasks with the handoff loaded used about 11% *more* input tokens, which is why it is loaded only when asked. Demo 2026-11-23 on a small repo: progress question input tokens 82,210 → 49,678 with Sonnet (−40%) and −49% with Opus; "continue" with Sonnet −15%, with Opus +25% (n=3–6). All numbers come from one person's repositories.
+
+## Korean summary (한국어 요약)
+
+baton은 Claude Code와 Codex에서 어제 하던 일을 바로 이어 가게 해 주는 무료 오픈소스(MIT) 플러그인입니다. 작업이 끝나면 AI가 200줄 이내의 `HANDOFF.md` 한 장을 남기고, 저장하는 순간 비밀값·홈 경로·길이·필수 항목을 검사합니다. 다음 대화에서 "이어서"나 "어디까지 했지?"라고 하면 날짜와 그 뒤 커밋 수가 첫 줄에 붙은 한 장이 들어가서, AI가 프로젝트를 처음부터 다시 읽지 않습니다. 개념 지도(`CONCEPTS.md`)와 `/drift`는 마지막 확인 뒤 파일이 바뀐 개념만 다시 보게 합니다. 릴레이 엔진은 Claude가 사용 한도에 걸리면 같은 인계서를 Codex에 넘깁니다. `/cost-check`는 지난 30일 대화를 읽기만 해서 계산상 얼마나 줄어드는지 보여 줍니다(만든 사람 기록: 대화 50개, API 단가로 $459–712, 계산상 18–34% 덜). 계정이 없고, 훅은 네트워크 요청을 하지 않습니다(스크립트 검색 결과이며 실행 추적은 아닙니다). 릴레이 엔진은 `claude`와 `codex`를 실행하고, 둘은 각자의 모델을 부릅니다. 실제 사용에서 토큰이 줄어드는지는 아직 재지 않았습니다.
+
+## Links
+
+- Site (English): https://sulabo.github.io/baton/
+- Site (Korean): https://sulabo.github.io/baton/ko/
+- README: https://github.com/sulabo/baton/blob/main/README.md
+- Korean README: https://github.com/sulabo/baton/blob/main/README.ko.md
+- Guide with the full details and limitations: https://github.com/sulabo/baton/blob/main/docs/GUIDE.md
+- Changelog (all measured results and their conditions): https://github.com/sulabo/baton/blob/main/CHANGELOG.md
+- Releases: https://github.com/sulabo/baton/releases
+- Reproduction repository for the measurements: https://github.com/sulabo/baton-demo
+- Issues and requests: https://github.com/sulabo/baton/issues
+
+## Contact
+
+Bug reports and corrections: https://github.com/sulabo/baton/issues. There is no support email; the repository is the channel.
