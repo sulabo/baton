@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
-"""site/: 영어판과 한국어판(ko/)은 손으로 맞춘 두 벌이다. 요소 id·측정 숫자·서로 가리키는 링크가 갈라지면 실패한다."""
+"""site/: 영어판·한국어판(ko/)·중국어 간체판(zh/)은 손으로 맞춘 세 벌이다. 요소 id·측정 숫자·서로 가리키는 링크가 갈라지면 실패한다."""
+import json
 import os
 import re
+import shutil
+import subprocess
 import unittest
+from html.parser import HTMLParser
+from urllib.parse import urljoin
 
 SITE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "site")
 
@@ -17,7 +22,7 @@ def measured_numbers(page):
     m = re.search(r'<section class="measured.*?</section>', page, re.S)
     assert m, "measured section not found"
     text = re.sub(r"<[^>]+>", " ", m.group(0))
-    return set(re.findall(r"\d[\d,]*", text))
+    return {t.rstrip(",") for t in re.findall(r"\d[\d,]*", text)}  # 문장부호 쉼표('712,')가 숫자에 붙지 않게
 
 
 class SitePagesTest(unittest.TestCase):
@@ -60,6 +65,99 @@ class SitePagesTest(unittest.TestCase):
             self.assertEqual(meta(page, "twitter:card"), "summary_large_image")
 
 
+BASE = "https://sulabo.github.io/baton/"
+URLS = {"en": BASE, "ko": BASE + "ko/", "zh-Hans": BASE + "zh/"}
+PAGES = {"en": ("index.html",), "ko": ("ko", "index.html"), "zh-Hans": ("zh", "index.html")}
+
+
+class LinkCollector(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.tags = []  # (tag, attrs dict)
+
+    def handle_starttag(self, tag, attrs):
+        self.tags.append((tag, dict(attrs)))
+
+
+def tags_of(page):
+    c = LinkCollector()
+    c.feed(page)
+    c.close()
+    return c.tags
+
+
+class ChinesePageTest(unittest.TestCase):
+    def setUp(self):
+        self.en = read("index.html")
+        self.zh = read("zh", "index.html")
+
+    def test_zh_parses_and_json_ld_loads(self):
+        self.assertIn('<html lang="zh-Hans">', self.zh)
+        self.assertIn('content="zh_CN"', self.zh)
+        tags_of(self.zh)  # html.parser가 예외 없이 끝까지 읽는다
+        for name, page in (("en", self.en), ("ko", read("ko", "index.html")), ("zh", self.zh)):
+            blocks = re.findall(r'<script type="application/ld\+json">(.*?)</script>', page, re.S)
+            self.assertGreaterEqual(len(blocks), 1, name)
+            for b in blocks:
+                json.loads(b)
+
+    def test_zh_same_element_ids(self):
+        ids = lambda p: sorted(re.findall(r'\bid="([^"]+)"', p))
+        self.assertEqual(ids(self.en), ids(self.zh))
+
+    def test_zh_same_measured_numbers(self):
+        en, zh = measured_numbers(self.en), measured_numbers(self.zh)
+        self.assertIn("459", zh)
+        self.assertEqual(en, zh)
+
+
+class LanguageLinksTest(unittest.TestCase):
+    def test_hreflang_alternates_on_every_page(self):
+        want = {"en": BASE, "ko": BASE + "ko/", "zh-Hans": BASE + "zh/", "x-default": BASE}
+        for name, parts in PAGES.items():
+            got = {a["hreflang"]: a["href"] for t, a in tags_of(read(*parts)) if t == "link" and a.get("rel") == "alternate"}
+            self.assertEqual(got, want, name)
+
+    def test_switcher_links_all_three_languages_and_marks_current(self):
+        for name, parts in PAGES.items():
+            page_url = URLS[name]
+            tags = tags_of(read(*parts))
+            links = [a for t, a in tags if t == "a" and "data-lang" in a]
+            for where in ("switcher", "footer"):
+                # 같은 세 링크가 스위처와 푸터에 한 번씩(문서 순서: 스위처 먼저)
+                chunk = links[:3] if where == "switcher" else links[3:]
+                self.assertEqual(len(chunk), 3, (name, where))
+                self.assertEqual({urljoin(page_url, a["href"]): a["hreflang"] for a in chunk},
+                                 {URLS["en"]: "en", URLS["ko"]: "ko", URLS["zh-Hans"]: "zh-Hans"}, (name, where))
+                for a in chunk:
+                    self.assertEqual(a["lang"], a["hreflang"])
+                current = [a for a in chunk if a.get("aria-current")]
+                self.assertEqual([a["hreflang"] for a in current], [name], (name, where))
+            self.assertEqual(len(links), 6, name)
+
+
+def pick_lang_source():
+    m = re.search(r"function pickLang\(.*?\n}\n", read("index.html"), re.S)
+    assert m, "pickLang not found in site/index.html"
+    return m.group(0)
+
+
+class AutoLanguageTest(unittest.TestCase):
+    def test_only_the_root_page_redirects(self):
+        self.assertIn("location.replace", read("index.html"))
+        for parts in (("ko", "index.html"), ("zh", "index.html")):
+            self.assertNotIn("location.replace", read(*parts))
+            self.assertNotIn("pickLang", read(*parts))
+
+    @unittest.skipUnless(shutil.which("node"), "node가 없어 pickLang 동작 시험을 건너뜀(설치하면 실행된다)")
+    def test_pick_lang_cases(self):
+        cases = [(["ko-KR", "en"], None, "ko"), (["zh-CN"], None, "zh"), (["zh-TW"], None, "zh"), (["en-US", "ko"], None, "en"),
+                 (["ja"], None, "en"), ([], None, "en"), (["ko-KR"], "en", "en"), (["en"], "zh", "zh")]
+        js = pick_lang_source() + "\nconsole.log(JSON.stringify(%s.map(function (c) { return pickLang(c[0], c[1]); })));" % json.dumps([[c[0], c[1]] for c in cases])
+        out = subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout
+        self.assertEqual(json.loads(out), [c[2] for c in cases])
+
+
 ROOT = os.path.dirname(SITE)
 
 
@@ -74,7 +172,8 @@ class ContextRuleDocsTest(unittest.TestCase):
     def test_site_mentions_the_work_condition_wherever_it_names_the_thresholds(self):
         # 조건은 "마지막 인계서 뒤의 일"(고침·파일을 쓰는 명령·맡긴 일 속 고침) — 리뷰 11-25. 1.0.2부터 그 일이 "그 턴"에 있어야 한다(소유자 결정 11-26)
         for page, num, conds in ((read("index.html"), "250K", ("work since the last handoff", "turn")),
-                                 (read("ko", "index.html"), "25만", ("마지막 인계서 뒤에 한 일", "그 턴에"))):
+                                 (read("ko", "index.html"), "25만", ("마지막 인계서 뒤에 한 일", "그 턴에")),
+                                 (read("zh", "index.html"), "25万", ("上次交接之后做过的事", "那一轮"))):
             blocks = re.findall(r"<(?:p|details)[ >].*?</(?:p|details)>", page, re.S)
             hits = [b for b in blocks if num in b]
             self.assertGreaterEqual(len(hits), 2, num)  # 작동 1단계 한 곳 + FAQ 한 곳(v2에서 비용 절의 규칙 문단을 뺐다)

@@ -1,0 +1,883 @@
+<!doctype html>
+<!-- 简体中文版。与英文版 site/index.html 保持相同的结构、CSS、JS 和资源（手工对齐）。
+     ponytail: 三个语言版本各是一份手写文件；tools/test_site.py 只核对元素 id、实测数字、门槛条件和语言链接。语言再增加时，应改为从同一个模板生成。 -->
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>baton — 在 Claude Code 和 Codex 里，接着上次的进度继续</title>
+<meta name="description" content="baton 让新会话一开始就知道 AI 做到了哪一步，不用再把昨天的事讲一遍。交接页在保存的那一刻，就会检查有没有密钥和个人路径。它在你本机运行，免费，不需要账号。">
+<link rel="canonical" href="https://sulabo.github.io/baton/zh/">
+<link rel="alternate" hreflang="en" href="https://sulabo.github.io/baton/">
+<link rel="alternate" hreflang="ko" href="https://sulabo.github.io/baton/ko/">
+<link rel="alternate" hreflang="zh-Hans" href="https://sulabo.github.io/baton/zh/">
+<link rel="alternate" hreflang="x-default" href="https://sulabo.github.io/baton/">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="baton">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:locale:alternate" content="en_US">
+<meta property="og:locale:alternate" content="ko_KR">
+<meta property="og:url" content="https://sulabo.github.io/baton/zh/">
+<meta property="og:title" content="baton — 在 Claude Code 和 Codex 里，接着上次的进度继续">
+<meta property="og:description" content="新会话一开始就知道 AI 做到了哪一步。交接页在保存时检查密钥和个人路径。在本机运行，免费，不需要账号。">
+<meta property="og:image" content="https://sulabo.github.io/baton/og.png">
+<meta property="og:image:width" content="2576">
+<meta property="og:image:height" content="632">
+<meta property="og:image:alt" content="baton 标志，旁边是一句英文：Stop your AI agent from re-reading your project every new session.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zilla+Slab:wght@400;600&family=Hanken+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Hallmark · macrostructure: Split Studio (studied) · H2 hero knobs: ratio=5/7, right=real-output card, divider=negative-space
+ * nav: N10 scroll-morph (opacity/transform only) · footer: Ft5 statement + link row
+ * theme: studied-DNA (source: https://hellosol.app) — dress: "A · Paper relay"
+ * paper oklch(0.992 0.002 255) · accent oklch(0.5 0.17 262) cobalt · display Zilla Slab 400 · body Hanken Grotesk · mono JetBrains Mono
+ * motion: entrance blur+rise (one curve) · relay line draw · nav morph · sticky 3-step story · drift rows stagger · reduced-motion = off
+ * studied: yes · DNA-source: url + browser capture · pre-emit critique: P4 H4 E4 S5 R4 V4
+ */
+/* Layout: one message per screen; asymmetric hero, sticky three-step story, four strength cards, dark cost band, try-it-first, centred install, FAQ, statement footer. */
+/* 웹 글꼴이 오기 전 대체 글꼴의 폭을 맞춘다 — 글꼴이 바뀔 때 제목 줄바꿈이 달라져 히어로 카드가 밀리던 것(CLS 0.22, Lighthouse 원인 "Web font loaded").
+ * 값은 같은 본문 4,000자를 두 글꼴로 잰 폭 비율(2026-11-23, Chrome). 최종 화면은 그대로다. */
+@font-face { font-family: "Zilla Slab Fallback"; src: local("Georgia"); size-adjust: 96.79%; ascent-override: 97.12%; descent-override: 26.86%; line-gap-override: 0%; }
+@font-face { font-family: "JetBrains Mono Fallback"; src: local("Menlo"), local("Courier New"); size-adjust: 99.7%; ascent-override: 102.35%; descent-override: 30.1%; line-gap-override: 0%; }
+:root {
+  color-scheme: light;
+  --paper: oklch(0.992 0.002 255);
+  --paper-2: oklch(0.972 0.005 260);
+  --ink: oklch(0.25 0.025 265);
+  --ink-2: oklch(0.42 0.02 265);
+  --ink-3: oklch(0.5 0.018 265);
+  --ink-quiet: oklch(0.64 0.015 265);
+  --line: oklch(0.9 0.008 265);
+  --card: oklch(1 0 0);
+  --field: oklch(0.955 0.006 265);
+  --accent: oklch(0.5 0.17 262);
+  --accent-hover: oklch(0.44 0.17 262);
+  --accent-soft: oklch(0.5 0.17 262 / 0.1);
+  --on-accent: oklch(0.99 0 0);
+  --night: oklch(0.2 0.03 265);
+  --night-2: oklch(0.26 0.07 262);
+  --night-3: oklch(0.33 0.11 262);
+  --night-ink: oklch(0.97 0.006 255);
+  --night-ink-2: oklch(0.86 0.025 260);
+  --night-line: oklch(1 0 0 / 0.14);
+  --warn: oklch(0.55 0.15 45);
+  --ok: oklch(0.5 0.12 155);
+  --shadow: 0 1px 2px oklch(0.25 0.025 265 / 0.06), 0 16px 40px -16px oklch(0.25 0.025 265 / 0.22);
+
+  --font-display: "Zilla Slab", "Zilla Slab Fallback", Rockwell, Georgia, serif;
+  --font-ui: "Hanken Grotesk", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "JetBrains Mono", "JetBrains Mono Fallback", ui-monospace, "SFMono-Regular", Menlo, monospace;
+
+  --text-xs: 0.8125rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.125rem;
+  --text-h3: clamp(1.375rem, 1.1rem + 0.9vw, 1.75rem);
+  --text-h2: clamp(2rem, 1.3rem + 2.2vw, 3rem);
+  --text-display: clamp(2.25rem, 1.3rem + 2.4vw, 3.4rem);
+
+  --space-1: 0.25rem; --space-2: 0.5rem; --space-3: 0.75rem; --space-4: 1rem; --space-6: 1.5rem; --space-8: 2rem;
+  --space-12: 3rem; --space-16: 4rem; --space-24: 6rem;
+  --section: clamp(80px, 9vw, 136px);
+  --max: 1180px;
+  --radius: 12px;
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-fast: 150ms; --dur-mid: 600ms; --dur-slow: 900ms;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { overflow-x: clip; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--font-ui); font-size: var(--text-md); line-height: 1.6;
+  -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+.gutter { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.container { max-width: var(--max); margin: 0 auto; }
+a { color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+code { font-family: var(--font-mono); font-size: 0.92em; }
+h1, h2, h3 { font-family: var(--font-display); font-weight: 400; font-style: normal; color: var(--ink); margin: 0; text-wrap: balance; overflow-wrap: anywhere; min-width: 0; }
+h2 { font-size: var(--text-h2); line-height: 1.06; letter-spacing: -0.03em; }
+h3 { font-size: var(--text-h3); line-height: 1.15; letter-spacing: -0.02em; }
+p { margin: 0; }
+.mark-accent { color: var(--accent); }
+.nw { white-space: nowrap; } /* keeps words that belong together on one line */
+.sent { display: inline-block; } /* a sentence in a heading starts a new line when it cannot share one */
+.label { font: 600 0.75rem/1.4 var(--font-ui); letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-3); }
+.lede { font-size: var(--text-lg); line-height: 1.6; color: var(--ink-2); max-width: 46ch; }
+.muted { color: var(--ink-3); }
+
+/* ---------- nav (N10 scroll-morph: transform + opacity only) ---------- */
+.nav { position: fixed; z-index: 20; top: calc(env(safe-area-inset-top, 0px) + 14px); left: 0; right: 0; pointer-events: none; }
+.nav-bar { position: relative; max-width: 780px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: var(--space-4);
+  padding: 8px 8px 8px 18px; pointer-events: auto; }
+.nav-bar::before { content: ""; position: absolute; inset: 0; border-radius: 999px; background: oklch(1 0 0 / 0.97); border: 1px solid var(--line);
+  box-shadow: 0 8px 24px -12px oklch(0.25 0.025 265 / 0.25); opacity: 0; transform: scale(0.97);
+  transition: opacity var(--dur-mid) var(--ease-out), transform var(--dur-mid) var(--ease-out); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.nav.is-scrolled .nav-bar::before { opacity: 1; transform: none; }
+.wordmark { position: relative; display: inline-flex; align-items: center; gap: 10px; font: 600 1.25rem/1 var(--font-display); letter-spacing: -0.01em; text-decoration: none; color: var(--ink); white-space: nowrap; }
+.wordmark svg { width: 34px; height: 17px; flex: none; overflow: visible; }
+.nav-links { position: relative; display: flex; align-items: center; gap: var(--space-6); list-style: none; margin: 0; padding: 0; }
+.nav-links a { font-size: var(--text-sm); font-weight: 500; color: var(--ink-2); text-decoration: none; white-space: nowrap; transition: color var(--dur-fast) var(--ease-out); }
+.nav-links a:hover { color: var(--ink); }
+.nav-cta { font: 600 var(--text-xs)/1 var(--font-ui); color: var(--on-accent) !important; background: var(--accent); border-radius: 999px; padding: 0.7rem 1rem;
+  opacity: 0; transform: translateY(4px); pointer-events: none; transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out); }
+.nav.is-scrolled:not(.cta-hidden) .nav-cta { opacity: 1; transform: none; pointer-events: auto; }
+.nav-cta:hover { background: var(--accent-hover); }
+
+/* ---------- language switcher (details/summary: opens and closes without JS) ---------- */
+.lang { position: relative; }
+.lang-switch > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-sm); font-weight: 500; color: var(--ink-2); white-space: nowrap;
+  padding: 6px 4px; border-radius: 6px; transition: color var(--dur-fast) var(--ease-out); }
+.lang-switch > summary::-webkit-details-marker { display: none; }
+.lang-switch > summary::after { content: ""; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); transition: transform var(--dur-fast) var(--ease-out); }
+.lang-switch[open] > summary::after { transform: translateY(1px) rotate(-135deg); }
+.lang-switch > summary:hover, .lang-switch[open] > summary { color: var(--ink); }
+.lang-short { display: none; }
+.lang-list { position: absolute; right: 0; top: calc(100% + 10px); min-width: 9rem; margin: 0; padding: 6px; list-style: none; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+.lang-list a { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding: 0.55rem 0.75rem; border-radius: 8px; }
+.lang-list a:hover { background: var(--field); }
+.lang-list a[aria-current="true"] { color: var(--ink); font-weight: 600; }
+.lang-list a[aria-current="true"]::after { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+.foot-links a[aria-current="true"] { color: var(--ink); font-weight: 600; }
+@media (max-width: 420px) { .nav-links { gap: var(--space-4); } .lang-cur { display: none; } .lang-short { display: inline; } } /* the switcher stays; it shows a short code */
+
+/* ---------- hero ---------- */
+.hero { position: relative; padding-top: clamp(120px, 16vw, 200px); padding-bottom: var(--section); }
+.hero-grid { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 6fr); gap: clamp(32px, 6vw, 88px); align-items: center; }
+.hero-copy { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); min-width: 0; }
+.hero h1 { font-size: var(--text-display); line-height: 1.02; letter-spacing: -0.035em; }
+.install { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-6); align-items: center; }
+.cmd { display: flex; align-items: center; gap: 10px; min-width: 0; max-width: 100%; font: 400 var(--text-sm)/1.3 var(--font-mono); color: var(--ink);
+  background: var(--field); border: 1px solid var(--line); border-radius: 999px; padding: 6px 6px 6px 16px; }
+.cmd code { white-space: nowrap; overflow-x: auto; min-width: 0; scrollbar-width: none; font-size: 1em; }
+.copy { font: 600 var(--text-xs)/1 var(--font-ui); color: var(--on-accent); background: var(--accent); border: 0; border-radius: 999px; padding: 0.65rem 1rem;
+  cursor: pointer; white-space: nowrap; transition: background-color var(--dur-fast) var(--ease-out); }
+.copy:hover { background: var(--accent-hover); }
+.copy:active { transform: translateY(1px); }
+.copy[data-state="done"] { background: var(--ok); }
+.textlink { font-size: var(--text-sm); font-weight: 500; color: var(--ink-2); text-decoration: none; white-space: nowrap; border-bottom: 1px solid var(--line); padding-bottom: 2px;
+  transition: color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out); }
+.textlink:hover { color: var(--ink); border-color: var(--ink-2); }
+.note { font-size: var(--text-xs); color: var(--ink-3); }
+.relay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.relay path { fill: none; stroke: var(--accent); stroke-width: 1.5; opacity: 0.5; }
+
+/* ---------- card (real output) ---------- */
+.card { min-width: 0; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
+.card-top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: 12px 16px; border-bottom: 1px solid var(--line);
+  font-size: var(--text-xs); color: var(--ink-2); }
+.card-top strong { color: var(--ink); font-weight: 600; }
+.hero .card-top { flex-wrap: wrap; } /* the long run tag moves under the title on narrow screens */
+.tag { font: 500 0.6875rem/1 var(--font-mono); letter-spacing: 0.02em; color: var(--ink-2); border: 1px solid var(--line); border-radius: 999px; padding: 5px 8px; white-space: nowrap; }
+.rows { display: grid; }
+.row { padding: 14px 16px; display: grid; gap: 6px; border-bottom: 1px solid var(--line); min-width: 0; }
+.row:last-child { border-bottom: 0; }
+.row-head { display: flex; justify-content: space-between; gap: var(--space-3); align-items: center; font-size: var(--text-sm); font-weight: 600; }
+.out { font-family: var(--font-mono); font-size: var(--text-xs); line-height: 1.65; color: var(--ink); overflow-wrap: anywhere; }
+.out .b { color: var(--accent); }
+.out .w { color: var(--warn); }
+.fresh { display: inline-flex; align-items: center; gap: 6px; }
+.fresh i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); display: inline-block; }
+.summary { padding: 12px 16px; border-top: 1px solid var(--line); font-family: var(--font-mono); font-size: var(--text-xs); color: var(--ink-2); }
+
+/* ---------- pin: hero stays while the problem band covers it ---------- */
+.pin { position: relative; }
+.problem, .story, .strengths, .measured, .trysec, .get, .faq, .foot { position: relative; z-index: 1; }
+.story, .strengths, .trysec, .get, .faq, .foot { background: var(--paper); }
+@media (min-width: 900px) { .js .pin > .hero { position: sticky; top: 0; z-index: 0; } }
+.hero-fade { transform-origin: 50% 30%; will-change: opacity, transform, filter; }
+
+/* ---------- lenis ---------- */
+html.lenis, html.lenis body { height: auto; }
+.lenis.lenis-smooth { scroll-behavior: auto !important; }
+.lenis.lenis-stopped { overflow: hidden; }
+
+/* ---------- problem ---------- */
+.problem { padding-block: calc(var(--section) + 40px) var(--section); background: linear-gradient(to bottom, oklch(0.992 0.002 255 / 0) 0, var(--paper) 160px); }
+.problem-inner { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: clamp(32px, 6vw, 96px); align-items: end; }
+.big-num { font: 400 clamp(4.5rem, 2rem + 9vw, 9rem)/0.9 var(--font-display); letter-spacing: -0.04em; color: var(--ink); }
+.big-num small { font-size: 0.42em; letter-spacing: -0.02em; color: var(--ink-3); }
+/* Cost picture: bar length is proportional to the value (289K = the whole track). Values sit in their own column so the dashed line never crosses them. The dashed line is 2x the first call (134K). */
+.cost { margin: 0; display: grid; gap: var(--space-6); min-width: 0; }
+.cost-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-4); }
+.cost-head b { font: 400 clamp(3.5rem, 2rem + 5vw, 6.5rem)/0.9 var(--font-display); letter-spacing: -0.04em; color: var(--ink); }
+.cost-head span { max-width: 15em; color: var(--ink-2); }
+.cost-title { font: 600 var(--text-sm)/1.4 var(--font-ui); color: var(--ink-2); }
+.cost-plot { --x2: 46.4%; position: relative; display: grid; grid-template-columns: 4.25rem minmax(0, 1fr) 3.75rem; gap: var(--space-6) 12px; align-items: center; padding-top: 30px; }
+.cost-over { position: absolute; left: calc(4.25rem + 12px); right: calc(3.75rem + 12px); top: 0; bottom: -8px; pointer-events: none; }
+.cost-over::before { content: ""; position: absolute; left: var(--x2); top: 0; bottom: 0; border-left: 1.5px dashed var(--accent); }
+.cost-mark { position: absolute; left: var(--x2); top: 0; padding-left: 8px; font: 600 var(--text-xs)/1.2 var(--font-ui); color: var(--accent); white-space: nowrap; }
+.cost-k { font: 500 var(--text-xs)/1.2 var(--font-ui); color: var(--ink-3); white-space: nowrap; }
+.cost-bar { display: block; min-width: 0; }
+.cost-bar i { display: block; height: 10px; border-radius: 2px; width: var(--v);
+  background: linear-gradient(to right, var(--ink-quiet) 0 var(--c, 100%), var(--accent) var(--c, 100%) 100%); }
+.cost-v { justify-self: end; font: 400 clamp(1.25rem, 1rem + 0.8vw, 1.625rem)/1 var(--font-display); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--ink); white-space: nowrap; }
+.cost-nudge { max-width: 34em; font-size: var(--text-sm); color: var(--ink-2); }
+
+/* ---------- story (Sol-style: pinned stage, sliding step track, sliding panel strip) ---------- */
+.story { position: relative; }
+.story-sticky { padding-block: var(--section); }
+.story-head { display: grid; gap: var(--space-4); margin-bottom: var(--space-16); max-width: 40rem; }
+.story-grid { position: relative; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(32px, 6vw, 88px); align-items: center; }
+.steps-window { position: relative; min-width: 0; }
+.steps { list-style: none; margin: 0; padding: 0 0 0 28px; display: grid; gap: var(--space-12); }
+.rail { position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: var(--line); border-radius: 2px; overflow: hidden; z-index: 1; }
+.rail i { position: absolute; inset: 0; background: var(--accent); transform-origin: top; transform: scaleY(var(--p, 0)); }
+.step { display: grid; gap: var(--space-3); align-content: center; }
+.step-num { font: 500 var(--text-xs)/1 var(--font-mono); color: var(--accent); transition: color var(--dur-mid) var(--ease-out); }
+.step h3 { transition: color var(--dur-mid) var(--ease-out); }
+.step p { color: var(--ink-2); max-width: 38ch; transition: color var(--dur-mid) var(--ease-out); }
+.step p.fine { font-size: var(--text-xs); color: var(--ink-3); max-width: 30em; } /* technical terms go in small print */
+.panel { min-width: 0; margin-top: var(--space-6); }
+.strip-window { display: none; }
+
+@media (min-width: 900px) {
+  .js .story { height: 420vh; }
+  .js .story-sticky { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; display: flex; flex-direction: column; justify-content: center; padding-block: 80px 32px; }
+  .js .story-head { margin-bottom: clamp(20px, 4vh, 44px); }
+  .js .steps-window { height: var(--window-h, 380px); overflow: hidden;
+    -webkit-mask-image: linear-gradient(transparent, #000 18%, #000 82%, transparent); mask-image: linear-gradient(transparent, #000 18%, #000 82%, transparent); }
+  .js .steps { gap: 0; transform: translateY(var(--track-y, 0px)); transition: transform 850ms var(--ease-out); }
+  .js .step { min-height: var(--step-h, 190px); }
+  .js .step:not(.is-active) h3, .js .step:not(.is-active) p, .js .step:not(.is-active) .step-num { color: var(--ink-quiet); }
+  .js .strip-window { display: block; height: var(--panel-h, 420px); overflow: hidden; border-radius: var(--radius); min-width: 0; }
+  .js .strip { display: grid; transform: translateY(var(--strip-y, 0px)); transition: transform 950ms var(--ease-in-out); }
+  .js .strip .panel { margin: 0; height: var(--panel-h, 420px); display: grid; align-items: center; padding: 2px; }
+}
+
+/* ---------- measured (night band) ---------- */
+.measured { color: var(--night-ink); background: linear-gradient(180deg, var(--paper) 0, var(--night) 240px, var(--night) 42%, var(--night-2) 72%, var(--night-3) calc(100% - 260px), var(--paper) 100%); padding-block: calc(var(--section) + 200px) calc(var(--section) + 220px); }
+.measured h2 { color: var(--night-ink); }
+.measured .label { color: var(--night-ink-2); }
+.measured-head { display: grid; gap: var(--space-4); max-width: 44rem; margin-bottom: var(--space-16); }
+.measured-head p { color: var(--night-ink-2); }
+.stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; border-top: 1px solid var(--night-line); }
+.stat { padding: var(--space-8) var(--space-8) var(--space-8) 0; border-bottom: 1px solid var(--night-line); display: grid; gap: var(--space-3); align-content: start; }
+.stat:nth-child(odd) { border-right: 1px solid var(--night-line); }
+.stat:nth-child(even) { padding-left: var(--space-8); }
+.stat .n { font: 400 clamp(2.25rem, 1.4rem + 2.6vw, 3.5rem)/1 var(--font-display); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--night-ink); }
+.stat p { color: var(--night-ink-2); max-width: 42ch; }
+.stat .scope { font-size: var(--text-xs); color: var(--night-ink-2); }
+.measured a { color: var(--night-ink); }
+.measured-head .scope { font-size: var(--text-xs); color: var(--night-ink-2); max-width: 46em; }
+.measured-foot { margin-top: var(--space-8); font-size: var(--text-sm); color: var(--night-ink-2); }
+
+/* ---------- different ---------- */
+
+/* ---------- strengths ---------- */
+.strengths { padding-block: var(--section); }
+.strengths-head { display: grid; gap: var(--space-4); max-width: 44rem; margin-bottom: var(--space-12); }
+.cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-6); }
+.cards li { padding: var(--space-8); display: grid; gap: var(--space-3); align-content: start; }
+.cards p { color: var(--ink-2); max-width: 40em; }
+.cards p.note { color: var(--ink-3); }
+
+/* ---------- try it first ---------- */
+.trysec { padding-block: var(--section); }
+.try-grid { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 6fr); gap: clamp(32px, 6vw, 88px); align-items: start; }
+.try-copy { display: grid; gap: var(--space-6); }
+.facts { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-4); border-top: 1px solid var(--line); }
+.facts li { display: grid; grid-template-columns: minmax(0, 9rem) minmax(0, 1fr); gap: var(--space-4); padding-top: var(--space-4); border-bottom: 1px solid var(--line); padding-bottom: var(--space-4); }
+.facts b { font-weight: 600; }
+.facts span { color: var(--ink-2); }
+.trysec .row .cmd { margin-top: var(--space-2); }
+
+/* ---------- install ---------- */
+.get { padding-block: var(--section); text-align: center; }
+.get-inner { display: grid; gap: var(--space-8); justify-items: center; max-width: 44rem; margin: 0 auto; }
+.tabs { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); }
+.tabs button { font: 500 var(--text-sm)/1 var(--font-ui); color: var(--ink-2); background: transparent; border: 0; border-radius: 999px; padding: 0.6rem 1rem; cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
+.tabs button[aria-selected="true"] { background: var(--ink); color: var(--paper); }
+.tabs button:hover:not([aria-selected="true"]) { color: var(--ink); }
+.tabpanel { display: grid; gap: var(--space-3); justify-items: center; width: 100%; }
+.tabpanel[hidden] { display: none; } /* 위 display가 hidden 속성을 덮어써 두 탭이 함께 보였다 */
+.tabpanel .cmd { width: min(100%, 34rem); justify-content: space-between; }
+.tabpanel .note { max-width: 46ch; }
+
+/* ---------- faq ---------- */
+.faq { padding-block: var(--section); }
+.faq-inner { max-width: 50rem; margin: 0 auto; display: grid; gap: var(--space-8); }
+.faq details { border-bottom: 1px solid var(--line); }
+.faq summary { cursor: pointer; list-style: none; padding: var(--space-6) 0; display: flex; justify-content: space-between; gap: var(--space-4); font-weight: 600; font-size: var(--text-lg); }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: "+"; font: 400 1.25rem/1 var(--font-mono); color: var(--ink-3); transition: transform var(--dur-fast) var(--ease-out); }
+.faq details[open] summary::after { transform: rotate(45deg); }
+.faq details p { color: var(--ink-2); padding-bottom: var(--space-6); max-width: 62ch; }
+
+/* ---------- footer ---------- */
+.foot { padding-block: var(--space-24) var(--space-12); border-top: 1px solid var(--line); }
+.foot-inner { display: grid; gap: var(--space-12); }
+.foot-statement { font: 400 clamp(1.75rem, 1.1rem + 2vw, 2.75rem)/1.1 var(--font-display); letter-spacing: -0.03em; max-width: 22ch; text-wrap: balance; }
+.foot-row { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-8); align-items: center; justify-content: space-between; font-size: var(--text-sm); color: var(--ink-3); }
+.foot-links { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-6); list-style: none; margin: 0; padding: 0; }
+.foot-links a { color: var(--ink-2); text-decoration: none; white-space: nowrap; transition: color var(--dur-fast) var(--ease-out); }
+.foot-links a:hover { color: var(--accent); }
+
+/* ---------- motion ---------- */
+@keyframes rise { from { opacity: 0.01; transform: translateY(28px); filter: blur(12px); } to { opacity: 1; transform: none; filter: none; } } /* 0이 아니라 0.01: 크롬은 불투명도 0인 글을 LCP 후보로 세지 않는다 */
+@keyframes draw { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+.js .enter { animation: rise var(--dur-slow) var(--ease-out) both; }
+.js .enter.d1 { animation-delay: 120ms; } .js .enter.d2 { animation-delay: 220ms; } .js .enter.d3 { animation-delay: 320ms; } .js .enter.d4 { animation-delay: 470ms; }
+.js .relay { animation: draw 1200ms 650ms var(--ease-out) both; }
+
+@media (max-width: 359px) { .nav-links li.hide-xs { display: none; } } /* 언어 링크와 설치 버튼이 들어갈 자리 */
+@media (max-width: 899px) {
+  .hero-grid, .problem-inner, .story-grid, .try-grid { grid-template-columns: minmax(0, 1fr); }
+  .cards { grid-template-columns: minmax(0, 1fr); }
+  .nav-links li.hide-sm { display: none; }
+  .relay { display: none; }
+  .steps { gap: var(--space-16); }
+  .stats { grid-template-columns: minmax(0, 1fr); }
+  .stat, .stat:nth-child(even) { padding: var(--space-6) 0; border-right: 0 !important; }
+  .facts li { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
+  .problem .cost { order: 1; } /* stacked: heading and text first, then the cost picture */
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .js .enter, .js .relay { animation: none; }
+  *, *::before, *::after { transition-duration: 1ms !important; }
+}
+/* 简体中文版：汉字用系统黑体（苹方 / 微软雅黑 / Noto Sans SC），拉丁字母仍用英文版的字体。汉字不收紧字距，行距放宽 */
+:root {
+  --font-display: "Zilla Slab", "Zilla Slab Fallback", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  --font-ui: "Hanken Grotesk", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "JetBrains Mono", "JetBrains Mono Fallback", ui-monospace, "SFMono-Regular", Menlo, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", monospace;
+}
+body { line-height: 1.75; }
+h1, h2, h3 { font-weight: 500; letter-spacing: 0; }
+h2 { line-height: 1.25; }
+h3 { line-height: 1.35; }
+.hero h1 { line-height: 1.2; letter-spacing: 0; }
+.foot-statement { line-height: 1.3; letter-spacing: 0; }
+.stat .n { letter-spacing: -0.01em; line-height: 1.2; }
+.label { letter-spacing: 0.04em; } /* 宽字距加在汉字上会像被拆开 */
+/* 文本宽度：ch 是拉丁数字 0 的宽度，对汉字偏窄，改用以汉字为准的 em */
+.lede { max-width: 30em; }
+.step p { max-width: 30em; }
+.stat p { max-width: 30em; }
+.cards p { max-width: 30em; }
+.tabpanel .note { max-width: 32em; }
+.faq details p { max-width: 36em; }
+.foot-statement { max-width: 15em; }
+</style>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://sulabo.github.io/baton/zh/#software",
+      "name": "baton",
+      "alternateName": "baton — 在 Claude Code 和 Codex 里，接着上次的进度继续",
+      "url": "https://sulabo.github.io/baton/zh/",
+      "description": "baton 让新会话一开始就知道 AI 做到了哪一步，不用再把昨天的事讲一遍。只有一页的 HANDOFF.md 在保存的那一刻，就会检查密钥、个人路径、长度和缺失的小节。你说要继续时，下一个会话会拿到它，第一行写着它的日期和之后的提交数。概念地图（CONCEPTS.md）记录每个概念对应的文件和上次检查时的提交，所以 /drift 只列出有变化的概念。Claude 碰到用量上限时，接力引擎会把工作交给 Codex。/cost-check 会按纸面估算你最近 30 天的费用。免费（MIT），不需要账号。hook 不发出任何网络请求（这是搜索脚本得出的结论，不是跟踪运行得出的）。接力引擎会运行 claude 和 codex，这两个程序会调用各自的模型。",
+      "applicationCategory": "DeveloperApplication",
+      "applicationSubCategory": "AI 编程助手插件",
+      "operatingSystem": "macOS, Linux",
+      "softwareVersion": "1.1.1",
+      "license": "https://github.com/sulabo/baton/blob/main/LICENSE",
+      "codeRepository": "https://github.com/sulabo/baton",
+      "downloadUrl": "https://github.com/sulabo/baton",
+      "installUrl": "https://sulabo.github.io/baton/zh/#install",
+      "isAccessibleForFree": true,
+      "inLanguage": [
+        "zh-Hans",
+        "en",
+        "ko"
+      ],
+      "offers": {
+        "@type": "Offer",
+        "name": "免费（本地插件，MIT）",
+        "price": "0",
+        "priceCurrency": "USD"
+      },
+      "featureList": [
+        "写出 HANDOFF.md，最多 200 行、8,700 个字符",
+        "保存时检查交接文件：长度、必填小节、密钥、主目录路径、私有词",
+        "你说要继续时，每个会话载入一次交接文件，并带上它的日期和之后的提交数",
+        "维护概念地图（CONCEPTS.md），用 /drift 只列出文件有变化的概念",
+        "接力引擎：Claude 碰到用量上限时把工作交给 Codex，之后再回到新的 Claude 会话",
+        "/cost-check：只读取你最近 30 天的 Claude Code 会话，按纸面估算费用",
+        "不需要账号。hook 不发出任何网络请求（这是搜索脚本得出的结论，不是跟踪运行得出的）。接力引擎会运行 claude 和 codex，这两个程序会调用各自的模型"
+      ],
+      "publisher": {
+        "@type": "Organization",
+        "name": "sulabo",
+        "url": "https://github.com/sulabo"
+      }
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "https://sulabo.github.io/baton/zh/#faq",
+      "inLanguage": "zh-Hans",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "baton 会通过网络发送东西吗？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "hook 不会发送任何东西。它们只在你的电脑上运行，脚本里没有网络调用（这是搜索代码得出的结论，不是跟踪运行得出的）。它们也不会保存你的提示词内容。接力引擎是例外：它会运行 claude 和 codex，这两个程序会调用各自的模型。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "需要账号吗？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "不需要。免费使用，不用账号，也不用登录。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "会改我的文件吗？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "会，HANDOFF.md 可能被改。在 Claude Code 里，改过 3 个或更多文件后，baton 会让 AI 更新它。会话超过 25万 token 和 45万 token 时也会这样，条件是在那一轮里有上次交接之后做过的事。想只收到提醒，用 BATON_HANDOFF_AUTO=off 关掉自动更新。CONCEPTS.md 只在你要求时才会写。hook 自己不会改文件，也不会提交任何东西。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "能在 Codex 里用吗？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "能。在 Codex 里，skill 会做同样的检查，写同样的文件。把 hook 标记为受信任后，它们才会启用。Claude 的用量到上限时，接力引擎会把工作交给 Codex。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "能用中文吗？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "目前 baton 自己的提示信息只有英文和韩文，没有中文。默认是英文，电脑语言是韩文时显示韩文。你可以用 BATON_LANG 设成 ko 或 en，自己选。说 “continue” 或 “where were we?” 这样的话，交接文件就会载入。你可以用 /baton-setup 再加上自己常用的说法。"
+          }
+        }
+      ]
+    }
+  ]
+}
+</script>
+</head>
+<body>
+
+<header class="nav gutter" id="nav">
+  <div class="nav-bar enter">
+    <a class="wordmark" href="#top" aria-label="baton，回到页面顶部"><svg viewBox="0 0 100 50" aria-hidden="true"><path d="M66.87 12.32 C67.41 12.12 67.95 11.93 68.51 11.77 C69.07 11.60 69.64 11.45 70.21 11.33 C70.79 11.20 71.38 11.10 71.98 11.02 C72.58 10.95 73.18 10.89 73.80 10.87 C74.41 10.85 75.03 10.85 75.66 10.89 C76.28 10.93 76.91 11.00 77.54 11.11 C78.16 11.22 78.80 11.36 79.42 11.55 C80.04 11.73 80.66 11.95 81.27 12.21 C81.87 12.47 82.47 12.77 83.05 13.11 C83.63 13.46 84.19 13.84 84.72 14.27 C85.25 14.69 85.77 15.16 86.24 15.66 C86.71 16.16 87.16 16.70 87.56 17.28 C87.95 17.85 88.32 18.46 88.63 19.09 C88.93 19.72 89.20 20.39 89.41 21.07" fill="none" stroke="var(--accent)" stroke-width="8" stroke-linecap="round"/><path d="M89.41 28.93 C89.09 29.98 88.62 31.01 88.06 31.94 C87.51 32.87 86.82 33.74 86.08 34.51 C85.34 35.27 84.49 35.95 83.62 36.53 C82.75 37.10 81.81 37.58 80.86 37.96 C79.92 38.34 78.93 38.61 77.96 38.81 C76.99 39.01 76.00 39.10 75.03 39.13 C74.07 39.17 73.11 39.11 72.18 39.00 C71.25 38.90 70.33 38.71 69.45 38.49 C68.57 38.27 67.71 37.99 66.88 37.68 C66.04 37.37 65.24 37.01 64.47 36.62 C63.69 36.24 62.94 35.82 62.22 35.39 C61.49 34.95 60.79 34.49 60.11 34.01 C59.43 33.54 58.78 33.04 58.14 32.54 C57.50 32.03 56.88 31.51 56.27 30.98 C55.66 30.46 55.07 29.92 54.49 29.38 C53.90 28.84 53.33 28.29 52.77 27.74 C52.20 27.19 51.64 26.64 51.08 26.08 C50.53 25.53 49.97 24.97 49.42 24.42 C48.86 23.86 48.30 23.31 47.74 22.75 C47.18 22.20 46.61 21.65 46.03 21.11 C45.46 20.57 44.87 20.02 44.27 19.49 C43.67 18.96 43.06 18.44 42.43 17.92 C41.80 17.41 41.16 16.91 40.49 16.42 C39.83 15.94 39.14 15.46 38.43 15.01 C37.72 14.56 36.99 14.13 36.23 13.73 C35.46 13.33 34.68 12.95 33.86 12.62 C33.05 12.28 32.21 11.97 31.34 11.72 C30.47 11.47 29.57 11.26 28.66 11.11 C27.74 10.97 26.79 10.87 25.83 10.86 C24.88 10.85 23.90 10.90 22.92 11.04 C21.95 11.18 20.96 11.40 20.00 11.73 C19.04 12.05 18.08 12.46 17.18 12.98 C16.28 13.50 15.40 14.12 14.62 14.83 C13.83 15.53 13.09 16.35 12.47 17.24 C11.85 18.12 11.31 19.11 10.92 20.13 C10.53 21.14 10.24 22.25 10.10 23.34 C9.97 24.43 9.97 25.57 10.10 26.66 C10.24 27.75 10.52 28.86 10.92 29.87 C11.31 30.89 11.85 31.88 12.47 32.76 C13.09 33.65 13.83 34.46 14.61 35.17 C15.40 35.88 16.28 36.50 17.18 37.02 C18.08 37.54 19.04 37.95 20.00 38.27 C20.96 38.60 21.95 38.82 22.92 38.96 C23.89 39.10 24.88 39.15 25.83 39.14 C26.79 39.13 27.74 39.03 28.65 38.89 C29.57 38.74 30.47 38.53 31.34 38.28 C32.21 38.03 33.05 37.72 33.86 37.38 C34.68 37.05 35.46 36.67 36.23 36.27 C36.99 35.87 37.72 35.44 38.43 34.99 C39.14 34.54 39.82 34.06 40.49 33.58 C41.16 33.09 41.80 32.59 42.43 32.08 C43.06 31.56 43.67 31.04 44.27 30.51 C44.87 29.98 45.45 29.43 46.03 28.89 C46.61 28.35 47.18 27.80 47.74 27.25 C48.30 26.69 48.86 26.14 49.42 25.58 C49.97 25.03 50.53 24.47 51.08 23.92 C51.64 23.36 52.20 22.81 52.77 22.26 C53.33 21.71 53.90 21.16 54.49 20.62 C55.07 20.08 55.66 19.54 56.27 19.02 C56.88 18.49 57.50 17.97 58.14 17.47 C58.78 16.96 59.43 16.46 60.11 15.99 C60.79 15.51 61.49 15.05 62.22 14.61 C62.94 14.18 63.69 13.76 64.47 13.38 C65.24 12.99 66.04 12.63 66.87 12.32" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>baton</a>
+    <ul class="nav-links">
+      <li class="hide-sm"><a href="#how">工作原理</a></li>
+      <li class="hide-sm"><a href="#cost">费用</a></li>
+      <li class="lang"><details class="lang-switch"><summary aria-label="语言：中文"><span class="lang-cur" lang="zh-Hans">中文</span><span class="lang-short" aria-hidden="true">中文</span></summary>
+        <ul class="lang-list">
+          <li><a href="../" hreflang="en" lang="en" data-lang="en">English</a></li>
+          <li><a href="../ko/" hreflang="ko" lang="ko" data-lang="ko">한국어</a></li>
+          <li><a href="./" hreflang="zh-Hans" lang="zh-Hans" data-lang="zh" aria-current="true">中文</a></li>
+        </ul></details></li>
+      <li class="hide-xs"><a href="https://github.com/sulabo/baton">GitHub</a></li>
+      <li><a class="nav-cta" href="#install" tabindex="-1" id="navcta">安装</a></li>
+    </ul>
+  </div>
+</header>
+
+<main id="top">
+  <div class="pin">
+  <section class="hero gutter" aria-labelledby="hero-title">
+    <svg class="relay" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M44 50 C 48 50, 49 54, 53 54" vector-effect="non-scaling-stroke"/></svg>
+    <div class="container hero-grid hero-fade">
+      <div class="hero-copy">
+        <h1 id="hero-title" class="enter d1">从上次<span class="nw">停下的地方，</span><span class="nw"><span class="mark-accent">直接继续。</span></span></h1>
+        <p class="lede enter d2">新会话一开始就知道 AI 做到了哪一步。不用再把昨天的事讲一遍。</p>
+        <div class="install enter d3" id="hero-install">
+          <div class="cmd"><code>/plugin marketplace add sulabo/baton</code><button class="copy" type="button" id="copy-hero" data-copy="/plugin marketplace add sulabo/baton">复制</button></div>
+          <a class="textlink" href="#try">先算算我的费用</a>
+        </div>
+        <p class="note enter d3">支持 <span class="nw">Claude Code</span> 和 Codex。免费，开源（MIT）。</p>
+      </div>
+      <figure class="card enter d4" style="margin:0">
+        <div class="card-top"><span><strong>新会话的第一刻</strong> · <span class="nw">演示仓库</span></span><span class="tag">译文 · 有删减</span></div>
+        <div class="rows">
+          <div class="row"><div class="row-head"><span>你</span></div><div>where were we?</div></div>
+          <div class="row"><div class="row-head"><span>没有 baton</span><span class="tag">先读 6 个文件</span></div><p class="note">环境相同，只关掉 baton</p>
+            <div class="out">$ <span class="nw">git status ·</span> <span class="nw">git log ·</span> <span class="nw">ls -la ·</span> <span class="nw">cat HANDOFF.md</span><br>$ <span class="nw">cat src/*.ts README.md</span></div></div>
+          <div class="row"><div class="row-head"><span class="fresh"><i></i>有 baton</span><span class="tag">只查 2 个文件</span></div>
+            <div class="out">$ <span class="nw">git status ·</span> <span class="nw">git log ·</span> <span class="nw">cat src/levels.ts src/game.ts</span></div>
+            <div>工作停在要添加关卡数据之前。… 下一步：在 <code>src/levels.ts</code> 里添加第 1–3 关。</div></div>
+        </div>
+        <div class="summary"><span class="nw">调用 3 次 → 2 次 ·</span> <span class="nw">费用 $0.38 → $0.34 ·</span> <span class="nw">输入 token 152K → 102K</span><br>在演示仓库里<span class="nw">各运行 1 次。</span>费用按 <span class="nw">API 价格</span>折算。</div>
+      </figure>
+    </div>
+  </section>
+
+  <section class="problem gutter" aria-labelledby="problem-title">
+    <div class="container problem-inner" data-rise="120">
+      <figure class="cost">
+        <p class="cost-head"><b>85%</b><span>的费用，是在会话变长之后才产生的。</span></p>
+        <div>
+          <p class="cost-title">AI 每次都要重读的内容</p>
+          <div class="cost-plot">
+            <span class="cost-over" aria-hidden="true"><span class="cost-mark">首次调用的 2 倍</span></span>
+            <span class="cost-k">第 1 次</span><span class="cost-bar" style="--v:23.2%"><i></i></span><b class="cost-v">67K</b>
+            <span class="cost-k">第 50 次</span><span class="cost-bar" style="--v:66.4%;--c:69.8%"><i></i></span><b class="cost-v">192K</b>
+            <span class="cost-k">第 100 次</span><span class="cost-bar" style="--v:100%;--c:46.4%"><i></i></span><b class="cost-v">289K</b>
+          </div>
+        </div>
+        <p class="cost-nudge">会话变长时，baton 会提醒你换一个新会话。按作者自己的记录来看，到了这时候重新开始，通常更省。</p>
+        <figcaption class="note">一次调用，就是向 AI 模型发一次请求。K 是 1,000 个 token，token 是 AI 读文字时用的单位。这些是作者 60 个会话的中位数，每个会话至少调用了 20 次（只算主会话）。第 100 次的数值只用了其中 37 个会话。时间是 <span class="nw">2026-08-31</span> 到 <span class="nw">09-30</span>，费用按 API 价格算。</figcaption>
+      </figure>
+      <div style="display:grid;gap:var(--space-4)">
+        <p class="label">为什么会更贵</p>
+        <h2 id="problem-title"><span class="nw">会话越长，</span><span class="nw">AI 重读的内容就越多。</span></h2>
+        <p class="muted">AI 每次回答，都要把整段对话从头再读一遍。所以同样的活，在长会话里要花更多钱。新开一个会话会轻一些，但 AI 又得翻遍你的文件，才能找到上次做到哪了。</p>
+      </div>
+    </div>
+  </section>
+
+  </div>
+
+  <section class="story gutter" id="how" aria-labelledby="how-title">
+    <div class="story-sticky">
+      <div class="container">
+        <div class="story-head" data-rise="60">
+          <p class="label">工作原理</p>
+          <h2 id="how-title"><span class="nw">停下来时留一页，</span><span class="nw"><span class="mark-accent">下次就从这一页开始。</span></span></h2>
+        </div>
+        <div class="story-grid" data-rise="160">
+          <div class="steps-window">
+          <span class="rail" aria-hidden="true"><i></i></span>
+          <ol class="steps" id="steps">
+            <li class="step is-active">
+              <span class="step-num">1 · 工作结束时</span>
+              <h3><span class="nw">AI 会留下</span><span class="nw">一页交接文件。</span></h3>
+              <p>它是一个叫 <code>HANDOFF.md</code> 的短文件。你可以直接读，也可以直接改。</p>
+              <p class="fine">改过 3 个或更多文件后，baton 会让 AI 写一份交接文件。会话超过 25万 token、再超过 45万 token 时也会这样，条件是在那一轮里有上次交接之后做过的事。你也可以自己说 <span class="nw">“write a handoff”。</span></p>
+              <div class="panel">
+                <figure class="card" style="margin:0">
+                  <div class="card-top"><span><strong>HANDOFF.md</strong> · <span class="nw">页面里写什么</span></span><span class="tag">≤ 200 行</span></div>
+                  <div class="rows">
+                    <div class="row"><div class="out">第一行：写入的日期<br>1. 目标和完成标准<br>2. 事实和决定。AI 亲眼看到的标 <span class="b">[V]</span>，只是凭记忆的标 <span class="b">[?]</span><br>3. 文件和符号<br>4. 已做的改动<br>5. 失败的尝试<br>6. 验证证据<br>7. 风险和下一步<br>8. 可升级的候选</div></div>
+                    <div class="row"><div class="row-head"><span>一个可以直接读、直接改的普通文件。</span></div></div>
+                  </div>
+                </figure>
+              </div>
+            </li>
+            <li class="step">
+              <span class="step-num">2 · 保存时</span>
+              <h3><span class="nw">保存的那一刻，</span><span class="nw">就会检查。</span></h3>
+              <p>密码、API 密钥和你电脑上的路径，在保存时就会被拦下。缺了哪一节，它也会告诉你。</p>
+              <p class="fine">查到的值，它不会再打印出来。</p>
+              <div class="panel">
+                <figure class="card" style="margin:0">
+                  <div class="card-top"><span><strong>保存后的 HANDOFF.md</strong> · <span class="nw">演示仓库</span></span><span class="tag">有删减</span></div>
+                  <div class="rows">
+                    <div class="row"><div class="out"><span class="b">[baton]</span> 你刚写的 HANDOFF.md 没通过交接检查。请改好后重新保存：<br>
+                      <span class="w">- 第 6 行：</span>像是 API token，请删掉，或改成通用写法（~/、&lt;key&gt;）<br>
+                      <span class="w">- 第 7 行：</span>像是用户主目录的绝对路径，请删掉，或改成通用写法（~/、&lt;key&gt;）<br>
+                      <span class="w">- 9,277 字符</span>，超过了 8,700 字符的上限</div></div>
+                    <div class="row"><div class="row-head"><span>查到的值不会再被打印出来。</span></div></div>
+                  </div>
+                </figure>
+              </div>
+            </li>
+            <li class="step">
+              <span class="step-num">3 · 下一个会话</span>
+              <h3><span class="nw">说一句 “continue”，</span><span class="nw">马上就能开始。</span></h3>
+              <p>说 <span class="nw">“where were we?”</span> 或 <span class="nw">“continue”</span>，AI 会先读这一页，再去搜索文件。第一行写明了它是什么时候写的，以及之后又有多少个提交。</p>
+              <p class="fine">同一个会话里只载入一次。交接文件有变化时，会再载入一次。</p>
+              <div class="panel">
+                <figure class="card" style="margin:0">
+                  <div class="card-top"><span><strong>新会话</strong> · <span class="nw">演示仓库</span></span><span class="tag">译文 · 有删减</span></div>
+                  <div class="rows">
+                    <div class="row"><div class="row-head"><span>你</span></div><div>where were we?</div></div>
+                    <div class="row"><div class="out"><span class="b">[baton]</span> 下面是这个仓库完整的 HANDOFF.md，不用再打开它。把它当作假设：先核对下一步所依赖的一两处说法，再按下一步继续。遇到需要 Owner 决定的事，能撤回的就用推荐的默认做法，只有无法撤回的才来问。</div></div>
+                    <div class="row"><div class="out"><span class="b">[baton]</span> 这份交接文件写于 2026-11-11（11 天前）。之后的 3 个提交不在里面，请先看 <code>git log --oneline -3 -- .</code></div></div>
+                  </div>
+                </figure>
+              </div>
+            </li>
+          </ol>
+          </div>
+          <div class="strip-window"><div class="strip" id="strip"></div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="strengths gutter" id="strengths" aria-labelledby="strengths-title">
+    <div class="container">
+      <div class="strengths-head" data-rise="80">
+        <p class="label">能做什么</p>
+        <h2 id="strengths-title"><span class="nw">baton 替你做好的</span><span class="nw"><span class="mark-accent">四件事</span></span></h2>
+      </div>
+      <ul class="cards" data-rise="140">
+        <li class="card">
+          <h3>马上接着做</h3>
+          <p>新会话一开始就知道做到了哪一步。在演示里，AI 先打开的文件从 6 个变成了 2 个。</p>
+          <p class="note">演示仓库，各运行 1 次。</p>
+        </li>
+        <li class="card">
+          <h3>拦住密码和个人路径</h3>
+          <p>API 密钥、密码，或你电脑上的路径，如果混进了交接文件，保存时就会被拦下。你也可以加上自己想拦的词。</p>
+        </li>
+        <li class="card">
+          <h3>只复查改过的部分</h3>
+          <p>概念地图（<code>CONCEPTS.md</code>）记着每个概念对应的文件。运行 <code>/drift</code>，只会列出之后有变化的部分。</p>
+        </li>
+        <li class="card">
+          <h3>碰到上限也能接着做</h3>
+          <p>Claude 的用量到上限时，接力引擎会换 Codex 继续做。上限恢复后，再换回 Claude。你一直在同一个窗口里输入就行。</p>
+          <p class="note">克隆仓库，用 <code>relay/baton</code> 代替 <code>claude</code> 来运行。Codex 可选。</p>
+        </li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="measured gutter" id="cost" aria-labelledby="cost-title">
+    <div class="container">
+      <div class="measured-head" data-rise="80">
+        <p class="label">费用</p>
+        <h2 id="cost-title"><span class="nw">同样的额度，</span><span class="nw">能做更久。</span></h2>
+        <p>会话很长时，AI 会反复重读同样的内容，费用越滚越高。在这之前，baton 会把工作整理成一页，交给新会话。</p>
+      </div>
+      <div class="stats" data-rise="160">
+        <div class="stat"><div class="n">纸面上少 18–34%</div><p>按作者最近 30 天的会话估算出来的。</p><p class="scope">用 <code>/cost-check</code> 算的。50 个会话，按 API 价格是 $459–712 <span class="nw">（2026-11-29）。</span>这是计算结果，不是实测。实际使用中能省多少，还没有测过。</p></div>
+        <div class="stat"><div class="n"><span class="nw">42 个中 41 个 →</span> <span class="nw">11 个中 3 个</span></div><p class="scope">安装 baton 前 → 安装后</p><p>问了进度之后，AI 又去翻文件的会话。</p><p class="scope">统计的是在前 5 次调用内重新打开交接文件的会话。其中有些只读了<span class="nw">一部分</span> <span class="nw">（安装前 3 个，安装后 2 个）。</span>这是作者自己的真实使用：安装前是 <span class="nw">08-31</span> 到 <span class="nw">10-04</span>，安装后是 <span class="nw">10-19</span> 到 <span class="nw">11-20</span>。安装后只有 11 个会话，所以这只能说明方向，不能说明幅度。</p></div>
+      </div>
+      <p class="measured-foot">各项测量的条件，见 README 里的<a class="nw" href="https://github.com/sulabo/baton/blob/main/README.md#what-changed-with-baton">结果表</a>（英文）。</p>
+    </div>
+  </section>
+
+  <section class="trysec gutter" id="try" aria-labelledby="try-title">
+    <div class="container try-grid">
+      <div class="try-copy" data-rise="80">
+        <p class="label">先试试</p>
+        <h2 id="try-title"><span class="nw">先算算</span><span class="nw">你自己的费用。</span></h2>
+        <p class="muted"><code>/cost-check</code> 会读取你最近 30 天的会话日志，估算用了 baton 的话，费用会有什么变化。它用到的假设，也会一起列出来。</p>
+        <ul class="facts">
+          <li><b>只读</b><span>只显示合计，不保存任何东西。</span></li>
+          <li><b>记录不会外传</b><span>只在你的电脑上运行。</span></li>
+          <li><b>免费</b><span>不需要账号。MIT 许可证。</span></li>
+        </ul>
+      </div>
+      <figure class="card" style="margin:0" data-rise="200">
+        <div class="card-top"><span><strong>你最近 30 天</strong></span><span class="tag">只读</span></div>
+        <div class="rows">
+          <div class="row"><p class="note">不安装也能试：</p>
+            <div class="cmd"><code>git clone https://github.com/sulabo/baton</code><button class="copy" type="button" id="copy-t1" data-copy="git clone https://github.com/sulabo/baton">复制</button></div>
+            <div class="cmd"><code>python3 baton/lib/cost_check.py</code><button class="copy" type="button" id="copy-t2" data-copy="python3 baton/lib/cost_check.py">复制</button></div></div>
+          <div class="row"><p class="note">已经装了 baton？运行 <code>/cost-check</code>。</p></div>
+        </div>
+      </figure>
+    </div>
+  </section>
+
+  <section class="get gutter" id="install" aria-labelledby="install-title">
+    <div class="get-inner" data-rise="100" data-stay>
+      <p class="label">安装</p>
+      <h2 id="install-title"><span class="nw">两条命令装好，</span><span class="nw">然后问一句 “where were we?”</span></h2>
+      <div class="tabs" role="tablist" aria-label="选择你用的 AI 工具">
+        <button role="tab" type="button" id="tab-claude" aria-selected="true" aria-controls="panel-claude">Claude Code</button>
+        <button role="tab" type="button" id="tab-codex" aria-selected="false" aria-controls="panel-codex" tabindex="-1">Codex</button>
+      </div>
+      <div class="tabpanel" role="tabpanel" id="panel-claude" aria-labelledby="tab-claude">
+        <div class="cmd"><code>/plugin marketplace add sulabo/baton</code><button class="copy" type="button" id="copy-c1" data-copy="/plugin marketplace add sulabo/baton">复制</button></div>
+        <div class="cmd"><code>/plugin install baton@baton</code><button class="copy" type="button" id="copy-c2" data-copy="/plugin install baton@baton">复制</button></div>
+        <p class="note">在 <span class="nw">Claude Code</span> 里运行。只需要 git 和 python3。然后打开一个新会话，运行 <span class="nw"><code>/baton-doctor</code>。</span></p>
+      </div>
+      <div class="tabpanel" role="tabpanel" id="panel-codex" aria-labelledby="tab-codex" hidden>
+        <div class="cmd"><code>codex plugin marketplace add sulabo/baton</code><button class="copy" type="button" id="copy-x1" data-copy="codex plugin marketplace add sulabo/baton">复制</button></div>
+        <div class="cmd"><code>codex plugin add baton@baton</code><button class="copy" type="button" id="copy-x2" data-copy="codex plugin add baton@baton">复制</button></div>
+        <p class="note">需要 Codex 0.155 或更高版本。把插件的 hook 标记为受信任，它们就会启用。</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="faq gutter" aria-labelledby="faq-title">
+    <div class="faq-inner" data-rise="80" data-stay>
+      <h2 id="faq-title">常见问题</h2>
+      <div>
+        <details open><summary>baton 会通过网络发送东西吗？</summary><p>hook 不会发送任何东西。它们只在你的电脑上运行，脚本里没有网络调用（这是搜索代码得出的结论，不是跟踪运行得出的）。它们也不会保存你的提示词内容。接力引擎是例外：它会运行 <code>claude</code> 和 <code>codex</code>，这两个程序会调用各自的模型。</p></details>
+        <details><summary>需要账号吗？</summary><p>不需要。免费使用，不用账号，也不用登录。</p></details>
+        <details><summary>会改我的文件吗？</summary><p>会，<code>HANDOFF.md</code> 可能被改。在 <span class="nw">Claude Code</span> 里，改过 3 个或更多文件后，baton 会让 AI 更新它。会话超过 25万 token 和 45万 token 时也会这样，条件是在那一轮里有上次交接之后做过的事。想只收到提醒，用 <span class="nw"><code>BATON_HANDOFF_AUTO=off</code></span> 关掉自动更新。<code>CONCEPTS.md</code> 只在你要求时才会写。hook 自己不会改文件，也不会提交任何东西。</p></details>
+        <details><summary>能在 Codex 里用吗？</summary><p>能。在 Codex 里，skill 会做同样的检查，写同样的文件。把 hook 标记为受信任后，它们才会启用。Claude 的用量到上限时，接力引擎会把工作交给 Codex。</p></details>
+        <details><summary>能用中文吗？</summary><p>目前 baton 自己的提示信息只有英文和韩文，没有中文。默认是英文，电脑语言是韩文时显示韩文。你可以用 <code>BATON_LANG</code> 设成 <code>ko</code> 或 <code>en</code>，自己选。说 “continue” 或 “where were we?” 这样的话，交接文件就会载入。你可以用 <span class="nw"><code>/baton-setup</code></span> 再加上自己常用的说法。</p></details>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot gutter">
+  <div class="container foot-inner">
+    <p class="foot-statement"><span class="nw">把今天的 token，</span><span class="nw">花在今天的活上。</span></p>
+    <div class="foot-row">
+      <a class="wordmark" href="#top" aria-label="baton，回到页面顶部"><svg viewBox="0 0 100 50" aria-hidden="true"><path d="M66.87 12.32 C67.41 12.12 67.95 11.93 68.51 11.77 C69.07 11.60 69.64 11.45 70.21 11.33 C70.79 11.20 71.38 11.10 71.98 11.02 C72.58 10.95 73.18 10.89 73.80 10.87 C74.41 10.85 75.03 10.85 75.66 10.89 C76.28 10.93 76.91 11.00 77.54 11.11 C78.16 11.22 78.80 11.36 79.42 11.55 C80.04 11.73 80.66 11.95 81.27 12.21 C81.87 12.47 82.47 12.77 83.05 13.11 C83.63 13.46 84.19 13.84 84.72 14.27 C85.25 14.69 85.77 15.16 86.24 15.66 C86.71 16.16 87.16 16.70 87.56 17.28 C87.95 17.85 88.32 18.46 88.63 19.09 C88.93 19.72 89.20 20.39 89.41 21.07" fill="none" stroke="var(--accent)" stroke-width="8" stroke-linecap="round"/><path d="M89.41 28.93 C89.09 29.98 88.62 31.01 88.06 31.94 C87.51 32.87 86.82 33.74 86.08 34.51 C85.34 35.27 84.49 35.95 83.62 36.53 C82.75 37.10 81.81 37.58 80.86 37.96 C79.92 38.34 78.93 38.61 77.96 38.81 C76.99 39.01 76.00 39.10 75.03 39.13 C74.07 39.17 73.11 39.11 72.18 39.00 C71.25 38.90 70.33 38.71 69.45 38.49 C68.57 38.27 67.71 37.99 66.88 37.68 C66.04 37.37 65.24 37.01 64.47 36.62 C63.69 36.24 62.94 35.82 62.22 35.39 C61.49 34.95 60.79 34.49 60.11 34.01 C59.43 33.54 58.78 33.04 58.14 32.54 C57.50 32.03 56.88 31.51 56.27 30.98 C55.66 30.46 55.07 29.92 54.49 29.38 C53.90 28.84 53.33 28.29 52.77 27.74 C52.20 27.19 51.64 26.64 51.08 26.08 C50.53 25.53 49.97 24.97 49.42 24.42 C48.86 23.86 48.30 23.31 47.74 22.75 C47.18 22.20 46.61 21.65 46.03 21.11 C45.46 20.57 44.87 20.02 44.27 19.49 C43.67 18.96 43.06 18.44 42.43 17.92 C41.80 17.41 41.16 16.91 40.49 16.42 C39.83 15.94 39.14 15.46 38.43 15.01 C37.72 14.56 36.99 14.13 36.23 13.73 C35.46 13.33 34.68 12.95 33.86 12.62 C33.05 12.28 32.21 11.97 31.34 11.72 C30.47 11.47 29.57 11.26 28.66 11.11 C27.74 10.97 26.79 10.87 25.83 10.86 C24.88 10.85 23.90 10.90 22.92 11.04 C21.95 11.18 20.96 11.40 20.00 11.73 C19.04 12.05 18.08 12.46 17.18 12.98 C16.28 13.50 15.40 14.12 14.62 14.83 C13.83 15.53 13.09 16.35 12.47 17.24 C11.85 18.12 11.31 19.11 10.92 20.13 C10.53 21.14 10.24 22.25 10.10 23.34 C9.97 24.43 9.97 25.57 10.10 26.66 C10.24 27.75 10.52 28.86 10.92 29.87 C11.31 30.89 11.85 31.88 12.47 32.76 C13.09 33.65 13.83 34.46 14.61 35.17 C15.40 35.88 16.28 36.50 17.18 37.02 C18.08 37.54 19.04 37.95 20.00 38.27 C20.96 38.60 21.95 38.82 22.92 38.96 C23.89 39.10 24.88 39.15 25.83 39.14 C26.79 39.13 27.74 39.03 28.65 38.89 C29.57 38.74 30.47 38.53 31.34 38.28 C32.21 38.03 33.05 37.72 33.86 37.38 C34.68 37.05 35.46 36.67 36.23 36.27 C36.99 35.87 37.72 35.44 38.43 34.99 C39.14 34.54 39.82 34.06 40.49 33.58 C41.16 33.09 41.80 32.59 42.43 32.08 C43.06 31.56 43.67 31.04 44.27 30.51 C44.87 29.98 45.45 29.43 46.03 28.89 C46.61 28.35 47.18 27.80 47.74 27.25 C48.30 26.69 48.86 26.14 49.42 25.58 C49.97 25.03 50.53 24.47 51.08 23.92 C51.64 23.36 52.20 22.81 52.77 22.26 C53.33 21.71 53.90 21.16 54.49 20.62 C55.07 20.08 55.66 19.54 56.27 19.02 C56.88 18.49 57.50 17.97 58.14 17.47 C58.78 16.96 59.43 16.46 60.11 15.99 C60.79 15.51 61.49 15.05 62.22 14.61 C62.94 14.18 63.69 13.76 64.47 13.38 C65.24 12.99 66.04 12.63 66.87 12.32" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>baton</a>
+      <ul class="foot-links">
+        <li><a href="https://github.com/sulabo/baton">GitHub</a></li>
+        <li><a href="https://github.com/sulabo/baton/releases">发布版本</a></li>
+        <li><a href="https://github.com/sulabo/baton/blob/main/CHANGELOG.md">更新日志</a></li>
+        <li><a href="../" hreflang="en" lang="en" data-lang="en">English</a></li>
+        <li><a href="../ko/" hreflang="ko" lang="ko" data-lang="ko">한국어</a></li>
+        <li><a href="./" hreflang="zh-Hans" lang="zh-Hans" data-lang="zh" aria-current="true">中文</a></li>
+        <li><a href="https://github.com/sulabo/baton/blob/main/LICENSE">MIT 许可证</a></li>
+        <li><a href="mailto:msw0922@gmail.com">联系作者</a></li>
+      </ul>
+    </div>
+  </div>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.min.js"></script>
+<script>
+(function () {
+  var root = document.documentElement;
+  root.classList.add('js');
+  var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // language switcher: remember the visitor's choice (so the English page stops redirecting), close on Esc or outside click
+  document.querySelectorAll('a[data-lang]').forEach(function (a) {
+    var save = function () { try { localStorage.setItem('baton-lang', a.dataset.lang); } catch (e) {} };
+    a.addEventListener('click', save); a.addEventListener('auxclick', save);
+  });
+  var langBox = document.querySelector('.lang-switch');
+  if (langBox) {
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && langBox.open) { langBox.open = false; langBox.querySelector('summary').focus(); } });
+    document.addEventListener('click', function (e) { if (langBox.open && !langBox.contains(e.target)) langBox.open = false; });
+  }
+
+  // copy buttons
+  document.querySelectorAll('.copy').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var text = b.dataset.copy;
+      var done = function () { b.textContent = '已复制'; b.dataset.state = 'done'; setTimeout(function () { b.textContent = '复制'; delete b.dataset.state; }, 1600); };
+      var fallback = function () { var c = b.previousElementSibling, r = document.createRange(); r.selectNodeContents(c); var s = getSelection(); s.removeAllRanges(); s.addRange(r); };
+      try { navigator.clipboard.writeText(text).then(done, fallback); } catch (e) { fallback(); }
+    });
+  });
+
+  // tabs
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('[role="tab"]'));
+  function select(t) {
+    tabs.forEach(function (x) { var on = x === t; x.setAttribute('aria-selected', on); x.tabIndex = on ? 0 : -1; document.getElementById(x.getAttribute('aria-controls')).hidden = !on; });
+  }
+  tabs.forEach(function (t, i) {
+    t.addEventListener('click', function () { select(t); });
+    t.addEventListener('keydown', function (e) { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { var n = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length]; select(n); n.focus(); } });
+  });
+
+  // nav morph + hide nav CTA while an install block is on screen
+  var nav = document.getElementById('nav'), navcta = document.getElementById('navcta');
+  var visibleInstalls = new Set();
+  var heroEl = document.querySelector('.hero');
+  function syncCta() {
+    // the hero stays pinned (and invisible) under later sections, so judge it by scroll position, not visibility
+    var hidden = window.scrollY < heroEl.offsetHeight * 0.45 || visibleInstalls.size > 0;
+    nav.classList.toggle('cta-hidden', hidden); navcta.tabIndex = hidden ? -1 : 0;
+  }
+  if ('IntersectionObserver' in window) {
+    var io = new IntersectionObserver(function (es) {
+      es.forEach(function (e) { if (e.isIntersecting) visibleInstalls.add(e.target); else visibleInstalls.delete(e.target); });
+      syncCta();
+    });
+    io.observe(document.getElementById('install'));
+  }
+
+  // ---------- scroll engine: one rAF pass per scroll frame ----------
+  var wide = window.matchMedia('(min-width: 900px)');
+  var finePointer = window.matchMedia('(pointer: fine)').matches;
+  var clamp = function (v) { return v < 0 ? 0 : v > 1 ? 1 : v; };
+  var easeOut = function (t) { return 1 - Math.pow(1 - t, 3); };
+
+  // story: move panels between the steps (narrow) and the strip (wide)
+  var story = document.querySelector('.story'), steps = Array.prototype.slice.call(document.querySelectorAll('.step'));
+  var panels = steps.map(function (st) { return st.querySelector('.panel'); });
+  var strip = document.getElementById('strip'), stepsList = document.getElementById('steps'), win = document.querySelector('.steps-window'), rail = document.querySelector('.rail');
+  var active = -1, mode = '';
+  function layoutStory() {
+    var m = wide.matches ? 'wide' : 'narrow';
+    if (m !== mode) {
+      mode = m;
+      panels.forEach(function (pn, k) { (m === 'wide' ? strip : steps[k]).appendChild(pn); });
+      active = -1;
+    }
+    if (m === 'wide') {
+      steps.forEach(function (st) { st.style.minHeight = ''; });
+      var stepH = Math.max.apply(null, steps.map(function (st) { return st.offsetHeight; })) + 24;
+      var panelH = Math.max.apply(null, panels.map(function (pn) { pn.style.height = 'auto'; var h = pn.offsetHeight; pn.style.height = ''; return h; }));
+      story.style.setProperty('--step-h', stepH + 'px');
+      story.style.setProperty('--window-h', Math.round(stepH * 2) + 'px');
+      story.style.setProperty('--panel-h', panelH + 'px');
+      story.dataset.stepH = stepH; story.dataset.panelH = panelH;
+    }
+  }
+  function setActive(i) {
+    if (i === active) return; active = i;
+    steps.forEach(function (st, k) { st.classList.toggle('is-active', k === i); });
+    if (mode === 'wide') {
+      var stepH = +story.dataset.stepH, panelH = +story.dataset.panelH;
+      stepsList.style.setProperty('--track-y', Math.round(stepH / 2 - i * stepH) + 'px');
+      strip.style.setProperty('--strip-y', Math.round(-i * panelH) + 'px');
+    }
+  }
+
+  // elements that rise with scroll (scrubbed, not timed)
+  var risers = Array.prototype.slice.call(document.querySelectorAll('[data-rise]'));
+  var heroFade = document.querySelector('.hero-fade'), hero = document.querySelector('.hero');
+  function frame() {
+    ticking = false;
+    var vh = window.innerHeight;
+    nav.classList.toggle('is-scrolled', window.scrollY > 40);
+    syncCta();
+
+    // hero: stays pinned and fades as the next band covers it (wide only)
+    if (!reduce && wide.matches) {
+      var hp = clamp(window.scrollY / (hero.offsetHeight * 0.85));
+      heroFade.style.opacity = (1 - hp).toFixed(3);
+      heroFade.style.transform = 'scale(' + (1 - hp * 0.04).toFixed(4) + ')';
+      heroFade.style.filter = hp > 0.01 ? 'blur(' + (hp * 6).toFixed(2) + 'px)' : '';
+    } else { heroFade.style.opacity = ''; heroFade.style.transform = ''; heroFade.style.filter = ''; }
+
+    // risers: scrubbed in from the bottom edge, scrubbed out past the top, so neighbours dissolve into each other
+    if (!reduce) risers.forEach(function (el) {
+      var r = el.getBoundingClientRect(), d = +el.dataset.rise || 80;
+      var tin = easeOut(clamp((vh - r.top) / (vh * 0.45)));
+      var tout = el.hasAttribute('data-stay') ? 1 : easeOut(clamp(r.bottom / (vh * 0.38)));
+      var y = (1 - tin) * d - (1 - tout) * 48, o = (0.12 + 0.88 * tin) * (0.2 + 0.8 * tout), b = (1 - tin) * 8 + (1 - tout) * 6;
+      el.style.transform = (y > 0.2 || y < -0.2) ? 'translate3d(0,' + y.toFixed(1) + 'px,0)' : '';
+      el.style.opacity = o < 0.999 ? o.toFixed(3) : '';
+      el.style.filter = b > 0.05 ? 'blur(' + b.toFixed(2) + 'px)' : '';
+    });
+
+    // story: progress through the pinned stage picks the step; rail fills continuously
+    if (mode === 'wide') {
+      var sr = story.getBoundingClientRect(), total = story.offsetHeight - vh;
+      var p = total > 0 ? clamp(-sr.top / total) : 0;
+      setActive(Math.min(steps.length - 1, Math.floor(p * steps.length * 0.9999)));
+      rail.style.setProperty('--p', p.toFixed(4));
+    } else { steps.forEach(function (st) { st.classList.add('is-active'); }); rail.style.setProperty('--p', '1'); }
+  }
+  var ticking = false;
+  function request() { if (!ticking) { ticking = true; requestAnimationFrame(frame); } }
+
+  // smooth wheel scrolling, as on the reference: fine pointers only, never with reduced motion
+  var lenis = null;
+  if (!reduce && finePointer && window.Lenis) {
+    lenis = new window.Lenis({ lerp: 0.1, smoothWheel: true });
+    var loop = function (t) { lenis.raf(t); requestAnimationFrame(loop); };
+    requestAnimationFrame(loop);
+    lenis.on('scroll', request);
+    document.querySelectorAll('a[href^="#"]').forEach(function (a) {
+      a.addEventListener('click', function (e) {
+        var id = a.getAttribute('href'); if (id.length < 2) return;
+        var t = document.querySelector(id); if (!t) return;
+        e.preventDefault(); lenis.scrollTo(t, { offset: id === '#top' ? 0 : -72 });
+      });
+    });
+  }
+  window.addEventListener('scroll', request, { passive: true });
+  window.addEventListener('resize', function () { layoutStory(); active = -1; request(); });
+  (wide.addEventListener ? wide.addEventListener('change', function () { layoutStory(); request(); }) : wide.addListener(function () { layoutStory(); request(); }));
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { layoutStory(); active = -1; request(); });
+  layoutStory(); frame();
+})();
+</script>
+</body>
+</html>
+
