@@ -299,6 +299,8 @@ html.lenis, html.lenis body { height: auto; }
 .cmp thead th .note { display: block; margin-top: 4px; font: 400 var(--text-xs)/1.3 var(--font-mono); letter-spacing: 0; text-transform: none; }
 .cmp tbody th { font-weight: 600; color: var(--ink-2); white-space: nowrap; padding-right: 20px; }
 .cmp td { color: var(--ink-2); }
+.cmp a { color: var(--accent); text-decoration: none; }
+.cmp a:hover { text-decoration: underline; }
 .cmp .col-baton { padding-left: 14px; padding-right: 14px; background: var(--accent-soft); color: var(--ink); }
 .cmp tbody tr:last-child .col-baton { border-bottom-left-radius: 8px; }
 .keeps { list-style: none; margin: var(--space-12) 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-6) var(--space-8); border-top: 1px solid var(--line); }
@@ -688,7 +690,7 @@ html.lenis, html.lenis body { height: auto; }
         <table class="cmp">
           <caption>Facts about the other tools come from their own docs and pricing page, read on 2026-11-21, 11-22 and 11-29.</caption>
           <thead>
-            <tr><th scope="col"> </th><th scope="col">Claude Code built-ins<span class="note">/compact · /resume</span></th><th scope="col">claude-mem</th><th scope="col" class="col-baton">baton</th></tr>
+            <tr><th scope="col"> </th><th scope="col">Claude Code built-ins<span class="note">/compact · /resume</span></th><th scope="col">claude-mem<span class="note"><a href="https://github.com/thedotmack/claude-mem">github.com/thedotmack/claude-mem</a></span></th><th scope="col" class="col-baton">baton</th></tr>
           </thead>
           <tbody>
             <tr><th scope="row">What moves forward</th><td>The same conversation, summarized</td><td>A compact index of earlier sessions, built from captured tool calls</td><td class="col-baton">One page about this piece of work</td></tr>
