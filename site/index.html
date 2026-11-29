@@ -4,14 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <script>
-/* Language choice. Only this root English page redirects; /ko/ and /zh/ never do.
+/* Language choice. Only this root English page redirects; /ko/ never does.
    pickLang decides from the browser's language list and the visitor's stored choice (localStorage "baton-lang"). No cookies, no network. */
 function pickLang(languages, stored) {
-  if (stored === 'en' || stored === 'ko' || stored === 'zh') return stored;
+  if (stored === 'en' || stored === 'ko') return stored;
   for (var i = 0; i < (languages || []).length; i++) {
     var l = String(languages[i]).toLowerCase();
     if (/^ko(-|$)/.test(l)) return 'ko';
-    if (/^zh(-|$)/.test(l)) return 'zh';
     if (/^en(-|$)/.test(l)) return 'en';
   }
   return 'en';
@@ -28,14 +27,12 @@ try {
 <link rel="canonical" href="https://sulabo.github.io/baton/">
 <link rel="alternate" hreflang="en" href="https://sulabo.github.io/baton/">
 <link rel="alternate" hreflang="ko" href="https://sulabo.github.io/baton/ko/">
-<link rel="alternate" hreflang="zh-Hans" href="https://sulabo.github.io/baton/zh/">
 <link rel="alternate" hreflang="x-default" href="https://sulabo.github.io/baton/">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="baton">
 <meta property="og:locale" content="en_US">
 <meta property="og:locale:alternate" content="ko_KR">
-<meta property="og:locale:alternate" content="zh_CN">
 <meta property="og:url" content="https://sulabo.github.io/baton/">
 <meta property="og:title" content="baton — pick up where you left off in Claude Code and Codex">
 <meta property="og:description" content="A new session starts knowing how far the AI got. The handoff page is checked for secrets and personal paths when it is saved. It runs locally, it's free, and it needs no account.">
@@ -380,8 +377,7 @@ html.lenis, html.lenis body { height: auto; }
       "isAccessibleForFree": true,
       "inLanguage": [
         "en",
-        "ko",
-        "zh-Hans"
+        "ko"
       ],
       "offers": {
         "@type": "Offer",
@@ -467,7 +463,6 @@ html.lenis, html.lenis body { height: auto; }
         <ul class="lang-list">
           <li><a href="./" hreflang="en" lang="en" data-lang="en" aria-current="true">English</a></li>
           <li><a href="ko/" hreflang="ko" lang="ko" data-lang="ko">한국어</a></li>
-          <li><a href="zh/" hreflang="zh-Hans" lang="zh-Hans" data-lang="zh">中文</a></li>
         </ul></details></li>
       <li class="hide-xs"><a href="https://github.com/sulabo/baton">GitHub</a></li>
       <li><a class="nav-cta" href="#install" tabindex="-1" id="navcta">Install</a></li>
@@ -712,7 +707,6 @@ html.lenis, html.lenis body { height: auto; }
         <li><a href="https://github.com/sulabo/baton/blob/main/CHANGELOG.md">Changelog</a></li>
         <li><a href="./" hreflang="en" lang="en" data-lang="en" aria-current="true">English</a></li>
         <li><a href="ko/" hreflang="ko" lang="ko" data-lang="ko">한국어</a></li>
-        <li><a href="zh/" hreflang="zh-Hans" lang="zh-Hans" data-lang="zh">中文</a></li>
         <li><a href="https://github.com/sulabo/baton/blob/main/LICENSE">MIT License</a></li>
         <li><a href="mailto:msw0922@gmail.com">Contact</a></li>
       </ul>

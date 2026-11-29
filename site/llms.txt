@@ -85,15 +85,10 @@ Codex runs the skills only; hooks run after the user marks them as trusted, and 
 
 baton은 Claude Code와 Codex에서 어제 하던 일을 바로 이어 가게 해 주는 무료 오픈소스(MIT) 플러그인입니다. 작업이 끝나면 AI가 200줄 이내의 `HANDOFF.md` 한 장을 남기고, 저장하는 순간 비밀값·홈 경로·길이·필수 항목을 검사합니다. 다음 대화에서 "이어서"나 "어디까지 했지?"라고 하면 날짜와 그 뒤 커밋 수가 첫 줄에 붙은 한 장이 들어가서, AI가 프로젝트를 처음부터 다시 읽지 않습니다. 개념 지도(`CONCEPTS.md`)와 `/drift`는 마지막 확인 뒤 파일이 바뀐 개념만 다시 보게 합니다. 릴레이 엔진은 Claude가 사용 한도에 걸리면 같은 인계서를 Codex에 넘깁니다. `/cost-check`는 지난 30일 대화를 읽기만 해서 계산상 얼마나 줄어드는지 보여 줍니다(만든 사람 기록: 대화 50개, API 단가로 $459–712, 계산상 18–34% 덜). 계정이 없고, 훅은 네트워크 요청을 하지 않습니다(스크립트 검색 결과이며 실행 추적은 아닙니다). 릴레이 엔진은 `claude`와 `codex`를 실행하고, 둘은 각자의 모델을 부릅니다. 실제 사용에서 토큰이 줄어드는지는 아직 재지 않았습니다.
 
-## Chinese summary (中文摘要)
-
-baton 是免费开源（MIT）的插件，让你在 Claude Code 和 Codex 里接着昨天的进度继续做。工作结束时，AI 会留下一份不超过 200 行的 `HANDOFF.md`，保存的那一刻就会检查密钥、主目录路径、长度和必填小节。下一个会话里你说“continue”或“where were we?”，第一行带着日期和之后提交数的这一页就会载入，AI 不用把项目从头再读一遍。概念地图（`CONCEPTS.md`）和 `/drift` 只让你复查上次检查之后文件有变化的概念。Claude 碰到用量上限时，接力引擎会把同一份交接文件交给 Codex。`/cost-check` 只读取你最近 30 天的会话，按纸面估算能少花多少（作者的记录：50 个会话，按 API 价格 $459–712，按估算少 18–34%，这是计算结果，不是实测）。不需要账号。hook 不发出任何网络请求（这是搜索脚本得出的结论，不是跟踪运行得出的）。接力引擎会运行 `claude` 和 `codex`，这两个程序会调用各自的模型。实际使用中能省多少 token，还没有测过。baton 自己的提示信息目前只有英文和韩文，没有中文。
-
 ## Links
 
 - Site (English): https://sulabo.github.io/baton/
 - Site (Korean): https://sulabo.github.io/baton/ko/
-- Site (Chinese): https://sulabo.github.io/baton/zh/
 - README: https://github.com/sulabo/baton/blob/main/README.md
 - Korean README: https://github.com/sulabo/baton/blob/main/README.ko.md
 - Guide with the full details and limitations: https://github.com/sulabo/baton/blob/main/docs/GUIDE.md
