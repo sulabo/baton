@@ -1,0 +1,5 @@
+#!/bin/sh
+# baton relay engine (baton 1.1.0): run it in a repo instead of `claude`. One conversation that keeps going — when the
+# context gets heavy it writes a handoff and opens a fresh session, on a usage limit it hands over to Codex ("↻" line).
+# Commits go to a work branch baton/<time>; outward or hard-to-undo calls stop and ask you.  Options: relay/baton -h
+exec python3 "$(dirname "$0")/baton_run.py" chat "$@"
