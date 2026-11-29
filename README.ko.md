@@ -143,6 +143,10 @@ cd 내-저장소-경로
 
 버그 제보와 풀 리퀘스트를 환영해요. 큰 변경은 먼저 [이슈](https://github.com/sulabo/baton/issues)를 열어 주세요. 비밀값이나 보안 문제는 공개 이슈에 올리지 말아 주세요.
 
+## 연락하기
+
+궁금한 점이나 써 본 소감, 팀에서 `/cost-check`를 같이 돌려 보고 싶으면 [msw0922@gmail.com](mailto:msw0922@gmail.com)로 메일을 주시거나 [이슈](https://github.com/sulabo/baton/issues)를 열어 주세요.
+
 ## 라이선스
 
 [MIT](LICENSE)

@@ -137,6 +137,10 @@ How the handoff and the concept map work, every command, tuning to your own hist
 
 Bug reports and pull requests are welcome. Open an [issue](https://github.com/sulabo/baton/issues) first for anything large, and please don't post secrets or security problems in a public issue.
 
+## Contact
+
+Questions, feedback, or want to try `/cost-check` with your team? Email [msw0922@gmail.com](mailto:msw0922@gmail.com) or open an [issue](https://github.com/sulabo/baton/issues).
+
 ## License
 
 [MIT](LICENSE)
