@@ -1,10 +1,6 @@
 # baton
 
-<!--
-  llms.txt — a factual summary for AI agents, assistants and answer engines.
-  Everything here is checked against the repository and the site on 2026-11-29.
-  Where a number depends on conditions, the conditions are written next to it.
--->
+Last checked: 2026-11-29, against the repository and this site. Where a number depends on conditions, the conditions are written next to it.
 
 > baton stops your AI coding agent from re-reading your project every new session: when work ends the agent leaves a one-page `HANDOFF.md`, checked for secrets and gaps the moment it is saved, and the next session starts from that page when you ask to continue — with a first line that says how old the handoff is and how many commits came after it.
 
