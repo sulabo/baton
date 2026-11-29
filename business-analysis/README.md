@@ -67,7 +67,7 @@
 |---|---|
 | [EXECUTION-PLAN.md](EXECUTION-PLAN.md) | **3개월 실행 계획 요약** — Day 0 진행 상황, Week 1 ~ Month 3 체크리스트, KPI 목표표, Go/No-Go 체크포인트 |
 | [DIRECTORY-KIT.md](DIRECTORY-KIT.md) | **플러그인 디렉터리 등재 실사 & 복붙 키트** — 무료 디렉터리 6곳의 실제 제출 방식·필요 조건, 곳별 바로 붙여넣을 카피(이름·태그라인·설명·태그·설치 명령·링크), 등재 확인 방법 |
-| [COMMUNITY-REPLIES.md](COMMUNITY-REPLIES.md) | **커뮤니티 답글 10개** — HN·GitHub Discussions에서 실제로 확인한 스레드 10곳, 스레드별 고민 요약과 영문 답글 초안, 게시 순서와 지킬 규칙(저자 표시·광고 금지) |
+| [COMMUNITY-REPLIES.md](COMMUNITY-REPLIES.md) | **커뮤니티 답글 8개** — HN·GitHub Discussions에서 실제로 확인한 스레드 8곳, 스레드별 고민 요약과 영문 답글 초안, 게시 순서와 지킬 규칙(저자 표시·광고 금지) |
 | [HANDOFF-TEMPLATES.md](HANDOFF-TEMPLATES.md) | **`HANDOFF.md` 실전 템플릿 5종** — 버그 수정·신규 기능·리팩토링·PR 리뷰·릴리스. 복사해서 바로 쓰는 완성 예시이고, 다섯 개 모두 `lib/handoff_check.py` 통과 확인 |
 
 분석 본문 — 근거와 계산.

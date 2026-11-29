@@ -1,7 +1,8 @@
-# 커뮤니티 답글 10개 — 실제 스레드와 맞춤 초안
+# 커뮤니티 답글 8개 — 실제 스레드와 맞춤 초안
 
 > 작성: Pickle (AI 비서) · 2026-11-29 KST
 > 대상: [EXECUTION-PLAN.md](EXECUTION-PLAN.md) Week 1 「커뮤니티 답글 10개」 · [04-gtm-playbook.md](04-gtm-playbook.md) 채널 1
+> 2026-11-29 소유자 결정: 개인이 관리하는 작은 저장소의 게시판에 다는 답글 2개(옛 #9 hoku, #10 openstate)는 뺐습니다 — 남의 작은 게시판에 다는 홍보 답글은 스팸으로 읽히기 쉽습니다.
 > 상태: **초안만.** 이 문서의 어떤 답글도 아직 게시되지 않았습니다. 게시는 소유자 결정입니다.
 
 ## 0. 먼저 읽을 것 — 이 문서를 쓰는 방법
@@ -34,10 +35,8 @@
 | 6 | GitHub · openai/codex | Feature Proposal: Automatic Task Resumption After Usage Limit Reset | 2026-11-15 | 댓글 1 | 한도가 풀린 뒤 자동으로 이어지면 좋겠다 |
 | 7 | GitHub · microsoft/vscode-discussions | How to Make AI Agents Cooperate Without Copying and Pasting Context Between Tools | 2026-11-23 | 댓글 3 | 여러 에이전트 사이에서 맥락을 손으로 옮긴다 |
 | 8 | GitHub · orgs/community | Feature request: repo-level memory so AI agents keep context across sessions and tools | 2026-11-08 | 댓글 6 | 새 세션마다 0에서 시작하고, 에이전트가 예전 수정을 되돌린다 |
-| 9 | GitHub · joao-afonso-p/hoku | How do you keep context when switching between AI coding projects and agents? | 2026-10-21 | 댓글 2 | 프로젝트를 옮길 때 머릿속 맥락을 다시 세운다 |
-| 10 | GitHub · Michael-A-Kuykendall/openstate | What does your coding agent keep forgetting between sessions? | 2026-11-16 | 댓글 1 | 에이전트가 세션 사이에 무엇을 잊나 |
 
-예비 후보(본문 확인 완료, 위 10개 중 반응이 없을 때): `charmbracelet/crush#4028`(2026-10-05, 압축 품질 제안), `pingdotgg/t3code#38689`(2026-11-18, 인계가 스레드 이력의 0.2%만 넘긴다는 실측), `zed-industries/zed#67068`(2026-11-16, 한도 뒤 세션 자동 재개).
+예비 후보(본문 확인 완료, 위 8개 중 반응이 없을 때): `charmbracelet/crush#4028`(2026-10-05, 압축 품질 제안), `pingdotgg/t3code#38689`(2026-11-18, 인계가 스레드 이력의 0.2%만 넘긴다는 실측), `zed-industries/zed#67068`(2026-11-16, 한도 뒤 세션 자동 재개).
 
 ---
 
@@ -172,54 +171,16 @@
 
 ---
 
-### 9. GitHub · joao-afonso-p/hoku #40 — How do you keep context when switching between AI coding projects and agents?
-- **플랫폼·링크**: https://github.com/joao-afonso-p/hoku/discussions/40
-- **작성 시점**: 2026-10-21 (댓글 2, 마지막 10-27)
-- **글쓴이의 고민**: 프로젝트·도구를 옮길 때 "무엇을 하던 중이었는지"를 머릿속에서 다시 세우는 시간이 아깝다. 만들고 있는 앱(Hoku)에 무엇이 필요한지 듣고 있다.
-- **초안 (English)**
-
-> Answering your first two questions from how I work.
->
-> When I come back to a project I need three things, in this order: what is unfinished, the one decision or constraint that shapes it, and the exact next action. Everything else is context I can fetch in a minute. If a tool shows me activity instead, I still have to do that reduction myself.
->
-> Across agents, one file per repo in the worktree, rewritten at the end of a session — the agent that opens next reads the same page the last one wrote. The transcript is for me; the file is for the agent.
->
-> For Hoku, the feature I'd actually use isn't activity, it's disagreement: show me where the handoff's claims no longer match git — a file it says changed that didn't, commits it doesn't mention, a branch that moved. That's the part of "where was I" that a tool can verify rather than summarize. (I maintain baton, which takes the file route and puts the handoff's age and commits-since on its first line for the same reason.)
-
-- **왜 이렇게 썼나**: 글쓴이가 명시적으로 질문 4개를 던졌으니 그 형식에 맞춰 답했습니다. 마지막 문단은 상대 제품에 대한 구체적 제안이라 "광고"가 아니라 대화가 됩니다.
-
----
-
-### 10. GitHub · Michael-A-Kuykendall/openstate #5 — What does your coding agent keep forgetting between sessions?
-- **플랫폼·링크**: https://github.com/Michael-A-Kuykendall/openstate/discussions/5
-- **작성 시점**: 2026-11-16 (댓글 1, 11-19)
-- **글쓴이의 고민**: 세션 사이에 에이전트가 잊는 실제 실패 유형을 모으고 있다 — 결정, 테스트 결과, 실패한 명령, 열려 있는 파일 중 무엇인지, 지금은 어떻게 복구하는지.
-- **초안 (English)**
-
-> Failure modes, in the order they've cost me:
->
-> 1. Rejected approaches. It doesn't forget the code; it forgets that we tried X and dropped it because Y, and then proposes X again with confidence.
-> 2. The reason behind a rule. The rule survives in a notes file, the why doesn't, so the next session "improves" it away.
-> 3. Values that live in the environment: ports, branch names, the ticket id, which test command is the real one.
->
-> What I do today: a short handoff page rewritten each session with a "failed approaches (do not retry)" section that is never pruned; decisions in a separate append-only file, one line each with the reason; and every fact marked as seen-in-a-command or remembered. The marker matters more than it sounds — it tells the next session which two things to re-check before acting, instead of trusting the whole page.
->
-> I'm the author of baton, which does that for Claude Code and Codex. OpenState is attacking a neighbouring part of it, and the thing I'd want to know is whether it captures rejections, not just events — events tell you what happened, not what was ruled out.
-
-- **왜 이렇게 썼나**: 상대가 설문처럼 물었으니 목록으로 답하는 것이 가장 자연스럽고, 마지막에 상대 제품에 대한 진짜 질문을 남겨 대화를 이어 갈 여지를 만들었습니다.
-
----
-
 ## 3. 게시 순서 제안
 
 | 주 | 올릴 곳 | 이유 |
 |---|---|---|
 | 이번 주 (Week 1) | #5 (codex 64264), #7 (vscode 3197) | 지금도 댓글이 붙는 활성 스레드. 최근 글에 답해야 보입니다 |
-| 다음 주 | #1 (HN Ask HN 50403153), #9 (hoku 40) | 규모가 큰 스레드는 한 번에 하나. HN은 계정 karma가 낮으면 묻히므로 첫 답글은 #1 하나만 |
-| 3주 차 | #6 (codex 61614), #8 (community 212396), #10 (openstate 5) | 기능 요청·피드백 스레드는 늦게 달아도 읽힙니다 |
+| 다음 주 | #1 (HN Ask HN 50403153) | 규모가 큰 스레드는 한 번에 하나. HN은 계정 karma가 낮으면 묻히므로 첫 답글은 #1 하나만 |
+| 3주 차 | #6 (codex 61614), #8 (community 212396) | 기능 요청·피드백 스레드는 늦게 달아도 읽힙니다 |
 | 반응 보고 결정 | #2, #3, #4 | 한 달 이상 지난 스레드(4번은 두 달). 답글이 붙은 곳이 하나라도 있으면 계속, 없으면 Reddit·GeekNews로 채널 이동 |
 
-**Go/No-Go (EXECUTION-PLAN Week 2)**: 위 10개 중 **답글이나 반응이 2건 이상** 붙으면 카피 유지, 아니면 "토큰 절약"이 아니라 **"낡은 인계서·재설명 비용"** 쪽으로 카피를 바꿉니다.
+**Go/No-Go (EXECUTION-PLAN Week 2)**: 위 8개 중 **답글이나 반응이 2건 이상** 붙으면 카피 유지, 아니면 "토큰 절약"이 아니라 **"낡은 인계서·재설명 비용"** 쪽으로 카피를 바꿉니다.
 
 ## 4. 다음 작업 (사람이 해야 하는 것)
 
