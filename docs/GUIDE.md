@@ -192,6 +192,7 @@ Instruction files such as `AGENTS.md` or `DECISIONS.md` don't go in `files=`. Th
 | `/baton-setup` | Tunes thresholds, a private-words block list and the output language from your own session history. Writes only what you pick |
 | `/baton-doctor` | Checks that this repo is ready: git, `CONCEPTS.md`, metadata lines, tracked handoff, `DECISIONS.md`, config. Shows the output language and where it came from, and warns when a personal skill with the same name as a plugin skill (such as `~/.claude/skills/handoff`) hides it |
 | `/baton-explain` | Shows what the rules decide for a prompt. Changes nothing |
+| `/cost-check` | Works out what your last 30 days of sessions cost at API prices, and how much less on paper had each moved to a fresh session past 250K tokens. Reads only |
 
 ### Tune it to your history (optional, once)
 
@@ -202,6 +203,15 @@ The default thresholds come from the author's history. `/baton-setup` runs the s
 - **What it writes**: only the values you pick, to `~/.config/baton/config.json` (under `XDG_CONFIG_HOME` if set), mode 600, with a per-repo section and a global section.
 - **Where private data ends up**: when you run it as a skill, the scan output (the private-word candidates) and the apply command line go into the agent's context and the Claude Code session log. If you don't want that, put the words in a file outside the repo and pass it with `--private-terms-file`, or run it yourself in a terminal outside the session.
 - **Order of precedence**: environment variable > repo section > global section > default. `python3 lib/config.py` shows the values in effect.
+
+### Cost check: your last 30 days with the rule applied
+
+`/cost-check` (new in 1.1.1) reads the Claude Code session logs of every project for sessions started in the last 30 days (today included), and works out two numbers: what those sessions cost at API prices, and what they would have cost had each one written a handoff and moved to a fresh session once its context passed 250K tokens (the default context threshold). It is a calculation on your own records, not a measurement. Without the plugin: `git clone https://github.com/sulabo/baton` and run `python3 baton/lib/cost_check.py`.
+
+- **Options**: `--days N` (default 30), `--tokens N` (default 250000), `--min-calls N` (default 20 calls before the first compaction; shorter sessions are left out).
+- **Assumptions it prints with the result**: API prices, not your bill (on Pro or Max this is not what you pay); two price sets for cache reads and writes, the same for every model; each session counts only up to its first auto-compaction, and subagents, sessions opened in a temp folder (`/tmp` and the like) or under a `.data/` folder, `claude -p` and SDK runs, and Codex sessions are left out, so the spend is lower than what you really used; if switching would have cost more, it says so; each switch adds writing the handoff, starting the new session with a 4,000-token handoff and 3 calls to get going; after a switch the same work is done in the same order, so if the new session re-reads files the saving is smaller.
+- **On the author's last 30 days** (2026-11-29): 50 sessions, $459–712 at API prices, 18–34% less on paper.
+- **What it reads and sends**: it reads `~/.claude/projects/*/*.jsonl` and sends or saves nothing.
 
 ## Quick start
 
@@ -435,6 +445,7 @@ Retrieval would match a prompt against aliases, go to that note, follow one hop 
 - The handoff and context-growth hooks append one line to `~/.cache/baton/runs.jsonl` for every prompt, every handoff check, and every notice. The folder is mode 700 and the file 600. Past 20 MB, the log is renamed to `runs.jsonl.1` (replacing the previous one) and a new log starts. A line holds the repo path, what the rules decided, and what was loaded. Prompt text is never stored: only a hash, the length, and the trigger words and concept titles that matched. Turn it off with `BATON_OBSERVE=off`.
 - To protect your edits to a handoff, baton keeps a small record per handoff file under `~/.cache/baton/handoff-files/`: the version's hash and hashes of the item text and words in the sections the dropped-lines check looks at — **no handoff text** (folder 700, files 600, removed by the Stop hook once untouched for 30 days).
 - To inject a handoff only once, baton keeps a small file per session under `~/.cache/baton/injected/` (a hash of the handoff and the session log size, mode 600, removed once older than 7 days). Other small cache and per-session state files go in the same folder. The save-time check's per-session memory (`handoff-seen/`) and the context-threshold state (`split/`) are removed by the Stop hook once untouched for 30 days; the current session's own are kept and their time refreshed, so a window left open longer keeps them as long as it ends a turn at least once every 30 days.
+- `/cost-check` reads every project's session logs from the last 30 days in `~/.claude/projects` and prints totals only. It saves nothing and makes no network requests.
 - `/baton-setup` reads more than the hooks do (other projects' folder names, your git author, untracked files), and its scan output can end up in the session log. See [Tune it to your history](#tune-it-to-your-history-optional-once) for what it reads and how to keep private words out of the session.
 - The handoff, concept-index and context-growth hooks have off switches (`BATON_HANDOFF_INJECT=off`, `BATON_CONCEPT_INDEX=off`, `BATON_HANDOFF_CHECK=off`, `BATON_HANDOFF_NUDGE=off`, `BATON_SPLIT_NOTICE=off`, `BATON_DRIFT_NOTICE=off` for the concept-map notice at session start, and `BATON_HANDOFF_AUTO=off`, which turns the auto-write back into a suggestion), set as an environment variable or in the config file that `/baton-setup` writes. The zero-count reminder has none, so disable the plugin to stop it (it is a note that appears when one of baton's check scripts prints a zero, asking the agent to tell "really zero" from "couldn't count").
 
