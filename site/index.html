@@ -308,22 +308,6 @@ html.lenis, html.lenis body { height: auto; }
 .keeps p { font-size: var(--text-sm); color: var(--ink-2); }
 @media (max-width: 899px) { .keeps { grid-template-columns: minmax(0, 1fr); gap: 0; } .keeps li { border-bottom: 1px solid var(--line); padding-bottom: var(--space-4); } }
 
-/* ---------- pricing ---------- */
-.price-head { display: grid; gap: var(--space-4); max-width: 46rem; margin-bottom: var(--space-12); }
-.tiers { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-4); }
-.tier { display: grid; align-content: start; gap: var(--space-3); padding: var(--space-6); border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); }
-.tier h3 { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; }
-.soon { font: 600 0.6875rem/1 var(--font-ui); letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); border: 1px solid currentColor; border-radius: 999px; padding: 4px 8px; white-space: nowrap; }
-.tier .amt { font: 400 clamp(1.75rem, 1.35rem + 1vw, 2.25rem)/1.05 var(--font-display); letter-spacing: -0.02em; color: var(--ink); }
-.tier .amt small { font: 400 var(--text-sm)/1.4 var(--font-ui); letter-spacing: 0; color: var(--ink-3); }
-.tier .for { font-size: var(--text-sm); color: var(--ink-3); }
-.tier ul { list-style: none; margin: 0; padding: var(--space-3) 0 0; display: grid; gap: var(--space-2); border-top: 1px solid var(--line); font-size: var(--text-sm); color: var(--ink-2); }
-.tier li { padding-left: 1em; text-indent: -1em; }
-.tier li::before { content: "– "; color: var(--ink-quiet); }
-.price-note { margin-top: var(--space-8); max-width: 70ch; }
-@media (max-width: 1023px) { .tiers { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 599px) { .tiers { grid-template-columns: minmax(0, 1fr); } }
-
 /* ---------- install ---------- */
 .get { padding-block: var(--section); text-align: center; }
 .get-inner { display: grid; gap: var(--space-8); justify-items: center; max-width: 44rem; margin: 0 auto; }
@@ -391,7 +375,7 @@ html.lenis, html.lenis body { height: auto; }
       "name": "baton",
       "alternateName": "baton — session handoff for Claude Code and Codex",
       "url": "https://sulabo.github.io/baton/",
-      "description": "baton stops your AI coding agent from re-reading your project every new session. A one-page HANDOFF.md is checked for secrets, home paths, size and missing sections as it is saved; the next session loads it when you ask to continue, with a first line that says its date and the commits since. A concept map (CONCEPTS.md) ties each concept to its files and last-checked commit, so /drift lists only what changed. Free, MIT, local, no account and no network calls.",
+      "description": "baton stops your AI coding agent from re-reading your project every new session. A one-page HANDOFF.md is checked for secrets, home paths, size and missing sections as it is saved; the next session loads it when you ask to continue, with a first line that says its date and the commits since. A concept map (CONCEPTS.md) ties each concept to its files and last-checked commit, so /drift lists only what changed. Free, MIT, no account. The hooks make no network requests; the relay engine runs claude and codex, which call their models.",
       "applicationCategory": "DeveloperApplication",
       "applicationSubCategory": "AI coding agent plugin",
       "operatingSystem": "macOS, Linux",
@@ -413,7 +397,7 @@ html.lenis, html.lenis body { height: auto; }
         "Checks the handoff when it is saved: size, required sections, secrets, home paths, private words",
         "Loads the handoff once per session when a prompt asks to continue, with its age and the commits since",
         "Keeps a concept map (CONCEPTS.md) and lists only the concepts whose files changed (/drift)",
-        "Runs locally with no account and no network calls"
+        "No account. The hooks make no network requests (a static search, not a runtime trace); the relay engine runs claude and codex, which call their models"
       ],
       "publisher": {
         "@type": "Organization",
@@ -429,7 +413,7 @@ html.lenis, html.lenis body { height: auto; }
         {
           "@type": "Question",
           "name": "Does baton send anything over the network?",
-          "acceptedAnswer": {"@type": "Answer", "text": "No. The hooks read your git history and local files, and write only under ~/.cache/baton/."}
+          "acceptedAnswer": {"@type": "Answer", "text": "The hooks are Python and shell scripts on your machine. A search of the scripts found no network calls (not a runtime trace). They keep a small log under ~/.cache/baton that never stores prompt text. The relay engine is the exception: it runs claude and codex, which call their models, and it keeps your requests and each call's output under <repo>/.baton/ and Codex session logs under ~/.cache/baton/relay/codex-home/."}
         },
         {
           "@type": "Question",
@@ -459,7 +443,7 @@ html.lenis, html.lenis body { height: auto; }
         {
           "@type": "Question",
           "name": "Do I need an account or a network connection?",
-          "acceptedAnswer": {"@type": "Answer", "text": "No. Nothing in baton calls the network or asks you to sign in. The hooks read your git history and local files, and write only under ~/.cache/baton/."}
+          "acceptedAnswer": {"@type": "Answer", "text": "No account and no sign-in. The hooks make no network requests (a search of the scripts, not a runtime trace) and keep a small log under ~/.cache/baton. The relay engine is the exception: it runs claude and codex, which call their models, so those calls need a network connection."}
         },
         {
           "@type": "Question",
@@ -484,7 +468,7 @@ html.lenis, html.lenis body { height: auto; }
         {
           "@type": "Question",
           "name": "Is there a team version yet?",
-          "acceptedAnswer": {"@type": "Answer", "text": "Not yet. The tiers above are a draft. Today the handoff is a file in your repo, so a team can commit it, read it in a review, and check it in CI."}
+          "acceptedAnswer": {"@type": "Answer", "text": "Not yet. Today the handoff is a file in your repo, so a team can commit it, read it in a review, and check it in CI."}
         }
       ]
     }
@@ -500,7 +484,6 @@ html.lenis, html.lenis body { height: auto; }
     <ul class="nav-links">
       <li class="hide-sm"><a href="#how">How it works</a></li>
       <li class="hide-sm"><a href="#compare">Compare</a></li>
-      <li class="hide-sm"><a href="#pricing">Pricing</a></li>
       <li><a href="ko/" hreflang="ko" lang="ko">한국어</a></li>
       <li class="hide-xs"><a href="https://github.com/sulabo/baton">GitHub</a></li>
       <li><a class="nav-cta" href="#install" tabindex="-1" id="navcta">Install</a></li>
@@ -526,7 +509,7 @@ html.lenis, html.lenis body { height: auto; }
           <li><span><b>Checked as it is saved</b>Secrets, home paths and missing sections are caught before the commit.</span></li>
           <li><span><b>Dated on its first line</b>How old the handoff is, and how many commits came after it.</span></li>
           <li><span><b>Only what changed</b><code>/drift</code> lists the concepts whose files moved since their last check.</span></li>
-          <li><span><b>Nothing leaves your machine</b>No account, no network calls, MIT.</span></li>
+          <li><span><b>Hooks stay on your machine</b>No account, MIT. The relay engine runs claude and codex, which call their models.</span></li>
         </ul>
       </div>
       <figure class="card enter d4" style="margin:0">
@@ -698,8 +681,8 @@ html.lenis, html.lenis body { height: auto; }
             <tr><th scope="row">Checked when saved</th><td>Nothing to check</td><td>Not documented</td><td class="col-baton">Size, required sections, secrets, home paths, private words</td></tr>
             <tr><th scope="row">Age on arrival</th><td>None</td><td>Not documented</td><td class="col-baton">First line: the date, and the commits since</td></tr>
             <tr><th scope="row">Where it lives</th><td>Inside the conversation</td><td>SQLite and embeddings under <code>~/.claude-mem</code></td><td class="col-baton">Plain files in your repo, next to your code</td></tr>
-            <tr><th scope="row">Account and network</th><td>None beyond Claude</td><td>Local by default; Cloud Sync is opt-in</td><td class="col-baton">None. No account, no network calls</td></tr>
-            <tr><th scope="row">Price</th><td>Included in your plan</td><td>Engine free (Apache-2.0); Cloud Sync $12/mo or $99/yr</td><td class="col-baton">Free (MIT). Hosted tiers are planned</td></tr>
+            <tr><th scope="row">Account and network</th><td>None beyond Claude</td><td>Local by default; Cloud Sync is opt-in</td><td class="col-baton">No account. The hooks make no network requests; the relay engine runs claude and codex, which call their models</td></tr>
+            <tr><th scope="row">Price</th><td>Included in your plan</td><td>Engine free (Apache-2.0); Cloud Sync $12/mo or $99/yr</td><td class="col-baton">Free (MIT)</td></tr>
           </tbody>
         </table>
       </div>
@@ -733,63 +716,6 @@ html.lenis, html.lenis body { height: auto; }
     </div>
   </section>
 
-  <section class="price gutter" id="pricing" aria-labelledby="price-title">
-    <div class="container">
-      <div class="price-head" data-rise="80">
-        <p class="label">Pricing, as drafted</p>
-        <h2 id="price-title"><span class="sent">Free on your own machine, always.</span> <span class="sent">Priced for what needs a server.</span></h2>
-        <p class="lede">Everything that runs locally is free and stays free: the handoff, the check, the concept map, <code>/drift</code>. The paid tiers are for what a file can't do — sharing a handoff, keeping its history, and checking it on every pull request. None of them are on sale yet.</p>
-      </div>
-      <div class="tiers" data-rise="140">
-        <div class="tier">
-          <h3>Free <span class="soon">Today</span></h3>
-          <p class="amt">$0</p>
-          <p class="for">One developer, any number of repos.</p>
-          <ul>
-            <li>Handoff written, checked and loaded</li>
-            <li>Concept map and <code>/drift</code></li>
-            <li>Unlimited repos and handoffs</li>
-            <li>No account, no network</li>
-          </ul>
-        </div>
-        <div class="tier">
-          <h3>Pro <span class="soon">Planned</span></h3>
-          <p class="amt">$6 <small>/mo · $60/yr</small></p>
-          <p class="for">One developer on two or three machines.</p>
-          <ul>
-            <li>Sync across 3 machines</li>
-            <li>12 months of handoff history, searchable</li>
-            <li>Restore an earlier version</li>
-            <li>Read the same handoff from other clients (MCP)</li>
-          </ul>
-        </div>
-        <div class="tier">
-          <h3>Team <span class="soon">Planned</span></h3>
-          <p class="amt">$15 <small>/seat/mo · $150/seat/yr</small></p>
-          <p class="for">2–20 people, 3 seats minimum.</p>
-          <ul>
-            <li>Shared handoffs and a team concept index</li>
-            <li>A handoff check on every pull request</li>
-            <li>Policy and audit log</li>
-            <li>30-day trial</li>
-          </ul>
-        </div>
-        <div class="tier">
-          <h3>Enterprise <span class="soon">Planned</span></h3>
-          <p class="amt">from $500 <small>/mo</small></p>
-          <p class="for">Organizations with a security review.</p>
-          <ul>
-            <li>SSO and SAML</li>
-            <li>Self-hosted</li>
-            <li>Custom handoff format</li>
-            <li>DPA and SLA</li>
-          </ul>
-        </div>
-      </div>
-      <p class="note price-note" data-rise="200">Draft prices as of 2026-11-29. No payment is taken anywhere on this site and nothing hosted exists yet. When a tier opens, the local plugin stays free and unchanged. <a class="textlink" href="https://github.com/sulabo/baton">Follow the repository</a> to hear when it does.</p>
-    </div>
-  </section>
-
   <section class="get gutter" id="install" aria-labelledby="install-title">
     <div class="get-inner" data-rise="100" data-stay>
       <p class="label">Install</p>
@@ -815,18 +741,18 @@ html.lenis, html.lenis body { height: auto; }
     <div class="faq-inner" data-rise="80" data-stay>
       <h2 id="faq-title">Before you install.</h2>
       <div>
-        <details open><summary>Does baton send anything over the network?</summary><p>No. The hooks read your git history and local files, and write only under <code>~/.cache/baton/</code>.</p></details>
+        <details open><summary>Does baton send anything over the network?</summary><p>The hooks are Python and shell scripts on your machine. A search of the scripts found no network calls (not a runtime trace). They keep a small log under <code>~/.cache/baton</code> that never stores prompt text. The relay engine is the exception: it runs <code>claude</code> and <code>codex</code>, which call their models, and it keeps your requests and each call's output under <code>&lt;repo&gt;/.baton/</code> and Codex session logs under <code>~/.cache/baton/relay/codex-home/</code>.</p></details>
         <details><summary>Does it save tokens?</summary><p>In snapshot runs, yes: <span class="nw">40–54%</span> fewer input tokens on progress questions. In real use, not yet. The conditions are in "Measured so far" above.</p></details>
         <details><summary>How is this different from /compact or /resume?</summary><p><code>/compact</code> summarizes the current conversation and keeps going; <code>/resume</code> reopens an earlier one. Both continue a single conversation. baton is for opening a new session: when the context passes 250K and 450K tokens in a turn that did work since the last handoff (edits, file-writing commands, or delegated edits), it has the agent save a handoff so you can start fresh (Claude Code), and gives the next session one page you can read and edit. In our test at a task boundary (a scripted session in the baton repo, 5 runs each), both carried the work over correctly after the handoff fix, and the handoff run cost about 1.7× as much as the <code>/compact</code> run (median, with the prompt cache counted as warm; 1.2× on the raw reported cost). A second repo was dropped on 2026-11-25 because its <code>/compact</code> runs had also received a handoff. Our pre-registered rule needs two repos, so it gives no verdict.</p></details>
         <details><summary>Can I use it in English?</summary><p>Yes. Messages are in English unless your locale is Korean; set <code>BATON_LANG=en</code> to choose English. English requests start the skills, and handoff loading answers phrases such as "where were we" or "pick up where we left off". Add more trigger words with <code>/baton-setup</code>.</p></details>
         <details><summary>Do I need DECISIONS.md?</summary><p>No. Whether a concept's files changed comes from git history alone. Without a decision log, baton can't catch "decided but not built yet", and concepts without files aren't tracked.</p></details>
         <details><summary>Does it change my files?</summary><p>Yes, <code>HANDOFF.md</code> can change. In <span class="nw">Claude Code</span>, after 3 or more files are edited, or when the conversation passes 250K and 450K tokens in a turn that did work since the last handoff (edits, file-writing commands, or delegated edits), baton asks the agent to update it; set <code>BATON_HANDOFF_AUTO=off</code> to get a suggestion instead. <code>CONCEPTS.md</code> is written only when you ask. No hook edits files itself, and nothing is committed.</p></details>
-        <details><summary>Do I need an account or a network connection?</summary><p>No. Nothing in baton calls the network or asks you to sign in. The hooks read your git history and local files, and write only under <code>~/.cache/baton/</code>.</p></details>
+        <details><summary>Do I need an account or a network connection?</summary><p>No account and no sign-in. The hooks make no network requests (a search of the scripts, not a runtime trace) and keep a small log under <code>~/.cache/baton</code>. The relay engine is the exception: it runs <code>claude</code> and <code>codex</code>, which call their models, so those calls need a network connection.</p></details>
         <details><summary>Can I use it with Codex?</summary><p>Yes, in skill mode. Claude Code gets the hooks and slash commands; on Codex the skills run the same check and write the same files, and the hooks run only after you mark them as trusted.</p></details>
         <details><summary>How is this different from claude-mem?</summary><p>They do different jobs, and you can run both. claude-mem records sessions automatically and opens the next one with an index of past observations. baton has the agent write one page when work ends, checks that page as it is saved, and puts its age on the first line.</p></details>
         <details><summary>What goes in the handoff?</summary><p>Eight short sections: goal and done criteria, facts and decisions (each marked [V] if it was seen in a file or a command, [?] if it is only remembered), files and symbols, changes made, failed approaches, verification evidence, risks and next actions, and promotion candidates. The first line is the date, and the file stays under 200 lines and 8,700 characters.</p></details>
         <details><summary>I hit my usage limit mid-task. How do I pick it up?</summary><p>Ask for a handoff, open a new session and ask "where were we?". In Claude Code, baton also asks for one by itself when 250K and then 450K tokens pass in a turn that did work since the last handoff, so the page exists before you need it.</p></details>
-        <details><summary>Is there a team version yet?</summary><p>Not yet. The tiers above are a draft. Today the handoff is a file in your repo, so a team can commit it, read it in a review, and check it in CI.</p></details>
+        <details><summary>Is there a team version yet?</summary><p>Not yet. Today the handoff is a file in your repo, so a team can commit it, read it in a review, and check it in CI.</p></details>
       </div>
     </div>
   </section>
@@ -842,7 +768,6 @@ html.lenis, html.lenis body { height: auto; }
         <li><a href="https://github.com/sulabo/baton/releases">Releases</a></li>
         <li><a href="https://github.com/sulabo/baton/blob/main/CHANGELOG.md">Changelog</a></li>
         <li><a href="#compare">Compare</a></li>
-        <li><a href="#pricing">Pricing</a></li>
         <li><a href="ko/" hreflang="ko" lang="ko">한국어</a></li>
         <li><a href="https://github.com/sulabo/baton/blob/main/LICENSE">MIT License</a></li>
       </ul>

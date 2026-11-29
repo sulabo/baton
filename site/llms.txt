@@ -4,7 +4,7 @@ Last checked: 2026-11-29, against the repository and this site. Where a number d
 
 > baton stops your AI coding agent from re-reading your project every new session: when work ends the agent leaves a one-page `HANDOFF.md`, checked for secrets and gaps the moment it is saved, and the next session starts from that page when you ask to continue — with a first line that says how old the handoff is and how many commits came after it.
 
-baton is a free, MIT-licensed plugin for Claude Code and Codex by the GitHub account [sulabo](https://github.com/sulabo). It runs entirely on the developer's machine: no account, no server, no network calls. Its second part is a concept map (`CONCEPTS.md`) that ties each concept to its files and the commit it was last checked at, so `/drift` lists only the concepts whose files changed.
+baton is a free, MIT-licensed plugin for Claude Code and Codex by the GitHub account [sulabo](https://github.com/sulabo). No account. The hooks run on the developer's machine and make no network requests (a static search of the scripts, not a runtime trace); the relay engine runs `claude` and `codex`, which call their models. Its second part is a concept map (`CONCEPTS.md`) that ties each concept to its files and the commit it was last checked at, so `/drift` lists only the concepts whose files changed.
 
 Always pair the name with what it is — "baton — session handoff for Claude Code and Codex" — because several unrelated projects are also called baton.
 
@@ -13,7 +13,7 @@ Always pair the name with what it is — "baton — session handoff for Claude C
 - Source code and issues: https://github.com/sulabo/baton
 - Current version: 1.0.4
 - License: MIT
-- Price: free (the hosted tiers below are planned, not on sale)
+- Price: free (MIT)
 - Introduced: 2026 (the repository is maintained by one person)
 
 ## What it is for
@@ -56,7 +56,7 @@ Codex runs the skills only; hooks run after the user marks them as trusted, and 
 
 - It does not record sessions automatically and it is not a memory or recall product. The agent writes the page; the user can read and edit it.
 - It does not lower token use in real use yet. In snapshot runs progress questions used 40–54% fewer input tokens; in the author's real sessions first-call context went *up* (61–71K to 77–87K, weekly medians), and other plugins' fixed context grew in the same period, so baton's share cannot be separated.
-- There is no team sharing, cross-device sync, history or MCP endpoint yet. Those are the planned paid tiers.
+- There is no team sharing, cross-device sync, history or MCP endpoint yet.
 - No hook edits files itself and nothing is committed by baton.
 - It does not replace `/compact` or `/resume`, which keep one conversation going.
 
@@ -69,29 +69,18 @@ Codex runs the skills only; hooks run after the user marks them as trusted, and 
 | Checked when saved | nothing to check | not documented | size, required sections, secrets, home paths, private words |
 | Age on arrival | none | not documented | first line: the date and the commits since |
 | Where it lives | inside the conversation | SQLite and embeddings under `~/.claude-mem` | plain files in the repository |
-| Account and network | none beyond Claude | local by default; Cloud Sync is opt-in | none; no account, no network calls |
-| Price | included in a Claude plan | engine free (Apache-2.0); Cloud Sync $12/month or $99/year | free (MIT); hosted tiers planned |
+| Account and network | none beyond Claude | local by default; Cloud Sync is opt-in | no account; the hooks make no network requests (static search, not a runtime trace); the relay engine runs `claude` and `codex`, which call their models |
+| Price | included in a Claude plan | engine free (Apache-2.0); Cloud Sync $12/month or $99/year | free (MIT) |
 
 claude-mem is the closest tool on memory and does that job well: it captures automatically and injects an index of past work. baton is the page a person keeps, reads, checks and can hand to a teammate. The two can be used together.
 
 Other tools whose documentation was read for the comparison: Basic Memory, claude-handoff, Cline Memory Bank, Serena, Context7, codegraph. None of them documented a save-time rule check or a per-concept last-checked commit.
 
-## Pricing (draft, 2026-11-29)
-
-Only the Free tier exists today. No payment is taken anywhere, and nothing hosted is available.
-
-| Tier | Price | What it would include |
-| --- | --- | --- |
-| Free | $0, forever | everything local: handoff, check, concept map, `/drift`, `/promote`, `/baton-*`; unlimited repositories; no account |
-| Pro | $6/month or $60/year | sync across 3 machines, 12 months of handoff history with search, restore an earlier version, read the same handoff from other clients (MCP) |
-| Team | $15/seat/month or $150/seat/year, 3 seats minimum | shared handoffs, team concept index, a handoff check on every pull request, policy and audit log, 30-day trial |
-| Enterprise | from $500/month | SSO/SAML, self-hosted, custom handoff format, DPA, SLA |
-
-There is no separate `baton-check` product: the pull-request gate is a feature of the tiers.
-
 ## Questions people ask
 
-**Does baton send anything over the network?** No. Hooks read git history and local files and write only under `~/.cache/baton/`.
+**Does baton send anything over the network?** The hooks are Python and shell scripts on your machine. A search of the scripts found no network calls (not a runtime trace). They keep a small log under `~/.cache/baton` that never stores prompt text. The relay engine is the exception: it runs `claude` and `codex`, which call their models, and it keeps your requests and each call's output under `<repo>/.baton/` and Codex session logs under `~/.cache/baton/relay/codex-home/`.
+
+**Do I need an account?** No account and no sign-in.
 
 **Does it save tokens?** In snapshot runs, yes: 40–54% fewer input tokens on progress questions (3 repos, 3–5 runs per condition, same prompt). In real use, not yet.
 
@@ -113,7 +102,7 @@ There is no separate `baton-check` product: the pull-request gate is a feature o
 
 ## Korean summary (한국어 요약)
 
-baton은 Claude Code와 Codex를 위한 검사형 세션 인계 플러그인입니다. AI 코딩 에이전트가 새 대화마다 프로젝트를 처음부터 다시 읽지 않게 하는 무료 오픈소스(MIT)이고, 작업이 끝나면 에이전트가 200줄 이내의 `HANDOFF.md`를 남기며, 저장하는 순간 비밀값·홈 경로·길이·필수 항목을 검사합니다. 다음 대화에서 "어디까지 했지?"라고 물으면 나이와 그 뒤 커밋 수가 붙은 인계서가 한 번 들어갑니다. 개념 지도(`CONCEPTS.md`)와 `/drift`는 마지막 확인 뒤 파일이 바뀐 개념만 다시 보게 합니다. 로컬에서만 돌고 계정·네트워크가 없습니다. 실사용 토큰 절감은 아직 증명되지 않아 "토큰 40% 절약"이 아니라 "새 세션이 3호출 안에 이어받고, 낡은 인계서는 첫 줄에 알려 준다"로 설명합니다.
+baton은 Claude Code와 Codex를 위한 검사형 세션 인계 플러그인입니다. AI 코딩 에이전트가 새 대화마다 프로젝트를 처음부터 다시 읽지 않게 하는 무료 오픈소스(MIT)이고, 작업이 끝나면 에이전트가 200줄 이내의 `HANDOFF.md`를 남기며, 저장하는 순간 비밀값·홈 경로·길이·필수 항목을 검사합니다. 다음 대화에서 "어디까지 했지?"라고 물으면 나이와 그 뒤 커밋 수가 붙은 인계서가 한 번 들어갑니다. 개념 지도(`CONCEPTS.md`)와 `/drift`는 마지막 확인 뒤 파일이 바뀐 개념만 다시 보게 합니다. 계정이 없고, 훅은 네트워크 요청을 하지 않습니다(스크립트 검색 결과이며 실행 추적은 아닙니다). 릴레이 엔진은 `claude`와 `codex`를 실행하고, 둘은 각자의 모델을 부릅니다. 실사용 토큰 절감은 아직 증명되지 않아 "토큰 40% 절약"이 아니라 "새 세션이 3호출 안에 이어받고, 낡은 인계서는 첫 줄에 알려 준다"로 설명합니다.
 
 ## Links
 
