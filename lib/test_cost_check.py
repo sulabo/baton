@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+"""/cost-check: 가짜 세션 기록(임시 HOME)으로 셈 대상(창 경계·짧은 세션·압축)·끊긴 세션·달러가 split_sim과 같은지,
+더 비싸지면 '더 든다'로 말하는지, 0건을 못 셈으로 말하는지, 두 언어 출력."""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from datetime import date, datetime, timedelta, timezone
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import cost_check  # noqa: E402
+import split_sim  # noqa: E402  (cost_check가 경로를 넣어 둔다)
+
+TODAY = date(2026, 11, 29)
+LONG = [30_000 + 10_000 * i for i in range(100)]  # 30K → 1.02M, 25만을 넘고도 한참 간다
+SHORT_PAST = [30_000 + 10_000 * i for i in range(25)]  # 25만을 막 넘고 끝난다 — 끊는 쪽이 비싸다
+
+
+class CostCheckTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.home = self.tmp.name
+        env = {k: v for k, v in os.environ.items() if not k.startswith("BATON_")}
+        env.update(HOME=self.home, XDG_CONFIG_HOME=os.path.join(self.home, "xdg"))
+        p = mock.patch.dict(os.environ, env, clear=True)
+        p.start(); self.addCleanup(p.stop)
+        self.n = 0
+
+    def session(self, ctxs, on=TODAY - timedelta(days=1)):
+        """on(로컬 날짜) 정오에 시작한 세션 — 시간대가 달라도 날짜가 바뀌지 않게."""
+        self.n += 1
+        path = os.path.join(self.home, ".claude", "projects", "-Users-x-repo", f"s{self.n}.jsonl")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        start = datetime(on.year, on.month, on.day, 12).astimezone().astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+        rows = [{"type": "user", "timestamp": start, "cwd": "/Users/x/repo", "entrypoint": "cli",
+                 "message": {"content": "이 버그 고쳐줘"}}]
+        rows += [{"type": "assistant", "message": {"id": f"m{self.n}-{i}", "model": "claude-x", "content": [],
+                                                    "usage": {"input_tokens": 10, "cache_read_input_tokens": c - 10}}}
+                 for i, c in enumerate(ctxs)]
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n")
+        return ctxs
+
+    def test_counts_long_sessions_and_matches_split_sim(self):
+        self.session(LONG)
+        r = cost_check.check(today=TODAY)
+        self.assertEqual((r["seen"], r["counted"], r["crossed"]), (1, 1, 1))
+        prices = list(split_sim.PRICES.values())
+        self.assertAlmostEqual(r["spent"][0], split_sim.dollars(LONG, prices[0]))
+        self.assertAlmostEqual(r["after"][1], split_sim.split_dollars(LONG, 250_000, prices[1])[0])
+        self.assertTrue(all(a < s for s, a in zip(r["spent"], r["after"])))
+        text = cost_check.report(r, 30, 250_000, 20, ko=True)
+        self.assertIn("줄어든다", text); self.assertIn("25만을 넘은 세션 1개", text)
+        self.assertIn("이 컴퓨터 밖으로 나가지 않는다", text)
+        self.assertIn("(1 session went past 250K)", cost_check.report(r, 30, 250_000, 20, ko=False))
+
+    def test_window_is_the_last_n_days_including_today(self):
+        for back in (0, 29, 30):  # 30일 창 = 오늘과 앞 29일
+            self.session(LONG, on=TODAY - timedelta(days=back))
+        self.assertEqual(cost_check.check(today=TODAY)["counted"], 2)
+        self.assertEqual(cost_check.check(days=31, today=TODAY)["counted"], 3)
+
+    def test_min_calls_counts_calls_before_the_first_compaction(self):
+        self.session([30_000] * 19)
+        self.session([30_000] * 20)
+        self.session([30_000] * 10 + [10_000] * 30)  # 11번째 호출에서 압축 — 앞 10개만 남아 빠진다
+        r = cost_check.check(today=TODAY)
+        self.assertEqual((r["seen"], r["counted"]), (3, 1))
+
+    def test_dearer_on_paper_is_said_as_more_not_less(self):
+        self.session(SHORT_PAST)
+        r = cost_check.check(today=TODAY)
+        self.assertEqual(r["crossed"], 1)
+        self.assertTrue(all(a > s for s, a in zip(r["spent"], r["after"])))
+        ko, en = cost_check.report(r, 30, 250_000, 20, ko=True), cost_check.report(r, 30, 250_000, 20, ko=False)
+        self.assertIn("더 든다", ko); self.assertNotIn("줄어든다(", ko)
+        self.assertIn("more on paper", en); self.assertNotIn("less on paper", en)
+        self.assertEqual(cost_check.change([0.2, -0.1], ko=False), "10% more or 20% less on paper, depending on the price set")
+
+    def test_no_session_past_threshold_says_zero_percent(self):
+        self.session([30_000 + 1_000 * i for i in range(30)])
+        r = cost_check.check(today=TODAY)
+        self.assertEqual((r["counted"], r["crossed"]), (1, 0))
+        self.assertEqual(r["spent"], r["after"])
+        self.assertIn("0%", cost_check.report(r, 30, 250_000, 20, ko=True))
+        self.assertIn("0% on paper", cost_check.report(r, 30, 250_000, 20, ko=False))
+
+    def test_zero_counted_is_reported_as_could_not_count(self):
+        r = cost_check.check(today=TODAY)
+        self.assertIn("No sessions found in this window", cost_check.report(r, 30, 250_000, 20, ko=False))
+        self.session([30_000] * 5)
+        r = cost_check.check(today=TODAY)
+        self.assertEqual(r["counted"], 0)
+        self.assertIn("못 셌다", cost_check.report(r, 30, 250_000, 20, ko=True))
+        en = cost_check.report(r, 30, 250_000, 20, ko=False)
+        self.assertIn("could not be counted", en); self.assertIn("never leave this computer", en)
+        self.assertNotIn("$", en)
+
+    def test_cli_follows_baton_lang_and_rejects_bad_values(self):
+        self.session(LONG, on=date.today() - timedelta(days=1))  # CLI는 실제 오늘 기준
+        script = os.path.join(HERE, "cost_check.py")
+        for lang, word in (("en", "Assumptions"), ("ko", "가정")):
+            out = subprocess.run([sys.executable, script], capture_output=True, text=True, env={**os.environ, "BATON_LANG": lang})
+            self.assertEqual(out.returncode, 0, out.stderr); self.assertIn(word, out.stdout)
+        bad = subprocess.run([sys.executable, script, "--tokens", "5"], capture_output=True, text=True, env=dict(os.environ))
+        self.assertEqual(bad.returncode, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

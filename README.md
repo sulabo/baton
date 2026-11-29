@@ -22,7 +22,7 @@ baton is a plugin for Claude Code and Codex. When you ask a new session to pick 
 
 It works on two plain files in your repo, `HANDOFF.md` and `CONCEPTS.md`, through local hooks (small scripts that run at set moments).
 
-> Version `1.1.0`. Every number below comes from one person's use.
+> Version `1.1.1`. Every number below comes from one person's use.
 
 <p align="center">
   <img src="docs/assets/how-it-works.png" width="100%" alt="How it works. 1: In session 1 you finish some work and say “write a handoff”. 2: HANDOFF.md, one page you can read and edit, checked when saved. 3: In session 2 you ask “where were we?” and the page goes in once. 4: The agent starts at the next step, not by searching for where it left off. Result: sessions that re-opened HANDOFF.md in their first 5 model calls went from 41 of 42 before install to 3 of 11 after, in the author's real-use sessions that began with a progress question.">
@@ -118,6 +118,10 @@ cd path/to/your-repo
 - **What it keeps:** your requests word for word and each call's raw output under `<repo>/.baton/` (kept out of git), and Codex's settings and session logs under `~/.cache/baton/relay/codex-home/`.
 
 Limits: the approval check reads command words only, so a script that reaches the network gets through. The Codex sessions it opens run without hooks, so Codex's sandbox (no network) is the only boundary there. The handoff can be committed both by the baton skill inside the session and by the runner. The chat's own messages are in Korean for now. How much it saves in real use has not been measured yet. Details: [guide](docs/GUIDE.md#relay-engine).
+
+## Cost check: what your last 30 days would have cost
+
+New in 1.1.1. `/cost-check` reads your Claude Code session logs from the last 30 days and works out what they cost at API prices, and how much less (or more) on paper had each session moved to a fresh one past 250K tokens of context. It prints its assumptions with the result, and your records never leave your computer. On the author's last 30 days: 50 sessions, $459–712 at API prices, 18–34% less on paper. Without the plugin: clone this repo and run `python3 lib/cost_check.py`. Details: [guide](docs/GUIDE.md#cost-check-your-last-30-days-with-the-rule-applied).
 
 ## When not to use it
 
