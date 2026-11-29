@@ -7,9 +7,9 @@ to fit the situation. Nothing here changes what the skill tells you to do.
 ## Purpose
 
 Instead of dragging a long conversation on, leave the work state in a short file and pick it up in a new session.
-Measured: cost -44.7% compared with a cold start, with accuracy equal or better (internal controlled experiment).
+An unpublished internal experiment by the author found a lower cost than a cold start, with accuracy equal or better. It is not reproducible from this repo, so no figure is given here.
 The core value is the "Failed approaches" item — it keeps the next session from repeating the same dead ends.
-**The -44.7% cost figure was measured on the 7-item version, before the promotion candidates section existed.** The
+**That experiment used the 7-item version, before the promotion candidates section existed.** The
 8th item was added later.
 
 **Second purpose: promotion review.**

@@ -452,7 +452,7 @@ Retrieval would match a prompt against aliases, go to that note, follow one hop 
 ## FAQ
 
 **Does baton send anything over the network?**
-No. The hooks read your git history and local files, and write only under `~/.cache/baton/`. See [Privacy](#privacy-and-what-runs-on-your-machine).
+The hooks don't: a search of their scripts found no network calls (not a runtime trace), and they write only under `~/.cache/baton/`. The [relay engine](#relay-engine) is the exception: it runs `claude` and `codex`, which call their models. See [Privacy](#privacy-and-what-runs-on-your-machine).
 
 **Does it save tokens?**
 In snapshot runs, yes, for progress questions. In real use it hasn't shown that yet; see [Measured so far](#measured-so-far).
