@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>baton — stop your AI agent from re-reading your project</title>
-<meta name="description" content="A Claude Code and Codex plugin. When work ends, the agent leaves a one-page handoff, and the next session starts from it instead of re-reading your project.">
+<title>baton — a checked session handoff for Claude Code and Codex</title>
+<meta name="description" content="baton stops your AI coding agent from re-reading your project every new session. When work ends it leaves a one-page HANDOFF.md, checked for secrets and gaps as it is saved, and the next session starts from it. Local, free, no account.">
 <link rel="canonical" href="https://sulabo.github.io/baton/">
 <link rel="alternate" hreflang="en" href="https://sulabo.github.io/baton/">
 <link rel="alternate" hreflang="ko" href="https://sulabo.github.io/baton/ko/">
@@ -15,8 +15,8 @@
 <meta property="og:locale" content="en_US">
 <meta property="og:locale:alternate" content="ko_KR">
 <meta property="og:url" content="https://sulabo.github.io/baton/">
-<meta property="og:title" content="baton — stop your AI agent from re-reading your project">
-<meta property="og:description" content="A one-page handoff for Claude Code and Codex, so the next session starts from where you left off instead of re-reading your project.">
+<meta property="og:title" content="baton — a checked session handoff for Claude Code and Codex">
+<meta property="og:description" content="A one-page HANDOFF.md, checked as it is saved, so the next session starts from where you left off instead of re-reading your project. Local, free, no account.">
 <meta property="og:image" content="https://sulabo.github.io/baton/og.png">
 <meta property="og:image:width" content="2576">
 <meta property="og:image:height" content="632">
@@ -282,6 +282,46 @@ html.lenis, html.lenis body { height: auto; }
 @media (max-width: 640px) { .kit li { grid-template-columns: minmax(0, 1fr); } .kit-mark { height: 2.3rem; } }
 .diff .aside { font-size: var(--text-sm); color: var(--ink-3); margin-top: var(--space-6); max-width: 60ch; }
 
+/* ---------- hero proofs ---------- */
+.proofs { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3) var(--space-6); }
+.proofs li { display: grid; grid-template-columns: 8px minmax(0, 1fr); gap: 10px; align-items: start; font-size: var(--text-sm); line-height: 1.45; color: var(--ink-2); }
+.proofs li::before { content: ""; width: 6px; height: 6px; margin-top: 0.5em; border-radius: 50%; background: var(--accent); }
+.proofs b { display: block; font-weight: 600; color: var(--ink); }
+@media (max-width: 640px) { .proofs { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------- comparison ---------- */
+.diff-head { display: grid; gap: var(--space-4); max-width: 44rem; margin-bottom: var(--space-12); }
+.cmp-wrap { overflow-x: auto; border-top: 1px solid var(--line); }
+.cmp { width: 100%; min-width: 700px; border-collapse: collapse; font-size: var(--text-sm); line-height: 1.5; }
+.cmp caption { caption-side: bottom; text-align: left; padding-top: var(--space-3); font-size: var(--text-xs); color: var(--ink-3); }
+.cmp th, .cmp td { text-align: left; vertical-align: top; padding: 12px 14px 12px 0; border-bottom: 1px solid var(--line); }
+.cmp thead th { font: 600 var(--text-xs)/1.35 var(--font-ui); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); padding-top: var(--space-4); }
+.cmp thead th .note { display: block; margin-top: 4px; font: 400 var(--text-xs)/1.3 var(--font-mono); letter-spacing: 0; text-transform: none; }
+.cmp tbody th { font-weight: 600; color: var(--ink-2); white-space: nowrap; padding-right: 20px; }
+.cmp td { color: var(--ink-2); }
+.cmp .col-baton { padding-left: 14px; padding-right: 14px; background: var(--accent-soft); color: var(--ink); }
+.cmp tbody tr:last-child .col-baton { border-bottom-left-radius: 8px; }
+.keeps { list-style: none; margin: var(--space-12) 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-6) var(--space-8); border-top: 1px solid var(--line); }
+.keeps li { display: grid; gap: var(--space-2); align-content: start; padding-top: var(--space-6); }
+.keeps p { font-size: var(--text-sm); color: var(--ink-2); }
+@media (max-width: 899px) { .keeps { grid-template-columns: minmax(0, 1fr); gap: 0; } .keeps li { border-bottom: 1px solid var(--line); padding-bottom: var(--space-4); } }
+
+/* ---------- pricing ---------- */
+.price-head { display: grid; gap: var(--space-4); max-width: 46rem; margin-bottom: var(--space-12); }
+.tiers { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-4); }
+.tier { display: grid; align-content: start; gap: var(--space-3); padding: var(--space-6); border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); }
+.tier h3 { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; }
+.soon { font: 600 0.6875rem/1 var(--font-ui); letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); border: 1px solid currentColor; border-radius: 999px; padding: 4px 8px; white-space: nowrap; }
+.tier .amt { font: 400 clamp(1.75rem, 1.35rem + 1vw, 2.25rem)/1.05 var(--font-display); letter-spacing: -0.02em; color: var(--ink); }
+.tier .amt small { font: 400 var(--text-sm)/1.4 var(--font-ui); letter-spacing: 0; color: var(--ink-3); }
+.tier .for { font-size: var(--text-sm); color: var(--ink-3); }
+.tier ul { list-style: none; margin: 0; padding: var(--space-3) 0 0; display: grid; gap: var(--space-2); border-top: 1px solid var(--line); font-size: var(--text-sm); color: var(--ink-2); }
+.tier li { padding-left: 1em; text-indent: -1em; }
+.tier li::before { content: "– "; color: var(--ink-quiet); }
+.price-note { margin-top: var(--space-8); max-width: 70ch; }
+@media (max-width: 1023px) { .tiers { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 599px) { .tiers { grid-template-columns: minmax(0, 1fr); } }
+
 /* ---------- install ---------- */
 .get { padding-block: var(--section); text-align: center; }
 .get-inner { display: grid; gap: var(--space-8); justify-items: center; max-width: 44rem; margin: 0 auto; }
@@ -339,6 +379,116 @@ html.lenis, html.lenis body { height: auto; }
   .armed .drift tbody tr { opacity: 1; transform: none; }
 }
 </style>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://sulabo.github.io/baton/#software",
+      "name": "baton",
+      "alternateName": "baton — session handoff for Claude Code and Codex",
+      "url": "https://sulabo.github.io/baton/",
+      "description": "baton stops your AI coding agent from re-reading your project every new session. A one-page HANDOFF.md is checked for secrets, home paths, size and missing sections as it is saved; the next session loads it when you ask to continue, with a first line that says its date and the commits since. A concept map (CONCEPTS.md) ties each concept to its files and last-checked commit, so /drift lists only what changed. Free, MIT, local, no account and no network calls.",
+      "applicationCategory": "DeveloperApplication",
+      "applicationSubCategory": "AI coding agent plugin",
+      "operatingSystem": "macOS, Linux",
+      "softwareVersion": "1.0.4",
+      "license": "https://github.com/sulabo/baton/blob/main/LICENSE",
+      "codeRepository": "https://github.com/sulabo/baton",
+      "downloadUrl": "https://github.com/sulabo/baton",
+      "installUrl": "https://sulabo.github.io/baton/#install",
+      "isAccessibleForFree": true,
+      "inLanguage": ["en", "ko"],
+      "offers": {
+        "@type": "Offer",
+        "name": "Free (local plugin, MIT)",
+        "price": "0",
+        "priceCurrency": "USD"
+      },
+      "featureList": [
+        "Writes HANDOFF.md, at most 200 lines and 8,700 characters",
+        "Checks the handoff when it is saved: size, required sections, secrets, home paths, private words",
+        "Loads the handoff once per session when a prompt asks to continue, with its age and the commits since",
+        "Keeps a concept map (CONCEPTS.md) and lists only the concepts whose files changed (/drift)",
+        "Runs locally with no account and no network calls"
+      ],
+      "publisher": {
+        "@type": "Organization",
+        "name": "sulabo",
+        "url": "https://github.com/sulabo"
+      }
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "https://sulabo.github.io/baton/#faq",
+      "inLanguage": "en",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Does baton send anything over the network?",
+          "acceptedAnswer": {"@type": "Answer", "text": "No. The hooks read your git history and local files, and write only under ~/.cache/baton/."}
+        },
+        {
+          "@type": "Question",
+          "name": "Does it save tokens?",
+          "acceptedAnswer": {"@type": "Answer", "text": "In snapshot runs, yes: 40–54% fewer input tokens on progress questions. In real use, not yet. The conditions are in the Measured so far section."}
+        },
+        {
+          "@type": "Question",
+          "name": "How is this different from /compact or /resume?",
+          "acceptedAnswer": {"@type": "Answer", "text": "/compact summarizes the current conversation and keeps going; /resume reopens an earlier one. Both continue a single conversation. baton is for opening a new session: it has the agent save a handoff and gives the next session one page you can read and edit. In a task-boundary test, both carried the work over correctly and the handoff run cost about 1.7 times the /compact run; the pre-registered rule needs two repos and only one qualified, so there is no verdict."}
+        },
+        {
+          "@type": "Question",
+          "name": "Can I use it in English?",
+          "acceptedAnswer": {"@type": "Answer", "text": "Yes. Messages are in English unless your locale is Korean; set BATON_LANG=en to choose English. Handoff loading answers phrases such as where were we or pick up where we left off, and /baton-setup adds more trigger words."}
+        },
+        {
+          "@type": "Question",
+          "name": "Do I need DECISIONS.md?",
+          "acceptedAnswer": {"@type": "Answer", "text": "No. Whether a concept's files changed comes from git history alone. Without a decision log, baton can't catch decided but not built yet, and concepts without files aren't tracked."}
+        },
+        {
+          "@type": "Question",
+          "name": "Does it change my files?",
+          "acceptedAnswer": {"@type": "Answer", "text": "Yes, HANDOFF.md can change. In Claude Code, after 3 or more files are edited, or when the conversation passes 250K and 450K tokens in a turn that did work since the last handoff, baton asks the agent to update it; set BATON_HANDOFF_AUTO=off to get a suggestion instead. CONCEPTS.md is written only when you ask. No hook edits files itself, and nothing is committed."}
+        },
+        {
+          "@type": "Question",
+          "name": "Do I need an account or a network connection?",
+          "acceptedAnswer": {"@type": "Answer", "text": "No. Nothing in baton calls the network or asks you to sign in. The hooks read your git history and local files, and write only under ~/.cache/baton/."}
+        },
+        {
+          "@type": "Question",
+          "name": "Can I use it with Codex?",
+          "acceptedAnswer": {"@type": "Answer", "text": "Yes, in skill mode. Claude Code gets the hooks and slash commands; on Codex the skills run the same check and write the same files, and the hooks run only after you mark them as trusted."}
+        },
+        {
+          "@type": "Question",
+          "name": "How is this different from claude-mem?",
+          "acceptedAnswer": {"@type": "Answer", "text": "They do different jobs, and you can run both. claude-mem records sessions automatically and opens the next one with an index of past observations. baton has the agent write one page when work ends, checks that page as it is saved, and puts its age on the first line."}
+        },
+        {
+          "@type": "Question",
+          "name": "What goes in the handoff?",
+          "acceptedAnswer": {"@type": "Answer", "text": "Eight short sections: goal and done criteria, facts and decisions (each marked [V] if it was seen in a file or a command, [?] if it is only remembered), files and symbols, changes made, failed approaches, verification evidence, risks and next actions, and promotion candidates. The first line is the date, and the file stays under 200 lines and 8,700 characters."}
+        },
+        {
+          "@type": "Question",
+          "name": "I hit my usage limit mid-task. How do I pick it up?",
+          "acceptedAnswer": {"@type": "Answer", "text": "Ask for a handoff, open a new session and ask where were we. In Claude Code, baton also asks for one by itself when 250K and then 450K tokens pass in a turn that did work since the last handoff, so the page exists before you need it."}
+        },
+        {
+          "@type": "Question",
+          "name": "Is there a team version yet?",
+          "acceptedAnswer": {"@type": "Answer", "text": "Not yet. The tiers above are a draft. Today the handoff is a file in your repo, so a team can commit it, read it in a review, and check it in CI."}
+        }
+      ]
+    }
+  ]
+}
+</script>
 </head>
 <body>
 
@@ -347,7 +497,8 @@ html.lenis, html.lenis body { height: auto; }
     <a class="wordmark" href="#top" aria-label="baton, back to top"><svg viewBox="0 0 100 50" aria-hidden="true"><path d="M66.87 12.32 C67.41 12.12 67.95 11.93 68.51 11.77 C69.07 11.60 69.64 11.45 70.21 11.33 C70.79 11.20 71.38 11.10 71.98 11.02 C72.58 10.95 73.18 10.89 73.80 10.87 C74.41 10.85 75.03 10.85 75.66 10.89 C76.28 10.93 76.91 11.00 77.54 11.11 C78.16 11.22 78.80 11.36 79.42 11.55 C80.04 11.73 80.66 11.95 81.27 12.21 C81.87 12.47 82.47 12.77 83.05 13.11 C83.63 13.46 84.19 13.84 84.72 14.27 C85.25 14.69 85.77 15.16 86.24 15.66 C86.71 16.16 87.16 16.70 87.56 17.28 C87.95 17.85 88.32 18.46 88.63 19.09 C88.93 19.72 89.20 20.39 89.41 21.07" fill="none" stroke="var(--accent)" stroke-width="8" stroke-linecap="round"/><path d="M89.41 28.93 C89.09 29.98 88.62 31.01 88.06 31.94 C87.51 32.87 86.82 33.74 86.08 34.51 C85.34 35.27 84.49 35.95 83.62 36.53 C82.75 37.10 81.81 37.58 80.86 37.96 C79.92 38.34 78.93 38.61 77.96 38.81 C76.99 39.01 76.00 39.10 75.03 39.13 C74.07 39.17 73.11 39.11 72.18 39.00 C71.25 38.90 70.33 38.71 69.45 38.49 C68.57 38.27 67.71 37.99 66.88 37.68 C66.04 37.37 65.24 37.01 64.47 36.62 C63.69 36.24 62.94 35.82 62.22 35.39 C61.49 34.95 60.79 34.49 60.11 34.01 C59.43 33.54 58.78 33.04 58.14 32.54 C57.50 32.03 56.88 31.51 56.27 30.98 C55.66 30.46 55.07 29.92 54.49 29.38 C53.90 28.84 53.33 28.29 52.77 27.74 C52.20 27.19 51.64 26.64 51.08 26.08 C50.53 25.53 49.97 24.97 49.42 24.42 C48.86 23.86 48.30 23.31 47.74 22.75 C47.18 22.20 46.61 21.65 46.03 21.11 C45.46 20.57 44.87 20.02 44.27 19.49 C43.67 18.96 43.06 18.44 42.43 17.92 C41.80 17.41 41.16 16.91 40.49 16.42 C39.83 15.94 39.14 15.46 38.43 15.01 C37.72 14.56 36.99 14.13 36.23 13.73 C35.46 13.33 34.68 12.95 33.86 12.62 C33.05 12.28 32.21 11.97 31.34 11.72 C30.47 11.47 29.57 11.26 28.66 11.11 C27.74 10.97 26.79 10.87 25.83 10.86 C24.88 10.85 23.90 10.90 22.92 11.04 C21.95 11.18 20.96 11.40 20.00 11.73 C19.04 12.05 18.08 12.46 17.18 12.98 C16.28 13.50 15.40 14.12 14.62 14.83 C13.83 15.53 13.09 16.35 12.47 17.24 C11.85 18.12 11.31 19.11 10.92 20.13 C10.53 21.14 10.24 22.25 10.10 23.34 C9.97 24.43 9.97 25.57 10.10 26.66 C10.24 27.75 10.52 28.86 10.92 29.87 C11.31 30.89 11.85 31.88 12.47 32.76 C13.09 33.65 13.83 34.46 14.61 35.17 C15.40 35.88 16.28 36.50 17.18 37.02 C18.08 37.54 19.04 37.95 20.00 38.27 C20.96 38.60 21.95 38.82 22.92 38.96 C23.89 39.10 24.88 39.15 25.83 39.14 C26.79 39.13 27.74 39.03 28.65 38.89 C29.57 38.74 30.47 38.53 31.34 38.28 C32.21 38.03 33.05 37.72 33.86 37.38 C34.68 37.05 35.46 36.67 36.23 36.27 C36.99 35.87 37.72 35.44 38.43 34.99 C39.14 34.54 39.82 34.06 40.49 33.58 C41.16 33.09 41.80 32.59 42.43 32.08 C43.06 31.56 43.67 31.04 44.27 30.51 C44.87 29.98 45.45 29.43 46.03 28.89 C46.61 28.35 47.18 27.80 47.74 27.25 C48.30 26.69 48.86 26.14 49.42 25.58 C49.97 25.03 50.53 24.47 51.08 23.92 C51.64 23.36 52.20 22.81 52.77 22.26 C53.33 21.71 53.90 21.16 54.49 20.62 C55.07 20.08 55.66 19.54 56.27 19.02 C56.88 18.49 57.50 17.97 58.14 17.47 C58.78 16.96 59.43 16.46 60.11 15.99 C60.79 15.51 61.49 15.05 62.22 14.61 C62.94 14.18 63.69 13.76 64.47 13.38 C65.24 12.99 66.04 12.63 66.87 12.32" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>baton</a>
     <ul class="nav-links">
       <li class="hide-sm"><a href="#how">How it works</a></li>
-      <li class="hide-sm"><a href="#measured">Measured</a></li>
+      <li class="hide-sm"><a href="#compare">Compare</a></li>
+      <li class="hide-sm"><a href="#pricing">Pricing</a></li>
       <li><a href="ko/" hreflang="ko" lang="ko">한국어</a></li>
       <li class="hide-xs"><a href="https://github.com/sulabo/baton">GitHub</a></li>
       <li><a class="nav-cta" href="#install" tabindex="-1" id="navcta">Install</a></li>
@@ -369,6 +520,12 @@ html.lenis, html.lenis body { height: auto; }
           <a class="textlink" href="https://github.com/sulabo/baton">View on GitHub</a>
         </div>
         <p class="note enter d3">For Claude Code and Codex. Needs git and python3. Free and open source (MIT).</p>
+        <ul class="proofs enter d3">
+          <li><span><b>Checked as it is saved</b>Secrets, home paths and missing sections are caught before the commit.</span></li>
+          <li><span><b>Dated on its first line</b>How old the handoff is, and how many commits came after it.</span></li>
+          <li><span><b>Only what changed</b><code>/drift</code> lists the concepts whose files moved since their last check.</span></li>
+          <li><span><b>Nothing leaves your machine</b>No account, no network calls, MIT.</span></li>
+        </ul>
       </div>
       <figure class="card enter d4" style="margin:0">
         <div class="card-top"><span><strong>A new session's first moment</strong> · <span class="nw">demo repo</span></span><span class="tag">translated · shortened</span></div>
@@ -520,20 +677,36 @@ html.lenis, html.lenis body { height: auto; }
     </div>
   </section>
 
-  <section class="diff gutter" aria-labelledby="diff-title">
-    <div class="container diff-grid" data-rise="100">
-      <div style="display:grid;gap:var(--space-4);align-content:start">
+  <section class="diff gutter" id="compare" aria-labelledby="diff-title">
+    <div class="container">
+      <div class="diff-head" data-rise="80">
         <p class="label">Next to other tools</p>
         <h2 id="diff-title"><span class="sent">Keep using <code style="font-size:0.8em">/compact</code>.</span> <span class="sent">baton handles the new session.</span></h2>
+        <p class="lede">They answer different halves of the same problem. Compaction keeps one conversation going. baton gives a new session a page it can read, check, and hand to someone else.</p>
       </div>
-      <div>
-        <ol>
-          <li><h3>Loads the handoff only when you ask to continue</h3><p>It never goes into messages from subagents or other sessions.</p></li>
-          <li><h3>Rules check it, not the agent</h3><p>It also warns when lines from the last committed version are gone, so a failed approach or a decision doesn't drop out silently.</p></li>
-          <li><h3>Flags where decisions, code and docs disagree</h3><p>For example, a decision that isn't built yet shows up on its concept.</p></li>
-        </ol>
-        <p class="aside">We read other tools' docs on <span class="nw">2026-11-21</span> and <span class="nw">11-22</span>; none documented these three. <a class="textlink" href="https://github.com/sulabo/baton/blob/main/docs/GUIDE.md#how-it-compares">Full comparison</a></p>
+      <div class="cmp-wrap" data-rise="140">
+        <table class="cmp">
+          <caption>Facts about the other tools come from their own docs and pricing page, read on 2026-11-21, 11-22 and 11-29.</caption>
+          <thead>
+            <tr><th scope="col"> </th><th scope="col">Claude Code built-ins<span class="note">/compact · /resume</span></th><th scope="col">claude-mem</th><th scope="col" class="col-baton">baton</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">What moves forward</th><td>The same conversation, summarized</td><td>A compact index of earlier sessions, built from captured tool calls</td><td class="col-baton">One page about this piece of work</td></tr>
+            <tr><th scope="row">Who writes it</th><td>The model, from the conversation</td><td>A second agent, automatically</td><td class="col-baton">The agent, when you ask or when work ends</td></tr>
+            <tr><th scope="row">Checked when saved</th><td>Nothing to check</td><td>Not documented</td><td class="col-baton">Size, required sections, secrets, home paths, private words</td></tr>
+            <tr><th scope="row">Age on arrival</th><td>None</td><td>Not documented</td><td class="col-baton">First line: the date, and the commits since</td></tr>
+            <tr><th scope="row">Where it lives</th><td>Inside the conversation</td><td>SQLite and embeddings under <code>~/.claude-mem</code></td><td class="col-baton">Plain files in your repo, next to your code</td></tr>
+            <tr><th scope="row">Account and network</th><td>None beyond Claude</td><td>Local by default; Cloud Sync is opt-in</td><td class="col-baton">None. No account, no network calls</td></tr>
+            <tr><th scope="row">Price</th><td>Included in your plan</td><td>Engine free (Apache-2.0); Cloud Sync $12/mo or $99/yr</td><td class="col-baton">Free (MIT). Hosted tiers are planned</td></tr>
+          </tbody>
+        </table>
       </div>
+      <ul class="keeps" data-rise="180">
+        <li><h3>Loads the handoff only when you ask to continue</h3><p>It never goes into messages from subagents or other sessions.</p></li>
+        <li><h3>Rules check it, not the agent</h3><p>It warns when lines from the last committed version are gone, so a failed approach or a decision doesn't drop out silently.</p></li>
+        <li><h3>Flags where decisions, code and docs disagree</h3><p>For example, a decision that isn't built yet shows up on its concept.</p></li>
+      </ul>
+      <p class="aside">We read other tools' docs on <span class="nw">2026-11-21</span> and <span class="nw">11-22</span>; none documented these three. claude-mem is the closest on memory and does it well: if you want recall without writing anything, use it. baton can sit beside it. <a class="textlink" href="https://github.com/sulabo/baton/blob/main/docs/GUIDE.md#how-it-compares">Full comparison</a></p>
     </div>
   </section>
 
@@ -555,6 +728,63 @@ html.lenis, html.lenis body { height: auto; }
         </ol>
         <p class="aside">Slash commands work in Claude Code only. On Codex, ask for the skill by name.</p>
       </div>
+    </div>
+  </section>
+
+  <section class="price gutter" id="pricing" aria-labelledby="price-title">
+    <div class="container">
+      <div class="price-head" data-rise="80">
+        <p class="label">Pricing, as drafted</p>
+        <h2 id="price-title"><span class="sent">Free on your own machine, always.</span> <span class="sent">Priced for what needs a server.</span></h2>
+        <p class="lede">Everything that runs locally is free and stays free: the handoff, the check, the concept map, <code>/drift</code>. The paid tiers are for what a file can't do — sharing a handoff, keeping its history, and checking it on every pull request. None of them are on sale yet.</p>
+      </div>
+      <div class="tiers" data-rise="140">
+        <div class="tier">
+          <h3>Free <span class="soon">Today</span></h3>
+          <p class="amt">$0</p>
+          <p class="for">One developer, any number of repos.</p>
+          <ul>
+            <li>Handoff written, checked and loaded</li>
+            <li>Concept map and <code>/drift</code></li>
+            <li>Unlimited repos and handoffs</li>
+            <li>No account, no network</li>
+          </ul>
+        </div>
+        <div class="tier">
+          <h3>Pro <span class="soon">Planned</span></h3>
+          <p class="amt">$6 <small>/mo · $60/yr</small></p>
+          <p class="for">One developer on two or three machines.</p>
+          <ul>
+            <li>Sync across 3 machines</li>
+            <li>12 months of handoff history, searchable</li>
+            <li>Restore an earlier version</li>
+            <li>Read the same handoff from other clients (MCP)</li>
+          </ul>
+        </div>
+        <div class="tier">
+          <h3>Team <span class="soon">Planned</span></h3>
+          <p class="amt">$15 <small>/seat/mo · $150/seat/yr</small></p>
+          <p class="for">2–20 people, 3 seats minimum.</p>
+          <ul>
+            <li>Shared handoffs and a team concept index</li>
+            <li>A handoff check on every pull request</li>
+            <li>Policy and audit log</li>
+            <li>30-day trial</li>
+          </ul>
+        </div>
+        <div class="tier">
+          <h3>Enterprise <span class="soon">Planned</span></h3>
+          <p class="amt">from $500 <small>/mo</small></p>
+          <p class="for">Organizations with a security review.</p>
+          <ul>
+            <li>SSO and SAML</li>
+            <li>Self-hosted</li>
+            <li>Custom handoff format</li>
+            <li>DPA and SLA</li>
+          </ul>
+        </div>
+      </div>
+      <p class="note price-note" data-rise="200">Draft prices as of 2026-11-29. No payment is taken anywhere on this site and nothing hosted exists yet. When a tier opens, the local plugin stays free and unchanged. <a class="textlink" href="https://github.com/sulabo/baton">Follow the repository</a> to hear when it does.</p>
     </div>
   </section>
 
@@ -589,6 +819,12 @@ html.lenis, html.lenis body { height: auto; }
         <details><summary>Can I use it in English?</summary><p>Yes. Messages are in English unless your locale is Korean; set <code>BATON_LANG=en</code> to choose English. English requests start the skills, and handoff loading answers phrases such as "where were we" or "pick up where we left off". Add more trigger words with <code>/baton-setup</code>.</p></details>
         <details><summary>Do I need DECISIONS.md?</summary><p>No. Whether a concept's files changed comes from git history alone. Without a decision log, baton can't catch "decided but not built yet", and concepts without files aren't tracked.</p></details>
         <details><summary>Does it change my files?</summary><p>Yes, <code>HANDOFF.md</code> can change. In <span class="nw">Claude Code</span>, after 3 or more files are edited, or when the conversation passes 250K and 450K tokens in a turn that did work since the last handoff (edits, file-writing commands, or delegated edits), baton asks the agent to update it; set <code>BATON_HANDOFF_AUTO=off</code> to get a suggestion instead. <code>CONCEPTS.md</code> is written only when you ask. No hook edits files itself, and nothing is committed.</p></details>
+        <details><summary>Do I need an account or a network connection?</summary><p>No. Nothing in baton calls the network or asks you to sign in. The hooks read your git history and local files, and write only under <code>~/.cache/baton/</code>.</p></details>
+        <details><summary>Can I use it with Codex?</summary><p>Yes, in skill mode. Claude Code gets the hooks and slash commands; on Codex the skills run the same check and write the same files, and the hooks run only after you mark them as trusted.</p></details>
+        <details><summary>How is this different from claude-mem?</summary><p>They do different jobs, and you can run both. claude-mem records sessions automatically and opens the next one with an index of past observations. baton has the agent write one page when work ends, checks that page as it is saved, and puts its age on the first line.</p></details>
+        <details><summary>What goes in the handoff?</summary><p>Eight short sections: goal and done criteria, facts and decisions (each marked [V] if it was seen in a file or a command, [?] if it is only remembered), files and symbols, changes made, failed approaches, verification evidence, risks and next actions, and promotion candidates. The first line is the date, and the file stays under 200 lines and 8,700 characters.</p></details>
+        <details><summary>I hit my usage limit mid-task. How do I pick it up?</summary><p>Ask for a handoff, open a new session and ask "where were we?". In Claude Code, baton also asks for one by itself when 250K and then 450K tokens pass in a turn that did work since the last handoff, so the page exists before you need it.</p></details>
+        <details><summary>Is there a team version yet?</summary><p>Not yet. The tiers above are a draft. Today the handoff is a file in your repo, so a team can commit it, read it in a review, and check it in CI.</p></details>
       </div>
     </div>
   </section>
@@ -603,6 +839,8 @@ html.lenis, html.lenis body { height: auto; }
         <li><a href="https://github.com/sulabo/baton">GitHub</a></li>
         <li><a href="https://github.com/sulabo/baton/releases">Releases</a></li>
         <li><a href="https://github.com/sulabo/baton/blob/main/CHANGELOG.md">Changelog</a></li>
+        <li><a href="#compare">Compare</a></li>
+        <li><a href="#pricing">Pricing</a></li>
         <li><a href="ko/" hreflang="ko" lang="ko">한국어</a></li>
         <li><a href="https://github.com/sulabo/baton/blob/main/LICENSE">MIT License</a></li>
       </ul>
