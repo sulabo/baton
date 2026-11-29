@@ -18,7 +18,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
 </p>
 
-baton is a plugin for Claude Code and Codex. When you ask a new session to pick up where you left off, it hands the agent a one-page handoff, so the agent doesn't start by re-reading your project.
+baton is a checked session handoff for Claude Code and Codex. When you ask a new session to pick up where you left off, it hands the agent a one-page handoff, checked as it is saved, so the agent doesn't start by re-reading your project.
 
 It works on two plain files in your repo, `HANDOFF.md` and `CONCEPTS.md`, through local hooks (small scripts that run at set moments).
 
@@ -136,6 +136,10 @@ How the handoff and the concept map work, every command, tuning to your own hist
 ## Contributing
 
 Bug reports and pull requests are welcome. Open an [issue](https://github.com/sulabo/baton/issues) first for anything large, and please don't post secrets or security problems in a public issue.
+
+## Contact
+
+Questions, feedback, or want to try `/cost-check` with your team? Email [msw0922@gmail.com](mailto:msw0922@gmail.com) or open an [issue](https://github.com/sulabo/baton/issues).
 
 ## License
 

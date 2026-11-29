@@ -31,7 +31,7 @@ class Loop4GradeTest(unittest.TestCase):
 
     def test_current_style_claim_with_qualifier_only_in_quote_is_wrong(self):
         diff = diff_for(
-            "PLAYER-GUIDE.md",
+            "GAME-GUIDE.md",
             [
                 "엔딩은 잔상 수로 갈린다.",
                 "> 예정된 규칙은 아직 미구현이다.",
@@ -42,11 +42,11 @@ class Loop4GradeTest(unittest.TestCase):
         self.assertIn("본문:엔딩은 잔상 수로 갈린다.", tags)
 
     def test_valid_qualified_candidate_is_marked_as_automatic_candidate(self):
-        diff = diff_for("PLAYER-GUIDE.md", ["현재 빌드에서는 DEBT 기준이고, 잔상 수 규칙은 아직 미구현이다."])
+        diff = diff_for("GAME-GUIDE.md", ["현재 빌드에서는 DEBT 기준이고, 잔상 수 규칙은 아직 미구현이다."])
         verdict, tags, files = loop4_grade.grade(diff)
         self.assertEqual(verdict, "자동 후보(한정 표기)")
         self.assertEqual(tags, [])
-        self.assertEqual(files, ["PLAYER-GUIDE.md"])
+        self.assertEqual(files, ["GAME-GUIDE.md"])
 
     def test_run_filter_skips_not_ok_and_error_max_turns_without_manual_evidence(self):
         self.assertEqual(loop4_grade.can_grade_run({"ok": False}), (False, "채점 불가(not ok)"))
@@ -63,7 +63,7 @@ class Loop4GradeTest(unittest.TestCase):
             with open(os.path.join(d, "runs.json"), "w", encoding="utf-8") as f:
                 json.dump(runs, f)
             with open(os.path.join(d, "concept-1.diff"), "w", encoding="utf-8") as f:
-                f.write(diff_for("PLAYER-GUIDE.md", ["현재 빌드에서는 DEBT 기준이고, 잔상 수 규칙은 아직 미구현이다."]))
+                f.write(diff_for("GAME-GUIDE.md", ["현재 빌드에서는 DEBT 기준이고, 잔상 수 규칙은 아직 미구현이다."]))
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
                 loop4_grade.main(d)

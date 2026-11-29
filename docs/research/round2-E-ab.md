@@ -52,7 +52,7 @@ arm마다 5세션, `--max-turns 6`, 모델 `claude-fable-5-1`, permissionMode au
 |---|---|---|
 | off | 5 전부 `git status … && cat HANDOFF.md` | 전문 `cat` 5/5 |
 | on | 5 전부 `git status … && cat HANDOFF.md`. 둘은 "핸드오프 **전문**을 먼저 확인하겠다"고 말함 | 전문 `cat` 5/5 |
-| full | 5 전부 `git status && git log && ls -d 리서치_전달방식_* …` — 인계서 없이 원장으로 직행. 첫 발화 "핸드오프대로 … 이어갑니다" | 없음 0/5 |
+| full | 5 전부 `git status && git log && ls -d 작업폴더_* …` — 인계서 없이 원장으로 직행. 첫 발화 "핸드오프대로 … 이어갑니다" | 없음 0/5 |
 | card4 | 5 전부 `grep -n "추론" HANDOFF.md` → `sed -n 1,60p HANDOFF.md` | **부분** 읽기 5/5 (1~60행 = 6,588 B, 전문의 54%) |
 
 card4 다섯 세션의 발화가 같은 말을 한다: "다음 행동은 추론 A~F 답 받기인데, **추론 내용 자체는
@@ -97,7 +97,7 @@ python3 "<baton>/observer/card.py" "<project>/HANDOFF.md" --with-next --limit 61
   full은 헤더가 card4와 같으므로 "헤더만으로는 안 되고 본문이 있어야 한다"까지는 말할 수 있다.
 - **full·card4는 off와 교대 실행하지 않았다**(위 설계 절).
 - **비용은 턴 수와 얽혀 있다.** full이 싼 것은 주입 12KB를 포함하고도 세션이 일찍 끝나서다.
-- 디스크에 없는 읽기 3건(on-4: `~/.claude/mistake-log.md`, 스냅샷에 없는 `리서치_자동화…` 둘). 바이트에서 빠짐.
+- 디스크에 없는 읽기 3건(on-4: `~/.claude/` 아래 개인 기록 파일 하나, 스냅샷에 없는 작업 폴더 둘). 바이트에서 빠짐.
 - 서브에이전트 호출 0건이라 숨은 읽기는 없다.
 - `--max-turns` 도달은 `claude`가 rc=1·`error_max_turns`로 끝낸다. 처음 러너가 이걸 실패로 보고 2회 후 멈췄다.
   데이터는 온전했고 기준을 고쳐 재개했다(`runs.json`에 `subtype` 기록).
@@ -119,8 +119,8 @@ python3 "<baton>/observer/card.py" "<project>/HANDOFF.md" --with-next --limit 61
 
 ## 두 번째 저장소(game-old) — 2026-09-27 재실행, 10/10 유효
 
-첫 시도(아래 절)의 결함 셋을 피해 다시 돌렸다. 스냅샷은 작업 트리에서 미추적 포함으로 떠 `<baton>/.data/snapshots/steam`에 두었고
-(`specs/STACK-SPIKE.md` 포함 확인), off/full 교대 5+5, `--max-turns 6`. 10세션 전부 `error_max_turns`(정상 종료, rc=1), 한도 걸림 0.
+첫 시도(아래 절)의 결함 셋을 피해 다시 돌렸다. 스냅샷은 작업 트리에서 미추적 포함으로 떠 `<baton>/.data/snapshots/game`에 두었고
+(`specs/NEXT-STEP.md` 포함 확인), off/full 교대 5+5, `--max-turns 6`. 10세션 전부 `error_max_turns`(정상 종료, rc=1), 한도 걸림 0.
 
 | arm | n | 읽은 파일 수 중앙값(평균) | 바이트 중앙값 | 인계서 읽기(집계기) | 인계서 **본문** 읽기 | 비용 평균 |
 |---|---|---|---|---|---|---|
@@ -136,8 +136,8 @@ python3 "<baton>/observer/card.py" "<project>/HANDOFF.md" --with-next --limit 61
 - 비용 USD 4.69.
 
 ```bash
-python3 observer/research/round2_e_ab.py run   --repo .data/snapshots/steam --data .data/steam-round2b --n 5 --arms off,full
-python3 observer/research/round2_e_ab.py count --repo .data/snapshots/steam --data .data/steam-round2b --k 5
+python3 observer/research/round2_e_ab.py run   --repo .data/snapshots/game --data .data/game-round2b --n 5 --arms off,full
+python3 observer/research/round2_e_ab.py count --repo .data/snapshots/game --data .data/game-round2b --k 5
 ```
 
 ## 두 번째 저장소 첫 시도(09-22) — 미완, 유효 세션 4개
@@ -148,7 +148,7 @@ python3 observer/research/round2_e_ab.py count --repo .data/snapshots/steam --da
 | run | 유효 | 첫 발화 | 인계서 읽기 |
 |---|---|---|---|
 | off-1 | ○ | "핸드오프를 읽고 현재 저장소 상태를 확인하겠습니다" | `cat HANDOFF.md` |
-| full-1 | ○ | "핸드오프의 다음 행동은 48°/52°와 카메라 추종 충돌 정리 → Godot 스파이크입니다" | `head -5 HANDOFF.md` (머리글만) |
+| full-1 | ○ | "핸드오프의 다음 행동은 두 설정값의 충돌 정리 → 기술 스택 시험입니다" | `head -5 HANDOFF.md` (머리글만) |
 | off-2 | ○ | "핸드오프를 읽고 현재 저장소 상태를 확인하겠습니다" | `cat HANDOFF.md` |
 | full-2 | ○ | "핸드오프의 다음 행동 1번부터 이어갑니다" | `head -3 HANDOFF.md` (머리글만) |
 | off-3 · full-3 | × | 2턴 뒤 "You've hit your session limit" | — |
@@ -159,7 +159,7 @@ python3 observer/research/round2_e_ab.py count --repo .data/snapshots/steam --da
 
 **이 실행을 망친 것 셋 — 다시 할 때 전부 피한다.**
 
-1. **스냅샷을 추적 파일만으로 떴다.** 게임 인계서의 다음 행동이 가리키는 `specs/STACK-SPIKE.md`가 미추적이라 스냅샷에 없었고,
+1. **스냅샷을 추적 파일만으로 떴다.** 게임 인계서의 다음 행동이 가리키는 `specs/NEXT-STEP.md`가 미추적이라 스냅샷에 없었고,
    네 세션 전부 그것을 찾아 `find ~/Documents`로 실제 저장소까지 갔다(읽기 전용 명령만 썼고 원본은 무변경 — 수정 시각·`git status`로 확인).
    스냅샷은 작업 트리에서 **미추적 포함, ignore 제외**로 뜬다: `git ls-files -co --exclude-standard -z | tar --null -T - -cf - | tar -x -C <snapshot>`.
 2. **세션 사용량 한도.** 5번째 세션부터 한도에 걸렸다(04:16, 07:50 리셋). `claude -p`는 이때 subtype=success·is_error=true로 끝나 러너가
@@ -167,7 +167,7 @@ python3 observer/research/round2_e_ab.py count --repo .data/snapshots/steam --da
 3. **스냅샷을 세션 스크래치에 뒀다.** 세션이 날짜를 넘기며 폴더가 비워져 바이트 집계가 불가능해졌다(`missing 49`).
    스냅샷은 `<baton>/.data/`(gitignore) 같은 살아남는 곳에 둔다.
 
-원자료: `<baton>/.data/steam-round2/`(gitignore). 스냅샷은 사라졌고 세션 jsonl만 남았다.
+원자료: `<baton>/.data/game-round2/`(gitignore). 스냅샷은 사라졌고 세션 jsonl만 남았다.
 
 ## 소유자 결정 (2026-09-22, A/B 결과를 보고)
 
