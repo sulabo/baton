@@ -18,7 +18,7 @@ Always pair the name with what it is — "baton — pick up where you left off i
 
 ## What it is for
 
-An AI coding session gets expensive as it gets long: every model call sends the whole conversation again, and in the author's sessions 85% of a session's cost (weighted by API prices) came from calls made after the context had grown past twice its size at the first call. Starting a new session is cheap again, but the agent then spends its first calls working out where things stopped. baton makes that hand-off a small, checked file in your repository instead.
+An AI coding session gets expensive as it gets long: every model call sends the whole conversation again, and in the author's sessions most of a session's cost (weighted by API prices) came from calls made after the context had grown past twice its size at the first call. Starting a new session is cheap again, but the agent then spends its first calls working out where things stopped. baton makes that hand-off a small, checked file in your repository instead.
 
 It is for developers who open a new session at task boundaries, switch between Claude Code and Codex, or want the state of work to be reviewable by another person.
 
@@ -90,7 +90,7 @@ baton은 Claude Code와 Codex에서 어제 하던 일을 바로 이어 가게 �
 Each report gives the question, the method, the numbers with their conditions, and the limits. English only.
 
 - Research index: https://sulabo.github.io/baton/research/
-- Where the cost of a long AI coding session goes (60 and 50 of the author's sessions; 85% of the cost after context doubled; switch point 250K; /cost-check about 15% on paper, up to about 25% in theory): https://sulabo.github.io/baton/research/long-session-cost/
+- Where the cost of a long AI coding session goes (60 and 50 of the author's sessions; most of the cost after context doubled; switch point 250K; /cost-check about 15% on paper, up to about 25% in theory): https://sulabo.github.io/baton/research/long-session-cost/
 - Starting a new session from a handoff (real use 41 of 42 → 3 of 11; snapshot runs 43–54% fewer input tokens on a progress question; whole page vs summary card): https://sulabo.github.io/baton/research/handoff-start/
 - Handoff or /compact: three rounds (pre-registered; rounds 1–2 inconclusive after a contamination was found; round 3: no difference against compacting the next morning, /compact cheaper against compacting at the end of the day): https://sulabo.github.io/baton/research/handoff-vs-compact/
 - Writing a handoff for less (calls 5→3 and 6→4, cost 5–7% lower, short of the pre-registered 10%, not claimed as cheaper): https://sulabo.github.io/baton/research/handoff-write-cost/

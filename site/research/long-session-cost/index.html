@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Where the cost of a long AI coding session goes — baton research</title>
-<meta name="description" content="In 60 of the author's Claude Code sessions, context per call grew from 67K to 289K tokens by the 100th call, and 85% of the cost came after it had doubled. What that means for when to start a new session.">
+<meta name="description" content="In 60 of the author's Claude Code sessions, context per call grew from 67K to 289K tokens by the 100th call, and most of the cost came after it had doubled. What that means for when to start a new session.">
 <link rel="canonical" href="https://sulabo.github.io/baton/research/long-session-cost/">
 <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="baton">
 <meta property="og:url" content="https://sulabo.github.io/baton/research/long-session-cost/">
 <meta property="og:title" content="Where the cost of a long AI coding session goes">
-<meta property="og:description" content="Context per call grew from 67K to 289K tokens by the 100th call, and 85% of the cost came after it had doubled. Data from 60 of the author's sessions.">
+<meta property="og:description" content="Context per call grew from 67K to 289K tokens by the 100th call, and most of the cost came after it had doubled. Data from 60 of the author's sessions.">
 <meta property="og:image" content="https://sulabo.github.io/baton/og.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -23,7 +23,7 @@
   "@context": "https://schema.org",
   "@type": "TechArticle",
   "headline": "Where the cost of a long AI coding session goes",
-  "description": "In 60 of the author's Claude Code sessions, context per call grew from 67K to 289K tokens by the 100th call, and 85% of the cost came after it had doubled.",
+  "description": "In 60 of the author's Claude Code sessions, context per call grew from 67K to 289K tokens by the 100th call, and most of the cost came after it had doubled.",
   "datePublished": "2026-11-30",
   "dateModified": "2026-11-30",
   "inLanguage": "en",
@@ -59,7 +59,7 @@
         <h2 id="sum-title">Summary</h2>
         <ul>
           <li>In 60 sessions, the median context per call grew from <strong>66,740 tokens</strong> at the 1st call to <strong>289,086</strong> at the 100th.</li>
-          <li><strong>85.1%</strong> of the cost came from calls made after the context had passed twice its size at the first call. The first five calls were 2.8%.</li>
+          <li><strong>Most of the cost</strong> came from calls made after the context had passed twice its size at the first call. The first five calls were 2.8%.</li>
           <li>About half of the growth (<strong>52.8%</strong>) came right after Bash commands.</li>
           <li>A recount on 50 later sessions put the point to switch at <strong>250K tokens</strong>. From there, switching would have been cheaper in 64% of the sessions that got that far, even on the less favourable prices.</li>
           <li>On the last 30 days, <code>/cost-check</code>'s run recalculated at the prices Claude Code is billed, output counted, puts the saving at <strong>about 15% on paper</strong>, and up to about 25% in theory if every cache write is billed at the 5-minute price and output is left out. The saving in real use has not been measured.</li>
@@ -111,7 +111,7 @@
             <span style="left:0.5%">1st</span><span style="left:25%">50th</span><span style="left:50%">100th</span><span class="hide-sm" style="left:75%">150th</span><span style="left:100%">200th</span>
           </div>
         </div>
-        <figcaption>60 sessions with 20 or more calls, main conversation only, 2026-08-31 to 09-30. Hollow points rest on fewer sessions. The dashed line is twice the median first call; the 85% figure below uses each session's own first call.</figcaption>
+        <figcaption>60 sessions with 20 or more calls, main conversation only, 2026-08-31 to 09-30. Hollow points rest on fewer sessions. The dashed line is twice the median first call; the share of the cost below uses each session's own first call.</figcaption>
         <details class="numbers">
           <summary>Show the numbers</summary>
           <div class="table-wrap"><table>
@@ -130,7 +130,7 @@
 
       <div class="prose">
         <h2>Most of the cost comes late</h2>
-        <p>We split each session at the first call whose context had passed twice that session's first call. The calls after that point made up 89.0% of the session tokens and, weighted by price, <strong>85.1% of the cost</strong>. The first five calls, where a new session works out where things stand, were 1.6% of the tokens and 2.8% of the cost.</p>
+        <p>We split each session at the first call whose context had passed twice that session's first call. The calls after that point made up 89.0% of the session tokens and, weighted by price, <strong>most of the cost</strong>. An earlier version of this page gave 85.1%, worked out with cache prices that don't match the list prices; the share at list prices hasn't been measured again yet. The first five calls, where a new session works out where things stand, were 1.6% of the tokens and 2.8% of the cost.</p>
         <p>That changes where it pays to look. Making the start of a session leaner can win back a few percent at most. Most of the money goes on re-reading the history a long session has built up.</p>
       </div>
 
@@ -138,7 +138,7 @@
         <p class="fig-title" id="f2-title">Figure 2. Share of the cost <span>· weighted by API prices</span></p>
         <div class="pair">
           <div><p class="n">2.8%</p><p>First five calls of each session</p></div>
-          <div><p class="n">85.1%</p><p>Calls after the context passed twice the session's first call</p></div>
+          <div><p class="n">Most</p><p>Calls after the context passed twice the session's first call</p></div>
         </div>
         <figcaption>Same 60 sessions. The two groups are not the whole session; the calls in between make up the rest.</figcaption>
       </figure>
