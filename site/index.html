@@ -163,6 +163,7 @@ p { margin: 0; }
 .hero-copy { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); min-width: 0; }
 .hero h1 { font-size: var(--text-display); line-height: 1.02; letter-spacing: -0.035em; }
 .install { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-6); align-items: center; }
+.install .cmds { display: grid; gap: 6px; min-width: 0; max-width: 100%; }
 .cmd { display: flex; align-items: center; gap: 10px; min-width: 0; max-width: 100%; font: 400 var(--text-sm)/1.3 var(--font-mono); color: var(--ink);
   background: var(--field); border: 1px solid var(--line); border-radius: 999px; padding: 6px 6px 6px 16px; }
 .cmd code { white-space: nowrap; overflow-x: auto; min-width: 0; scrollbar-width: none; font-size: 1em; }
@@ -480,10 +481,13 @@ html.lenis, html.lenis body { height: auto; }
         <h1 id="hero-title" class="enter d1">Pick up right where you <span class="mark-accent">left off.</span></h1>
         <p class="lede enter d2">A new session starts knowing how far the AI got. You don't have to explain yesterday's work again.</p>
         <div class="install enter d3" id="hero-install">
-          <div class="cmd"><code>/plugin marketplace add sulabo/baton</code><button class="copy" type="button" id="copy-hero" data-copy="/plugin marketplace add sulabo/baton">Copy</button></div>
+          <div class="cmds">
+            <div class="cmd"><code>/plugin marketplace add sulabo/baton</code><button class="copy" type="button" id="copy-hero" data-copy="/plugin marketplace add sulabo/baton">Copy</button></div>
+            <div class="cmd"><code>/plugin install baton@baton</code><button class="copy" type="button" id="copy-hero2" data-copy="/plugin install baton@baton">Copy</button></div>
+          </div>
           <a class="textlink" href="#try">Work out your cost first</a>
         </div>
-        <p class="note enter d3">Works with <span class="nw">Claude Code</span> and Codex. Free and open source (MIT).</p>
+        <p class="note enter d3">Run both in <span class="nw">Claude Code,</span> then open a new session. Works with <span class="nw">Claude Code</span> and Codex. Free and open source (MIT).</p>
       </div>
       <figure class="card enter d4" style="margin:0">
         <div class="card-top"><span><strong>A new session's first moment</strong> · <span class="nw">demo repo</span></span><span class="tag">translated · shortened</span></div>
@@ -691,6 +695,7 @@ html.lenis, html.lenis body { height: auto; }
         <details><summary>Do I need an account?</summary><p>No. You can use it for free, with no account and no sign-in.</p></details>
         <details><summary>Does it change my files?</summary><p>Yes, <code>HANDOFF.md</code> can change. In <span class="nw">Claude Code</span>, baton asks the AI to update it after 3 or more files are edited. It also asks when the conversation passes 250K and 450K tokens, in a turn that did work since the last handoff. To get a notice instead, turn it off with <span class="nw"><code>BATON_HANDOFF_AUTO=off</code>.</span> <code>CONCEPTS.md</code> is written only when you ask. The hooks never edit files or commit anything themselves.</p></details>
         <details><summary>Can I use it with Codex?</summary><p>Yes. On Codex, the skills run the same check and write the same files. The hooks turn on once you mark them as trusted. The relay engine hands work to Codex when Claude hits a usage limit.</p></details>
+        <details><summary>Is there a team version?</summary><p>Not yet. The handoff is a file in the repository, so a team can already commit it, read it in review and check it in CI. If you'd use a team version, give <a class="textlink" href="https://github.com/sulabo/baton/issues/52">issue #52</a> a 👍 or tell us what you'd need there.</p></details>
         <details><summary>Can I use it in both English and Korean?</summary><p>Yes. Messages are in English, unless your computer's language is Korean. Set <code>BATON_LANG</code> to <code>ko</code> or <code>en</code> to choose yourself. Say something like "continue" or "where were we?" and the handoff is loaded. You can add more phrases like these with <span class="nw"><code>/baton-setup</code>.</span></p></details>
       </div>
     </div>

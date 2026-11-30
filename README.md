@@ -139,7 +139,7 @@ Bug reports and pull requests are welcome. Open an [issue](https://github.com/su
 
 ## Contact
 
-Questions, feedback, or want to try `/cost-check` with your team? Email [msw0922@gmail.com](mailto:msw0922@gmail.com) or open an [issue](https://github.com/sulabo/baton/issues).
+Would you use a team version? Give [issue #52](https://github.com/sulabo/baton/issues/52) a 👍 or say what you'd need there. Questions, feedback, or want to try `/cost-check` with your team? Email [msw0922@gmail.com](mailto:msw0922@gmail.com) or open an [issue](https://github.com/sulabo/baton/issues).
 
 ## License
 

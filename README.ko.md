@@ -145,7 +145,7 @@ cd 내-저장소-경로
 
 ## 연락하기
 
-궁금한 점이나 써 본 소감, 팀에서 `/cost-check`를 같이 돌려 보고 싶으면 [msw0922@gmail.com](mailto:msw0922@gmail.com)로 메일을 주시거나 [이슈](https://github.com/sulabo/baton/issues)를 열어 주세요.
+팀 버전을 쓰고 싶으면 [이슈 #52](https://github.com/sulabo/baton/issues/52)에 👍를 누르거나 필요한 걸 남겨 주세요. 궁금한 점이나 써 본 소감, 팀에서 `/cost-check`를 같이 돌려 보고 싶으면 [msw0922@gmail.com](mailto:msw0922@gmail.com)로 메일을 주시거나 [이슈](https://github.com/sulabo/baton/issues)를 열어 주세요.
 
 ## 라이선스
 
