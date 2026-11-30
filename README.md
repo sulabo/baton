@@ -112,6 +112,8 @@ cd path/to/your-repo
 ~/baton-relay/relay/baton          # without Codex: ~/baton-relay/relay/baton --solo
 ```
 
+One-screen walk-through, including a hand-over you can trigger without a real limit: [relay quick start](relay/README.md).
+
 - **Your branch stays as it is.** Commits go to a new work branch `baton/<time>`. Merge it yourself when you are happy with it.
 - **It asks before anything leaves your machine or is hard to undo:** push, network, deploys, writes outside the repo, edits to the repo's Claude settings. Clean-up inside the repo, such as `rm -r`, is handed back to the agent with a note to do the work another way, without asking you (the third time for the same command, it asks).
 - **It stops at a budget.** `--budget` defaults to $10 of Claude cost, as the Claude CLI reports it. `/status` shows what it spent. `/exit` writes a last handoff before it ends.
