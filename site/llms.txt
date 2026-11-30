@@ -57,7 +57,7 @@ Codex runs the skills only; hooks run after the user marks them as trusted, and 
 ## What it does not do
 
 - It does not record sessions automatically and it is not a memory or recall product. The agent writes the page; the user can read and edit it.
-- Real-use token savings are not measured yet. In snapshot runs progress questions used 40–54% fewer input tokens; in the author's real sessions first-call context went *up* (61–71K to 77–87K, weekly medians), and other plugins' fixed context grew in the same period, so baton's share cannot be separated. The cost-check figure above is a calculation on paper.
+- Real-use token savings are not measured yet. In snapshot runs progress questions used 43–54% fewer input tokens; in the author's real sessions first-call context went *up* (61–71K to 77–87K, weekly medians), and other plugins' fixed context grew in the same period, so baton's share cannot be separated. The cost-check figure above is a calculation on paper.
 - There is no team sharing, cross-device sync, history or MCP endpoint yet.
 - No hook edits files itself and nothing is committed by baton.
 
@@ -67,7 +67,7 @@ Codex runs the skills only; hooks run after the user marks them as trusted, and 
 
 **Do I need an account?** No account and no sign-in. Free under the MIT license.
 
-**Does it save tokens?** In snapshot runs, yes: 40–54% fewer input tokens on progress questions (3 repos, 3–5 runs per condition, same prompt). In real use, not yet.
+**Does it save tokens?** In snapshot runs, yes: 43–54% fewer input tokens on progress questions (3 repos, 3–5 runs per condition, same prompt). In real use, not yet.
 
 **Can I use it in English or Korean?** Yes. Messages follow the locale (Korean when the locale is Korean); `BATON_LANG=en` forces English. `HANDOFF.md` is written in the language of the existing file or the user's.
 
