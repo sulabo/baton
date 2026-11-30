@@ -406,7 +406,7 @@ baton은 메시지를 한국어나 영어로 냅니다. 이 설정은 메시지�
 - 인계서를 한 번만 넣으려고 대화마다 작은 파일을 `~/.cache/baton/injected/`에 둡니다(인계서 해시와 대화 기록 크기, 파일 600, 7일 지나면 지움). 다른 작은 캐시·대화별 상태 파일도 같은 폴더에 둡니다. 저장 검사의 대화별 기억(`handoff-seen/`)과 맥락 문턱 상태(`split/`)는 30일 넘게 안 건드리면 Stop 훅이 지웁니다. 지금 대화의 것은 지우지 않고 시각을 새로 해 두어, 오래 열어 둔 창도 30일 안에 한 번씩 턴을 끝내면 남습니다.
 - `/cost-check`는 `~/.claude/projects`에서 지난 30일 모든 프로젝트의 대화 기록을 읽고 합계만 출력합니다. 아무것도 저장하지 않고 네트워크 요청도 하지 않습니다.
 - `/baton-setup`은 훅보다 많이 읽고(다른 프로젝트 폴더 이름, git 작성자, 미추적 파일), 스캔 출력이 대화 기록에 남을 수 있습니다. 무엇을 읽는지와 개인 자료를 대화 밖에 두는 방법은 [내 기록으로 맞추기](#내-기록으로-맞추기-선택-한-번)에 있습니다.
-- 인계서·색인·알림 훅에는 끄는 변수가 있습니다: `BATON_HANDOFF_INJECT=off`, `BATON_CONCEPT_INDEX=off`, `BATON_HANDOFF_CHECK=off`, `BATON_HANDOFF_NUDGE=off`, `BATON_SPLIT_NOTICE=off`, 대화 시작의 개념 지도 알림을 끄는 `BATON_DRIFT_NOTICE=off`, 그리고 자동 갱신을 제안으로 되돌리는 `BATON_HANDOFF_AUTO=off`(문턱은 `BATON_SPLIT_TOKENS="250000,450000"`, `BATON_HANDOFF_NUDGE_FILES=3`). 환경변수로 줘도 되고 `/baton-setup`이 쓰는 설정 파일에 둬도 됩니다. 0건 구분 가드에는 끄는 변수가 없어서, 멈추려면 플러그인을 끕니다. 0건 구분 가드는 baton의 검사 스크립트가 0을 냈을 때, 진짜 없는 것인지 못 센 것인지 가려 말하라고 AI에게 알리는 훅입니다.
+- 인계서·색인·알림 훅에는 끄는 변수가 있습니다: `BATON_HANDOFF_INJECT=off`, 인계서가 있다는 한 줄 안내를 끄는 `BATON_HANDOFF_POINTER=off`, `BATON_CONCEPT_INDEX=off`, `BATON_HANDOFF_CHECK=off`, `BATON_HANDOFF_NUDGE=off`, `BATON_SPLIT_NOTICE=off`, 대화 시작의 개념 지도 알림을 끄는 `BATON_DRIFT_NOTICE=off`, 그리고 자동 갱신을 제안으로 되돌리는 `BATON_HANDOFF_AUTO=off`(문턱은 `BATON_SPLIT_TOKENS="250000,450000"`, `BATON_HANDOFF_NUDGE_FILES=3`). 환경변수로 줘도 되고 `/baton-setup`이 쓰는 설정 파일에 둬도 됩니다. 0건 구분 가드에는 끄는 변수가 없어서, 멈추려면 플러그인을 끕니다. 0건 구분 가드는 baton의 검사 스크립트가 0을 냈을 때, 진짜 없는 것인지 못 센 것인지 가려 말하라고 AI에게 알리는 훅입니다.
 
 ## 자주 묻는 것
 

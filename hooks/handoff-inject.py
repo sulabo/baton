@@ -41,6 +41,11 @@
 # 한 번 더 들어갈 뿐이다. 잠금(fcntl)으로 올릴 수 있다.
 # ponytail: 색인을 넣은 뒤에는 사람 프롬프트마다 세션 기록을 index_offset부터 끝까지 다시 훑어 압축을 찾는다(최대 SEEN_SCAN_MAX,
 # 43MB 실측 30~112ms). 넘치면 다시 넣고 offset이 새로 잡힌다. 훑은 끝 위치를 기억해 이어 읽는 쪽으로 올릴 수 있다.
+# 인계서 안내 한 줄(1.2.0): 트리거가 안 걸린 세션에도 HANDOFF.md가 있으면 그 세션 사람 프롬프트에 한 번만 "인계서가 있다 —
+# 이전 작업을 잇는 말이면 먼저 읽고, 아니면 무시" 한 줄(약 150자)을 넣는다. 11-30 실험 D: 모델이 만든 이어가기 말 240개 중
+# 트리거가 한국어 37%·영어 12%만 잡았다("어제 하던 거 마저 하자", "keep going on the migration"). 트리거 낱말을 넓히면
+# 오발동이 늘어(시험 세트 ko +10%p) 대신 읽을지를 에이전트가 고르게 한다. 실험 T(12회): 무관한 작업 2개에서 이 줄을 받은
+# 에이전트가 인계서를 따라가지 않았다. git을 부르지 않는다(첫 3줄 작성일만). 압축 뒤에는 다시 넣는다. 끄기: BATON_HANDOFF_POINTER=off.
 # 실험: BATON_CONCEPT_INJECT=on 이면 프롬프트가 개념 제목을 가리킬 때 CONCEPTS.md의 해당 절만 넣는다.
 #
 # 옛 판 창 알림(1.0.2): 플러그인은 Claude Code를 시작할 때만 읽혀, 오래 열어 둔 창은 업데이트 뒤에도 옛 판 훅을 돌린다(11-25 실사용:
@@ -81,6 +86,10 @@ HEAD_EN = ("[baton] Below is this repo's full HANDOFF.md, injected because the p
            "No need to reopen it. It was written earlier: treat it as a hypothesis, check the one or two claims the next step "
            "depends on, then continue with the next action. For Owner decisions, use the recommended default if reversible; "
            "ask only about irreversible ones.")
+POINTER = ("[baton] 이 저장소에 지난 세션 인계서 HANDOFF.md가 있다{when}. "
+           "이 메시지가 이전 작업을 잇는 것이면 먼저 읽고, 아니면 이 줄은 무시한다.")
+POINTER_EN = ("[baton] This repo has a session handoff, HANDOFF.md{when}. "
+              "If this message continues earlier work, read it first; otherwise ignore this line.")
 CONCEPT_HEAD = ("[baton] 아래는 이 저장소 {path}에서 프롬프트와 맞은 개념 한 절이다"
                 "(실험 기능 BATON_CONCEPT_INJECT=on). 개념은 탐색 앵커다. 실제 동작은 필요한 경우 코드로 확인한다.")
 CONCEPT_HEAD_EN = ("[baton] Below is the one concept section in this repo's {path} that matches the prompt "
@@ -197,7 +206,54 @@ def memory_writable(data):
         return False
 
 
-def remember_injected(data, sha=None, index=False):
+def pointer_skip(data):
+    """이 세션에 인계서 전문이나 안내 한 줄을 이미 넣었나(그 뒤 압축되지 않았나). 기억이 없거나 깨졌으면 False."""
+    p, seen = read_seen(data)
+    if not p:
+        return False
+    for key in ("offset", "pointer_offset"):  # offset = 전문을 넣었을 때
+        if key in seen:
+            try:
+                if not compacted_since(data.get("transcript_path"), int(seen[key])):
+                    return True
+            except Exception:
+                pass
+    return False
+
+
+def handoff_pointer(repo, data, machine):
+    """(안내 한 줄, 건너뛴 이유). 트리거가 안 걸려 전문을 넣지 않은 세션에, HANDOFF.md가 있으면 한 번만.
+    이유: off · no_handoff · machine · already · no_memory(기억을 못 쓰면 매 프롬프트에 쌓이므로 넣지 않는다)."""
+    if off("BATON_HANDOFF_INJECT", repo) or off("BATON_HANDOFF_POINTER", repo):
+        return "", "off"
+    path = os.path.join(repo, "HANDOFF.md")
+    if not os.path.isfile(path):
+        return "", "no_handoff"
+    if machine:
+        return "", "machine"
+    if pointer_skip(data):
+        return "", "already"
+    if not memory_writable(data):
+        return "", "no_memory"
+    import datetime
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            day = rules.header_date("".join(f.readline() for _ in range(3)))
+        days = (datetime.date.today() - datetime.date.fromisoformat(day)).days if day else None
+    except (OSError, ValueError, TypeError):
+        day, days = None, None
+    lang = i18n.lang(repo)
+    if lang == "ko":
+        when = f"(작성 {day}, {'오늘' if days == 0 else f'{days}일 전'})" if day and days is not None and days >= 0 else ""
+        return POINTER.format(when=when), None
+    if day and days is not None and days >= 0:
+        when = f" (written {day}, " + ("today)" if days == 0 else f"{days} day{'' if days == 1 else 's'} ago)")
+    else:
+        when = ""
+    return POINTER_EN.format(when=when), None
+
+
+def remember_injected(data, sha=None, index=False, pointer=False):
     """넣은 인계서의 해시와 그때의 세션 기록 크기(offset), 색인을 넣었으면 그때의 크기(index_offset)를 남긴다.
     한 파일에 둘을 같이 두고 안 넣은 쪽 기억은 그대로 둔다. 실패는 조용히 넘긴다(다음에 또 넣을 뿐)."""
     p, seen = read_seen(data)
@@ -212,6 +268,8 @@ def remember_injected(data, sha=None, index=False):
             seen.update(sha=sha, offset=offset)
         if index:
             seen["index_offset"] = offset
+        if pointer:
+            seen["pointer_offset"] = offset
         d = os.path.dirname(p)
         os.makedirs(d, mode=0o700, exist_ok=True)
         cut = time.time() - SEEN_KEEP_DAYS * 86400
@@ -305,7 +363,7 @@ def concept_index(repo, data, machine):
     return concepts.read_text(path), rel, None
 
 
-def observe(repo, prompt, data, handoff, concept, skip=None, index_chars=None, index_skip=None):
+def observe(repo, prompt, data, handoff, concept, skip=None, index_chars=None, index_skip=None, pointer=None):
     h = handoff or {}
     try:
         runlog.append({
@@ -315,7 +373,8 @@ def observe(repo, prompt, data, handoff, concept, skip=None, index_chars=None, i
             "acted": {"handoff_lines": h.get("lines", 0), "handoff_total": h.get("total"),
                       "handoff_days": h.get("days"), "handoff_commits_after": h.get("commits_after"),
                       "handoff_skip": skip, "concept": concept,
-                      "concept_index": index_chars, "concept_index_skip": index_skip},
+                      "concept_index": index_chars, "concept_index_skip": index_skip,
+                      "handoff_pointer": pointer},
         })
     except Exception:
         pass  # 관찰이 실패해도 주입과 프롬프트는 그대로 간다
@@ -431,11 +490,18 @@ def main():
     htext, handoff, skip = inject_handoff(repo, prompt, data, machine, t0 + HOOK_DEADLINE,
                                           (len(itext) + 1 if itext else 0) + (len(pnote) + 1 if pnote else 0))
     unreserved = handoff.pop("unreserved", None) if handoff else None
+    ptext = ""
+    if not htext and handoff is None and skip is None:  # 트리거가 안 걸렸다 — 인계서가 있다는 한 줄만(세션에 한 번)
+        try:
+            ptext, _ = handoff_pointer(repo, data, machine)
+        except Exception:
+            ptext = ""  # 무엇이 터져도 이 한 줄만 빠진다
     ctext, concept = ("", None) if machine else inject_concept(repo, prompt)
     if itext:
         try:  # 인계서·개념 절 뒤에 남은 자리만 쓴다. 안 맞으면 색인을 줄이고, 그래도 안 되면 뺀다
             sep = 1 if htext else 0
-            room = LIMIT_CHARS - len(htext) - len(ctext) - sep - (1 if ctext else 0) - (len(pnote) + 1 if htext and pnote else 0)
+            room = (LIMIT_CHARS - len(htext) - len(ctext) - sep - (1 if ctext else 0) - (len(pnote) + 1 if htext and pnote else 0)
+                    - (len(ptext) + 1 if ptext else 0))
             if len(itext) > room:
                 itext = concepts.index(mtext, room, rel, lang=i18n.lang(repo)) if room > 0 else ""
                 iskip = None if itext else "budget"
@@ -451,17 +517,17 @@ def main():
         note = "" if machine else version_notice(data, i18n.lang(repo))
     except Exception:
         note = ""
-    if htext or itext or ctext or note:
+    if htext or ptext or itext or ctext or note:
         # 일반 stdout은 Claude Code만 맥락에 넣는다. Codex는 additionalContext만 받는다(10-01 실제 Codex 세션 확인) — 둘 다 받는 JSON으로 낸다
-        ctx = "\n".join(x for x in (htext, itext, ctext) if x)
+        ctx = "\n".join(x for x in (htext, ptext, itext, ctext) if x)
         out = {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": ctx}} if ctx else {}
         out.update({"systemMessage": note} if note else {})  # 사용자에게만 보이는 줄
         sys.stdout.write(json.dumps(out, ensure_ascii=False))
         sys.stdout.flush()
-    observe(repo, prompt, data, handoff, concept, skip, len(itext) if itext else None, iskip)
-    if handoff or itext:
+    observe(repo, prompt, data, handoff, concept, skip, len(itext) if itext else None, iskip, len(ptext) if ptext else None)
+    if handoff or itext or ptext:
         # 맨 끝에 기억한다 — 출력 뒤에 훅이 죽으면 출력이 버려질 수 있다. 그때 기억이 없어야 다음에 다시 넣는다
-        remember_injected(data, handoff["sha"] if handoff else None, bool(itext))
+        remember_injected(data, handoff["sha"] if handoff else None, bool(itext), bool(ptext))
 
 
 if __name__ == "__main__":

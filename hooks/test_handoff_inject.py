@@ -840,5 +840,59 @@ class VersionNoticeTest(unittest.TestCase):
         self.assertIsNotNone(self.hook(sid="dev"))
 
 
+class HandoffPointerTest(unittest.TestCase):
+    """트리거가 안 걸린 세션에 HANDOFF.md가 있으면 세션에 한 번 "인계서가 있다" 한 줄(11-30 실험 D·T)."""
+    run_hook, write, last_acted = HandoffInjectTest.run_hook, HandoffInjectTest.write, HandoffInjectTest.last_acted
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(); self.root = self.tmp.name
+        self.tr = os.path.join(self.root, "t.jsonl")
+        self.write(self.root, "t.jsonl", '{"type":"user"}\n')
+        self.d = {"session_id": "s1", "transcript_path": self.tr}
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_once_per_session_with_date_then_full_handoff_on_trigger(self):
+        self.write(self.root, "HANDOFF.md", "# Session Handoff (작성: 2020-01-02)\n다음 행동\n")
+        r = self.run_hook(self.root, "어제 하던 거 마저 하자", **self.d)
+        self.assertIn("인계서 HANDOFF.md가 있다(작성 2020-01-02, ", r.stdout)
+        self.assertIn("아니면 이 줄은 무시한다", r.stdout)
+        self.assertNotIn("다음 행동", r.stdout)  # 전문이 아니라 한 줄
+        self.assertLess(len(r.stdout), 200)
+        self.assertEqual(self.last_acted(self.root)["handoff_pointer"], len(r.stdout))
+        self.assertEqual(self.run_hook(self.root, "테스트 돌려줘", **self.d).stdout, "")  # 같은 세션에 다시 넣지 않는다
+        self.assertIn("다음 행동", self.run_hook(self.root, "이어서 해줘", **self.d).stdout)  # 트리거가 걸리면 전문은 그대로
+        other = dict(self.d, session_id="s2")
+        self.assertIn("HANDOFF.md가 있다", self.run_hook(self.root, "README 고쳐줘", **other).stdout)  # 새 세션에는 다시
+
+    def test_no_pointer_after_full_handoff_and_again_after_compaction(self):
+        self.write(self.root, "HANDOFF.md", "다음 행동\n")
+        self.assertIn("다음 행동", self.run_hook(self.root, "이어서", **self.d).stdout)
+        self.assertEqual(self.run_hook(self.root, "README 고쳐줘", **self.d).stdout, "")
+        with open(self.tr, "a", encoding="utf-8") as f:
+            f.write('{"type":"system","subtype":"compact_boundary","content":"Conversation compacted"}\n')
+        r = self.run_hook(self.root, "README 고쳐줘", **self.d)
+        self.assertIn("HANDOFF.md가 있다.", r.stdout)  # 작성일이 없으면 괄호 없이
+        self.assertEqual(self.run_hook(self.root, "README 고쳐줘", **self.d).stdout, "")
+
+    def test_nothing_without_handoff_off_switch_machine_or_memory(self):
+        self.assertEqual(self.run_hook(self.root, "README 고쳐줘", **self.d).stdout, "")  # 인계서 없음
+        self.write(self.root, "HANDOFF.md", "다음 행동\n")
+        for env in ({"BATON_HANDOFF_POINTER": "off"}, {"BATON_HANDOFF_INJECT": "off"}):
+            self.assertEqual(self.run_hook(self.root, "README 고쳐줘", env, **self.d).stdout, "", env)
+        r = self.run_hook(self.root, '<agent-message from="a1">\nREADME 고쳐줘', **self.d)
+        self.assertEqual(r.stdout, "")
+        self.assertEqual(self.run_hook(self.root, "README 고쳐줘").stdout, "")  # 세션 id가 없으면 기억을 못 해 매번 쌓이므로 안 넣는다
+        self.assertIn("HANDOFF.md가 있다", self.run_hook(self.root, "README 고쳐줘", **self.d).stdout)  # 위 셋은 기억을 남기지 않았다
+
+    def test_english(self):
+        import datetime
+        day = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
+        self.write(self.root, "HANDOFF.md", f"# Session Handoff (written: {day})\nnext\n")
+        r = self.run_hook(self.root, "keep going on the migration", {"BATON_LANG": "en"}, **self.d)
+        self.assertIn(f"This repo has a session handoff, HANDOFF.md (written {day}, 1 day ago). If this message continues", r.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()
