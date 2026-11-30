@@ -31,7 +31,7 @@ It works on two plain files in your repo, `HANDOFF.md` and `CONCEPTS.md`, throug
 ## Why it matters
 
 - **Context keeps growing inside a session.** In 60 of the author's sessions (20+ model calls, main thread only, 2026-08-31 to 09-30), the median context per model call went from about **67K tokens** at the 1st call to **192K** at the 50th and **289K** at the 100th. About half of that growth followed Bash commands (growth attributed to the tool call just before).
-- **Most of the cost comes late.** In the same sessions, **85%** of the cost (weighted by API prices) came from calls made after the context had passed 2× its size at the first call.
+- **Most of the cost comes late.** In the same sessions, **most of the cost** (weighted by API prices) came from calls made after the context had passed 2× its size at the first call.
 - **Longer input, worse answers.** Chroma tested 18 models and saw "significantly higher performance on focused prompts compared to full prompts" across all of them: about 300 tokens of relevant history versus the full ~113K ([Context Rot, 2025](https://www.trychroma.com/research/context-rot)).
 - **Anthropic's own guidance points to fresh starts.** Claude Code's guide suggests `/clear` between unrelated tasks, because every request sends the whole conversation ([Best practices](https://code.claude.com/docs/en/best-practices)). Anthropic's long-running harness for Sonnet 4.5 cleared the context and started a fresh agent with a structured handoff, since compaction "doesn't give the agent a clean slate". With Opus 4.5 it dropped those resets ([Harness design, 2026](https://www.anthropic.com/research/harness-design-long-running-apps)).
 
