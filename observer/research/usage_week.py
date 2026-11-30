@@ -36,6 +36,16 @@ WRITE = re.compile(r">>?\s*\S*HANDOFF\.md|\bsed\s+-i\b")
 HANDOFF_ARG = re.compile(r"(?:^|[\s/'\"])HANDOFF\.md(?:$|[\s'\"])")
 
 
+def obj(x):
+    """기록 한 줄의 하위 값이 dict가 아니면 빈 dict — 손상되거나 형식이 다른 줄 하나로 전체가 멈추지 않게."""
+    return x if isinstance(x, dict) else {}
+
+
+def tokens(x):
+    """토큰 수가 숫자가 아니면 0으로 친다(문자열·목록 등)."""
+    return x if isinstance(x, (int, float)) and not isinstance(x, bool) else 0
+
+
 def experimental(cwd):
     return not cwd or "/.data/" in cwd or cwd.startswith(("/private/tmp/", "/tmp/", "/private/var/folders/"))
 
@@ -44,7 +54,7 @@ def handoff_read(block):
     """tool_use 하나가 HANDOFF.md를 읽었나. 'full'·'partial'·None."""
     if block.get("type") != "tool_use":
         return None
-    inp = block.get("input") or {}
+    inp = obj(block.get("input"))
     if block.get("name") == "Read":
         if os.path.basename(str(inp.get("file_path", ""))) != "HANDOFF.md":
             return None
@@ -68,33 +78,41 @@ def handoff_read(block):
 def session_of(path):
     """세션 하나 요약. 메인 스레드 API 호출이 없거나 사람 프롬프트가 없으면 None."""
     calls, first_prompt, start, cwd, entry, injected, reread, prompts = {}, None, None, None, None, False, None, []
-    with open(path, encoding="utf-8", errors="ignore") as fh:
-        lines = fh.readlines()
+    try:
+        with open(path, encoding="utf-8", errors="ignore") as fh:
+            lines = fh.readlines()
+    except OSError:
+        return None
     for ln in lines:
         try: d = json.loads(ln)
         except json.JSONDecodeError: continue
-        cwd = cwd or d.get("cwd")
-        a = d.get("attachment") or {}
+        if not isinstance(d, dict): continue
+        if not cwd and isinstance(d.get("cwd"), str): cwd = d["cwd"]
+        a = obj(d.get("attachment"))
         if a.get("hookEvent") == "UserPromptSubmit" and MARK in json.dumps(a.get("content"), ensure_ascii=False):
             injected = True
         if d.get("isSidechain"): continue
         if d.get("type") == "user" and not d.get("isMeta") and not d.get("isCompactSummary"):
-            text = human_text(d.get("message", {}).get("content"))
+            text = human_text(obj(d.get("message")).get("content"))
             if text and not text.startswith("<") and not text.startswith(NOT_HUMAN):
                 prompts.append(text)  # 사람 프롬프트 전부(lib/setup_scan.py가 트리거 후보가 걸릴 프롬프트 수를 센다)
                 if first_prompt is None:
-                    first_prompt, entry = text, d.get("entrypoint")
-                    try: start = datetime.fromisoformat(d.get("timestamp", "").replace("Z", "+00:00")).astimezone()
+                    first_prompt = text
+                    entry = d.get("entrypoint") if isinstance(d.get("entrypoint"), str) else None
+                    ts = d.get("timestamp")
+                    try: start = datetime.fromisoformat(ts.replace("Z", "+00:00")).astimezone() if isinstance(ts, str) else None
                     except ValueError: pass
         if d.get("type") == "assistant":
-            m = d.get("message") or {}
+            m = obj(d.get("message"))
             if m.get("model") == "<synthetic>": continue
             mid = m.get("id") or d.get("uuid")
+            if not isinstance(mid, (str, int)): mid = None
             if mid not in calls:
-                u = m.get("usage") or {}
-                calls[mid] = sum(u.get(k, 0) or 0 for k in TOKEN_KEYS)
+                u = obj(m.get("usage"))
+                calls[mid] = sum(tokens(u.get(k)) for k in TOKEN_KEYS)
             if len(calls) <= OPEN and reread != "full":
-                for b in m.get("content") or []:
+                content = m.get("content")
+                for b in content if isinstance(content, list) else []:
                     kind = isinstance(b, dict) and handoff_read(b)
                     if kind: reread = "full" if kind == "full" else reread or "partial"
     if not calls or first_prompt is None:
@@ -108,15 +126,21 @@ def session_of(path):
     }
 
 
+def size(f):
+    try: return os.path.getsize(f)
+    except OSError: return -1
+
+
 def collect(pat="*", since=None, files=None, until=None):
     """files를 주면 glob 대신 그 세션 파일들만 고른다(lib/setup_scan.py가 저장소별 파일 목록을 넘긴다).
        until(포함)은 세션 시작 날짜로 자른다 — 문서에 적은 수치를 나중에 같은 기간으로 다시 재기 위해서다."""
     out, by_id = [], {}
-    skipped = {"experimental": 0, "non_cli": 0, "empty": 0, "duplicate": 0, "before_since": 0, "after_until": 0}
+    skipped = {"experimental": 0, "non_cli": 0, "empty": 0, "duplicate": 0, "before_since": 0, "after_until": 0, "unreadable": 0}
     for f in files if files is not None else glob.glob(os.path.expanduser(f"~/.claude/projects/{pat}/*.jsonl")):
+        if not os.path.isfile(f): skipped["unreadable"] += 1; continue  # 끊긴 심볼릭 링크·이름만 .jsonl인 폴더
         by_id.setdefault(os.path.basename(f), []).append(f)
     for sid in sorted(by_id):
-        copies = sorted(by_id[sid], key=os.path.getsize, reverse=True)  # 폴더 이름 변경으로 생긴 사본 — 가장 긴 것을 쓴다
+        copies = sorted(by_id[sid], key=size, reverse=True)  # 폴더 이름 변경으로 생긴 사본 — 가장 긴 것을 쓴다
         skipped["duplicate"] += len(copies) - 1
         f = copies[0]
         s = session_of(f)

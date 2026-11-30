@@ -30,23 +30,29 @@ def call_usage(path):
     """메인 스레드 API 호출마다 (맥락, 출력, 5분 쓰기, 1시간 쓰기). 거르는 법은 split_sim.call_contexts와 같다(맥락 목록이 같다).
     한 호출이 내용 블록마다 한 줄씩 남으면 출력은 가장 큰 값을 쓴다(앞 줄은 덜 센 중간값이다)."""
     out, idx = [], {}
-    with open(path, encoding="utf-8", errors="ignore") as fh:
+    obj, num = usage_week.obj, usage_week.tokens
+    try:
+        fh = open(path, encoding="utf-8", errors="ignore")
+    except OSError:
+        return out
+    with fh:
         for ln in fh:
             try: d = json.loads(ln)
             except json.JSONDecodeError: continue
             if not isinstance(d, dict) or d.get("isSidechain") or d.get("type") != "assistant": continue
-            m = d.get("message") or {}
+            m = obj(d.get("message"))
             if m.get("model") == "<synthetic>": continue
-            u = m.get("usage") or {}
-            o = u.get("output_tokens") or 0
-            if m.get("id") in idx:
-                i = idx[m.get("id")]; out[i] = (out[i][0], max(out[i][1], o), out[i][2], out[i][3])
+            u = obj(m.get("usage"))
+            o = num(u.get("output_tokens"))
+            mid = m.get("id") if isinstance(m.get("id"), (str, int)) else None
+            if mid in idx:
+                i = idx[mid]; out[i] = (out[i][0], max(out[i][1], o), out[i][2], out[i][3])
                 continue
-            ctx = sum(u.get(k, 0) or 0 for k in usage_week.TOKEN_KEYS)
+            ctx = sum(num(u.get(k)) for k in usage_week.TOKEN_KEYS)
             if ctx <= 0: continue
-            cc = u.get("cache_creation") or {}
-            idx[m.get("id")] = len(out)
-            out.append((ctx, o, cc.get("ephemeral_5m_input_tokens") or 0, cc.get("ephemeral_1h_input_tokens") or 0))
+            cc = obj(u.get("cache_creation"))
+            idx[mid] = len(out)
+            out.append((ctx, o, num(cc.get("ephemeral_5m_input_tokens")), num(cc.get("ephemeral_1h_input_tokens"))))
     return out
 
 

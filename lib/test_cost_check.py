@@ -119,6 +119,32 @@ class CostCheckTest(unittest.TestCase):
         self.assertEqual(cost_check.change(-0.1, ko=False), "10% more on paper")
         self.assertEqual(cost_check.change(0.2, ko=True), "계산상 20% 줄어든다")
 
+    def test_malformed_logs_are_skipped_not_fatal(self):
+        """손상된 줄·형식이 다른 값·읽을 수 없는 파일이 하나 있어도 나머지 세션은 그대로 센다."""
+        self.session(LONG)
+        clean = cost_check.check(today=TODAY)
+        self.session(LONG)  # 같은 세션에 이상한 줄을 섞는다
+        path = os.path.join(self.home, ".claude", "projects", "-Users-x-repo", f"s{self.n}.jsonl")
+        bad = ["[1, 2]", "null", "42", '"x"',
+               {"type": "attachment", "attachment": "text"},
+               {"type": "user", "message": "oops", "timestamp": 1732900000},
+               {"type": "assistant", "message": "oops"},
+               {"type": "assistant", "message": {"id": "a", "usage": [1, 2]}},
+               {"type": "assistant", "message": {"id": "b", "content": "text", "usage": {"input_tokens": "100"}}},
+               {"type": "assistant", "message": {"id": "c", "usage": {"input_tokens": 5, "cache_creation": "x"}}}]
+        with open(path, "a", encoding="utf-8") as f:
+            f.write("\n".join(b if isinstance(b, str) else json.dumps(b) for b in bad) + "\n")
+        folder = os.path.dirname(path)
+        os.makedirs(os.path.join(folder, "dir.jsonl"))
+        os.symlink(os.path.join(self.home, "missing.jsonl"), os.path.join(folder, "gone.jsonl"))
+        with open(os.path.join(folder, "s0.jsonl"), "w", encoding="utf-8") as f:
+            f.write(json.dumps({"type": "user", "cwd": 7, "entrypoint": ["cli"], "message": {"content": "hi"}}) + "\n")
+        r = cost_check.check(today=TODAY)
+        self.assertEqual(r["counted"], 2)
+        self.assertAlmostEqual(r["spent"][0], 2 * clean["spent"][0], delta=0.01)
+        _, skipped = cost_check.usage_week.collect("*")
+        self.assertEqual(skipped["unreadable"], 2)
+
     def test_no_session_past_threshold_says_zero_percent(self):
         self.session([30_000 + 1_000 * i for i in range(30)])
         r = cost_check.check(today=TODAY)
