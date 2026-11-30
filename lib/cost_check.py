@@ -4,11 +4,14 @@
 
 계산상 값이다(측정이 아니다). 읽기만 한다 — ~/.claude/projects/*/*.jsonl을 읽고, 사용자 자료는 쓰거나 보내지 않는다.
 세는 방법은 연구 코드를 그대로 쓴다: 세션 고르기는 observer/research/usage_week.collect, 호출 맥락·달러·끊기 계산은
-observer/research/split_sim(call_contexts → until_compaction → dollars / split_dollars, 단가 PRICES 두 벌).
+observer/research/split_sim(until_compaction → dollars / split_dollars). 단가는 split_sim.PRICES가 아니라 청구 단가다(아래 LIST):
+  보통 = Opus 5.5 정가, 캐시 쓰기는 기록에 남은 5분·1시간 비율대로, 출력 토큰을 양쪽에 같이 더한다.
+  이론상 최대 = 캐시 쓰기를 모두 5분 단가로, 출력은 뺀다(어떤 청구에서도 이보다 많이 줄지 않는 쪽).
 창: 오늘을 포함해 지난 N일 안에 시작한 세션(첫 사람 프롬프트 날짜, 로컬 시간대).
-2026-11-29 저녁 소유자 기록 재현: 세션 50개, 18.5–34.3% — split_sim으로 따로 낸 값과 같다.
+2026-11-30 재계산: 11-29 소유자 결과(세션 50개, 옛 단가 두 벌 18.5–34.3%)를 청구 단가로 역산하면 보통 약 15%, 이론상 최대 약 25%.
+옛 단가 두 벌 중 하나(0.396·4.95)는 어떤 정가와도 맞지 않았고, 둘 다 출력을 뺐다.
 """
-import argparse, os, sys
+import argparse, json, os, sys
 from datetime import date, timedelta
 
 sys.dont_write_bytecode = True  # 읽기만 하는 명령 — 플러그인 폴더에 __pycache__를 남기지 않는다
@@ -20,39 +23,67 @@ import i18n  # noqa: E402
 import split_sim, usage_week  # noqa: E402
 
 
+LIST = {"read": 0.20, "write_5m": 5.00, "write_1h": 8.00, "output": 20.00}  # $/MTok, Opus 5.5 정가(2026-11 기준)
+
+
+def call_usage(path):
+    """메인 스레드 API 호출마다 (맥락, 출력, 5분 쓰기, 1시간 쓰기). 거르는 법은 split_sim.call_contexts와 같다(맥락 목록이 같다).
+    한 호출이 내용 블록마다 한 줄씩 남으면 출력은 가장 큰 값을 쓴다(앞 줄은 덜 센 중간값이다)."""
+    out, idx = [], {}
+    with open(path, encoding="utf-8", errors="ignore") as fh:
+        for ln in fh:
+            try: d = json.loads(ln)
+            except json.JSONDecodeError: continue
+            if not isinstance(d, dict) or d.get("isSidechain") or d.get("type") != "assistant": continue
+            m = d.get("message") or {}
+            if m.get("model") == "<synthetic>": continue
+            u = m.get("usage") or {}
+            o = u.get("output_tokens") or 0
+            if m.get("id") in idx:
+                i = idx[m.get("id")]; out[i] = (out[i][0], max(out[i][1], o), out[i][2], out[i][3])
+                continue
+            ctx = sum(u.get(k, 0) or 0 for k in usage_week.TOKEN_KEYS)
+            if ctx <= 0: continue
+            cc = u.get("cache_creation") or {}
+            idx[m.get("id")] = len(out)
+            out.append((ctx, o, cc.get("ephemeral_5m_input_tokens") or 0, cc.get("ephemeral_1h_input_tokens") or 0))
+    return out
+
+
 def check(days=30, tokens=250_000, min_calls=20, today=None):
-    """{"since", "seen", "counted", "crossed", "spent": [$..], "after": [$..]} — 단가 PRICES 순서대로."""
+    """{"since", "seen", "counted", "crossed", "share_1h", "spent": [$보통, $최대], "after": [$보통, $최대]}.
+    share_1h: 셀 호출의 캐시 쓰기 중 1시간 몫(기록에 나뉜 값이 없으면 None — 1시간으로 친다, Claude Code가 쓰는 쪽)."""
     since = (today or date.today()) - timedelta(days=days - 1)
     sessions, _ = usage_week.collect("*", since)
-    data = [d for d in (split_sim.until_compaction(split_sim.call_contexts(s["file"])) for s in sessions) if len(d) >= min_calls]
-    prices = list(split_sim.PRICES.values())
-    runs = [[split_sim.split_dollars(d, tokens, pr) for d in data] for pr in prices]
-    return {"since": since, "seen": len(sessions), "counted": len(data),
+    data, output, w5, w1 = [], 0, 0, 0
+    for s in sessions:
+        calls = call_usage(s["file"])
+        ctxs = split_sim.until_compaction([c[0] for c in calls])
+        if len(ctxs) < min_calls: continue
+        data.append(ctxs)
+        for _, o, a, b in calls[:len(ctxs)]:
+            output += o; w5 += a; w1 += b
+    share_1h = w1 / (w1 + w5) if w1 + w5 else None
+    write = LIST["write_1h"] if share_1h is None else share_1h * LIST["write_1h"] + (1 - share_1h) * LIST["write_5m"]
+    billed, top = {"read": LIST["read"], "write": write}, {"read": LIST["read"], "write": LIST["write_5m"]}
+    out_dollars = output * LIST["output"] / 1e6  # 넘어가도 출력은 같다고 본다 — 인계서 쓰기 출력은 split_sim 고정분에 들어 있다
+    runs = [[split_sim.split_dollars(d, tokens, pr) for d in data] for pr in (billed, top)]
+    return {"since": since, "seen": len(sessions), "counted": len(data), "share_1h": share_1h,
             "crossed": sum(cuts > 0 for _, cuts in runs[0]),  # 끊는 자리는 단가와 상관없다
-            "spent": [sum(split_sim.dollars(d, pr) for d in data) for pr in prices],
-            "after": [sum(t for t, _ in rs) for rs in runs]}
+            "spent": [sum(split_sim.dollars(d, billed) for d in data) + out_dollars, sum(split_sim.dollars(d, top) for d in data)],
+            "after": [sum(t for t, _ in runs[0]) + out_dollars, sum(t for t, _ in runs[1])]}
 
 
-def money(xs):
-    lo, hi = min(xs), max(xs)
-    return f"${lo:,.0f}" if round(lo) == round(hi) else f"${lo:,.0f}–{hi:,.0f}"
-
-
-def span(xs):
-    """양수 비율 목록 → "18–34%"(같으면 "18%"). round()라 정확히 .5는 짝수 쪽으로 간다."""
-    lo, hi = round(min(xs) * 100), round(max(xs) * 100)
-    return f"{lo}%" if lo == hi else f"{lo}–{hi}%"
+def money(x):
+    return f"${x:,.0f}"
 
 
 def change(saved, ko):
-    """단가별 절감 비율 → 말. 끊는 쪽이 더 비싸면 '더 든다'로 말한다(줄어든다고 하지 않는다)."""
-    up, down = [-s for s in saved if s < 0], [s for s in saved if s >= 0]
-    if not up:
-        return f"계산상 {span(down)} 줄어든다" if ko else f"{span(down)} less on paper"
-    if not down:
-        return f"계산상 {span(up)} 더 든다" if ko else f"{span(up)} more on paper"
-    return (f"단가에 따라 계산상 {span(up)} 더 들거나 {span(down)} 줄어든다" if ko else
-            f"{span(up)} more or {span(down)} less on paper, depending on the price set")
+    """절감 비율 → 말. 끊는 쪽이 더 비싸면 '더 든다'로 말한다(줄어든다고 하지 않는다). round()라 정확히 .5는 짝수 쪽."""
+    pct = round(abs(saved) * 100)
+    if saved < 0:
+        return f"계산상 {pct}% 더 든다" if ko else f"{pct}% more on paper"
+    return f"계산상 {pct}% 줄어든다" if ko else f"{pct}% less on paper"
 
 
 def report(r, days, tokens, min_calls, ko):
@@ -76,18 +107,22 @@ def report(r, days, tokens, min_calls, ko):
                      f"{r['seen']} sessions none had {min_calls}+ calls before its first compaction. Check --days and --min-calls.")
         return "\n".join(lines + ["", privacy])
     saved = [1 - a / s if s else 0.0 for s, a in zip(r["spent"], r["after"])]
-    rates = " / ".join((f"${p['read']:g}·${p['write']:g}" if ko else f"${p['read']:g}, ${p['write']:g}")
-                       for p in split_sim.PRICES.values())
-    n = r["crossed"]
+    n, sh = r["crossed"], r["share_1h"]
+    p = LIST
     if ko:
+        mix = "기록에 5분·1시간 구분이 없어 1시간으로 쳤다" if sh is None else f"이 기간 캐시 쓰기의 {round(sh * 100)}%가 1시간"
         lines += [f"  세션 {r['seen']}개 중 첫 압축 전 호출이 {min_calls}회 이상인 {r['counted']}개를 셌다(짧은 세션은 뺀다)",
-                  f"  API 단가로 환산하면: {money(r['spent'])}",
-                  f"  맥락이 {k} 토큰을 넘을 때 인계서를 쓰고 새 세션으로 넘어갔다면: {money(r['after'])} → {change(saved, ko)}"
+                  f"  API 단가로 환산하면: {money(r['spent'][0])}(출력 포함)",
+                  f"  맥락이 {k} 토큰을 넘을 때 인계서를 쓰고 새 세션으로 넘어갔다면: {money(r['after'][0])} → {change(saved[0], ko)}"
                   f"({k}을 넘은 세션 {n}개)" if n else
-                  f"  맥락이 {k} 토큰을 넘은 세션이 없어 달라지는 몫도 없다(계산상 0%)",
-                  "", "가정",
-                  f"  - API 단가 환산이다. 구독(Pro·Max)이면 실제 청구액이 아니다. 단가는 두 벌이고(캐시 읽기·쓰기 100만 토큰당 {rates}),"
-                  " 모델과 상관없이 고정이다.",
+                  f"  맥락이 {k} 토큰을 넘은 세션이 없어 달라지는 몫도 없다(계산상 0%)"]
+        if n:
+            lines.append(f"  이론상 최대: 캐시 쓰기가 모두 5분 단가이고 출력을 빼면 {change(saved[1], ko)}")
+        lines += ["", "가정",
+                  f"  - API 단가 환산이다. 구독(Pro·Max)이면 실제 청구액이 아니다. 단가는 Opus 5.5 정가(100만 토큰당 캐시 읽기 ${p['read']:g},"
+                  f" 캐시 쓰기 5분 ${p['write_5m']:g}·1시간 ${p['write_1h']:g}, 출력 ${p['output']:g})이고 모델과 상관없이 같다."
+                  f" 캐시 쓰기는 기록대로 나눠 친다({mix}).",
+                  "  - 출력 토큰은 넘어가도 같다고 보고 양쪽에 같이 더한다(인계서를 쓰는 출력은 아래 고정분에 들어 있다).",
                   "  - 세션마다 첫 자동 압축 전까지만 센다. 서브에이전트, 임시 폴더(/tmp 등)나 .data/ 아래에서 연 세션, claude -p·SDK 실행,"
                   " Codex 세션은 빠진다 — 실제로 쓴 것보다 적게 나온다.",
                   f"  - 넘어갈 때마다 인계서 쓰기(그 시점 맥락 {split_sim.WRITE_READS}번 읽기 + 고정분), 새 세션 시작(첫 맥락 + 인계서 4,000토큰),"
@@ -95,15 +130,23 @@ def report(r, days, tokens, min_calls, ko):
                   "  - 넘어간 뒤에도 같은 일을 같은 순서로 한다고 둔다. 새 세션이 이미 읽은 것을 다시 읽으면 그만큼 덜 줄어든다.",
                   "", privacy]
     else:
+        mix = ("no 5-minute/1-hour split in the logs, so all counted as 1-hour" if sh is None else
+               f"{round(sh * 100)}% of cache writes in this window were 1-hour")
         lines += [f"  Counted {r['counted']} of {r['seen']} sessions ({min_calls}+ calls before the first compaction; "
                   "shorter ones are left out)",
-                  f"  At API prices: {money(r['spent'])}",
-                  f"  Had each session written a handoff and moved to a new session past {k} tokens of context: {money(r['after'])}, "
-                  f"{change(saved, ko)} ({n} session{'' if n == 1 else 's'} went past {k})" if n else
-                  f"  No session went past {k} tokens of context, so nothing changes (0% on paper)",
-                  "", "Assumptions",
-                  f"  - API prices, not your bill: on a subscription (Pro, Max) this is not what you pay. Two price sets (cache read and "
-                  f"write per million tokens: {rates}), the same for every model.",
+                  f"  At API prices: {money(r['spent'][0])} (output included)",
+                  f"  Had each session written a handoff and moved to a new session past {k} tokens of context: {money(r['after'][0])}, "
+                  f"{change(saved[0], ko)} ({n} session{'' if n == 1 else 's'} went past {k})" if n else
+                  f"  No session went past {k} tokens of context, so nothing changes (0% on paper)"]
+        if n:
+            lines.append(f"  In theory, at most: {change(saved[1], ko)} if every cache write were billed at the 5-minute price "
+                         "and output left out")
+        lines += ["", "Assumptions",
+                  f"  - API prices, not your bill: on a subscription (Pro, Max) this is not what you pay. Opus 5.5 list prices per million "
+                  f"tokens (cache read ${p['read']:g}, cache write ${p['write_5m']:g} for 5 minutes or ${p['write_1h']:g} for 1 hour, "
+                  f"output ${p['output']:g}), the same for every model. Cache writes are priced as the logs split them ({mix}).",
+                  "  - Output tokens are taken to be the same after a switch and added to both sides (writing the handoff is in the "
+                  "fixed part below).",
                   "  - Each session counts only up to its first auto-compaction. Subagents, sessions opened in a temp folder (/tmp and "
                   "the like) or under .data/, claude -p and SDK runs, and Codex sessions are left out, so this is lower than what you "
                   "really used.",
