@@ -81,6 +81,20 @@ class CostCheckTest(unittest.TestCase):
         r = cost_check.check(today=TODAY)
         self.assertAlmostEqual(r["spent"][0], split_sim.dollars([30_000] * 25, {"read": 0.20, "write": 8.00}) + 25 * 50 * 20 / 1e6)
 
+    def test_next_step_line_only_after_a_result(self):
+        self.session(LONG)
+        r = cost_check.check(today=TODAY)
+        clone = cost_check.report(r, 30, 250_000, 20, ko=False, is_installed=False)
+        self.assertTrue(clone.splitlines()[-1].startswith("To use this rule, install baton"))
+        self.assertIn("issues/52", clone.splitlines()[-1]); self.assertNotIn("$", clone.splitlines()[-1])
+        plugin = cost_check.report(r, 30, 250_000, 20, ko=True, is_installed=True)
+        self.assertTrue(plugin.splitlines()[-1].startswith("팀 버전을 쓰고 싶으면"))
+        self.assertNotIn("/plugin install", plugin)
+        self.assertTrue(cost_check.installed(os.path.join("/home/x/.claude/plugins/cache/baton/baton/1.1.1", "lib")))
+        self.assertFalse(cost_check.installed(os.path.join("/home/x/src/baton", "lib")))
+        empty = cost_check.report(cost_check.check(min_calls=10_000, today=TODAY), 30, 250_000, 10_000, ko=False)
+        self.assertNotIn("issues/52", empty)  # 셀 게 없을 때는 붙이지 않는다
+
     def test_window_is_the_last_n_days_including_today(self):
         for back in (0, 29, 30):  # 30일 창 = 오늘과 앞 29일
             self.session(LONG, on=TODAY - timedelta(days=back))
