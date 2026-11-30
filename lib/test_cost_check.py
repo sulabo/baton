@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """/cost-check: 가짜 세션 기록(임시 HOME)으로 셈 대상(창 경계·짧은 세션·압축)·끊긴 세션·달러가 split_sim과 같은지,
-더 비싸지면 '더 든다'로 말하는지, 0건을 못 셈으로 말하는지, 두 언어 출력."""
+청구 단가(5분·1시간 쓰기 비율·출력)와 이론상 최대, 더 비싸지면 '더 든다'로 말하는지, 0건을 못 셈으로 말하는지, 두 언어 출력."""
 import json
 import os
 import subprocess
@@ -31,7 +31,7 @@ class CostCheckTest(unittest.TestCase):
         p.start(); self.addCleanup(p.stop)
         self.n = 0
 
-    def session(self, ctxs, on=TODAY - timedelta(days=1)):
+    def session(self, ctxs, on=TODAY - timedelta(days=1), output=0, w5=0, w1=0):
         """on(로컬 날짜) 정오에 시작한 세션 — 시간대가 달라도 날짜가 바뀌지 않게."""
         self.n += 1
         path = os.path.join(self.home, ".claude", "projects", "-Users-x-repo", f"s{self.n}.jsonl")
@@ -40,7 +40,9 @@ class CostCheckTest(unittest.TestCase):
         rows = [{"type": "user", "timestamp": start, "cwd": "/Users/x/repo", "entrypoint": "cli",
                  "message": {"content": "이 버그 고쳐줘"}}]
         rows += [{"type": "assistant", "message": {"id": f"m{self.n}-{i}", "model": "claude-x", "content": [],
-                                                    "usage": {"input_tokens": 10, "cache_read_input_tokens": c - 10}}}
+                                                    "usage": {"input_tokens": 10, "cache_read_input_tokens": c - 10,
+                                                              "output_tokens": output, "cache_creation": {
+                                                                  "ephemeral_5m_input_tokens": w5, "ephemeral_1h_input_tokens": w1}}}}
                  for i, c in enumerate(ctxs)]
         with open(path, "w", encoding="utf-8") as f:
             f.write("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n")
@@ -50,14 +52,34 @@ class CostCheckTest(unittest.TestCase):
         self.session(LONG)
         r = cost_check.check(today=TODAY)
         self.assertEqual((r["seen"], r["counted"], r["crossed"]), (1, 1, 1))
-        prices = list(split_sim.PRICES.values())
-        self.assertAlmostEqual(r["spent"][0], split_sim.dollars(LONG, prices[0]))
-        self.assertAlmostEqual(r["after"][1], split_sim.split_dollars(LONG, 250_000, prices[1])[0])
+        self.assertIsNone(r["share_1h"])  # 구분이 없으면 1시간으로 친다
+        h1, m5 = {"read": 0.20, "write": 8.00}, {"read": 0.20, "write": 5.00}
+        self.assertAlmostEqual(r["spent"][0], split_sim.dollars(LONG, h1))
+        self.assertAlmostEqual(r["after"][1], split_sim.split_dollars(LONG, 250_000, m5)[0])
         self.assertTrue(all(a < s for s, a in zip(r["spent"], r["after"])))
         text = cost_check.report(r, 30, 250_000, 20, ko=True)
         self.assertIn("줄어든다", text); self.assertIn("25만을 넘은 세션 1개", text)
-        self.assertIn("이 컴퓨터 밖으로 나가지 않는다", text)
-        self.assertIn("(1 session went past 250K)", cost_check.report(r, 30, 250_000, 20, ko=False))
+        self.assertIn("이론상 최대", text); self.assertIn("이 컴퓨터 밖으로 나가지 않는다", text)
+        en = cost_check.report(r, 30, 250_000, 20, ko=False)
+        self.assertIn("(1 session went past 250K)", en); self.assertIn("In theory, at most", en)
+
+    def test_billed_prices_follow_the_logged_write_split_and_add_output(self):
+        self.session(LONG, output=1_000, w5=100, w1=300)
+        r = cost_check.check(today=TODAY)
+        self.assertAlmostEqual(r["share_1h"], 0.75)
+        billed = {"read": 0.20, "write": 0.75 * 8.00 + 0.25 * 5.00}
+        out = len(LONG) * 1_000 * 20.00 / 1e6
+        self.assertAlmostEqual(r["spent"][0], split_sim.dollars(LONG, billed) + out)
+        self.assertAlmostEqual(r["after"][0], split_sim.split_dollars(LONG, 250_000, billed)[0] + out)
+        self.assertAlmostEqual(r["spent"][1], split_sim.dollars(LONG, {"read": 0.20, "write": 5.00}))  # 최대 쪽은 출력을 뺀다
+        saved = [1 - a / s for s, a in zip(r["spent"], r["after"])]
+        self.assertLess(saved[0], saved[1])
+        self.assertIn("75%가 1시간", cost_check.report(r, 30, 250_000, 20, ko=True))
+
+    def test_output_counts_once_per_call_and_only_before_compaction(self):
+        self.session([30_000] * 25 + [10_000] * 10, output=50)
+        r = cost_check.check(today=TODAY)
+        self.assertAlmostEqual(r["spent"][0], split_sim.dollars([30_000] * 25, {"read": 0.20, "write": 8.00}) + 25 * 50 * 20 / 1e6)
 
     def test_window_is_the_last_n_days_including_today(self):
         for back in (0, 29, 30):  # 30일 창 = 오늘과 앞 29일
@@ -80,7 +102,8 @@ class CostCheckTest(unittest.TestCase):
         ko, en = cost_check.report(r, 30, 250_000, 20, ko=True), cost_check.report(r, 30, 250_000, 20, ko=False)
         self.assertIn("더 든다", ko); self.assertNotIn("줄어든다(", ko)
         self.assertIn("more on paper", en); self.assertNotIn("less on paper", en)
-        self.assertEqual(cost_check.change([0.2, -0.1], ko=False), "10% more or 20% less on paper, depending on the price set")
+        self.assertEqual(cost_check.change(-0.1, ko=False), "10% more on paper")
+        self.assertEqual(cost_check.change(0.2, ko=True), "계산상 20% 줄어든다")
 
     def test_no_session_past_threshold_says_zero_percent(self):
         self.session([30_000 + 1_000 * i for i in range(30)])
