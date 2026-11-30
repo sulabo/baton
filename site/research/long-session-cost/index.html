@@ -62,7 +62,7 @@
           <li><strong>85.1%</strong> of the cost came from calls made after the context had passed twice its size at the first call. The first five calls were 2.8%.</li>
           <li>About half of the growth (<strong>52.8%</strong>) came right after Bash commands.</li>
           <li>A recount on 50 later sessions put the point to switch at <strong>250K tokens</strong>. From there, switching would have been cheaper in 64% of the sessions that got that far, even on the less favourable prices.</li>
-          <li>On the last 30 days, <code>/cost-check</code> puts the saving at <strong>18–34% on paper</strong>. The saving in real use has not been measured.</li>
+          <li>On the last 30 days, <code>/cost-check</code>'s run recalculated at the prices Claude Code is billed, output counted, puts the saving at <strong>about 15% on paper</strong>, and up to about 25% in theory if every cache write is billed at the 5-minute price and output is left out. The saving in real use has not been measured.</li>
         </ul>
       </section>
 
@@ -197,7 +197,7 @@
         <p>An earlier estimate, from 2026-09-30, put the saving at 35–45%. It left out the cost of writing the handoff, and it is withdrawn.</p>
 
         <h2>The same rule on the last 30 days</h2>
-        <p><code>/cost-check</code> (baton 1.1.1) runs this replay on anyone's own logs. On the author's last 30 days, on 2026-11-29, it found 50 sessions that cost <strong>$459–712 at API prices</strong>, and <strong>18–34% less on paper</strong> had each one moved to a new session past 250K tokens. The range comes from the two price sets. It is a calculation on past records, not a measurement.</p>
+        <p><code>/cost-check</code> (baton 1.1.1) runs this replay on anyone's own logs. On the author's last 30 days, on 2026-11-29, it found 50 sessions that cost <strong>$459 at API prices</strong>, and <strong>about 15% less on paper</strong> had each one moved to a new session past 250K tokens, at the prices Claude Code is billed with output counted. Up to about 25% in theory, if every cache write is billed at the 5-minute price and output is left out. The tool itself prints a wider range from two price sets; one of them matches no list price. It is a calculation on past records, not a measurement.</p>
         <p>You can run it on your own records. It reads only your local logs and sends nothing: <code>/cost-check</code> inside Claude Code, or <code>python3 lib/cost_check.py</code> from a clone of the repository. The <a href="https://github.com/sulabo/baton/blob/main/docs/GUIDE.md#cost-check-your-last-30-days-with-the-rule-applied">guide</a> lists every assumption it prints.</p>
 
         <h2>Limitations</h2>

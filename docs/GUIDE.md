@@ -210,7 +210,7 @@ The default thresholds come from the author's history. `/baton-setup` runs the s
 
 - **Options**: `--days N` (default 30), `--tokens N` (default 250000), `--min-calls N` (default 20 calls before the first compaction; shorter sessions are left out).
 - **Assumptions it prints with the result**: API prices, not your bill (on Pro or Max this is not what you pay); two price sets for cache reads and writes, the same for every model; each session counts only up to its first auto-compaction, and subagents, sessions opened in a temp folder (`/tmp` and the like) or under a `.data/` folder, `claude -p` and SDK runs, and Codex sessions are left out, so the spend is lower than what you really used; if switching would have cost more, it says so; each switch adds writing the handoff, starting the new session with a 4,000-token handoff and 3 calls to get going; after a switch the same work is done in the same order, so if the new session re-reads files the saving is smaller.
-- **On the author's last 30 days** (2026-11-29): 50 sessions, $459–712 at API prices, 18–34% less on paper.
+- **On the author's last 30 days** (2026-11-29): 50 sessions, $459 at API prices; about 15% less on paper at the prices Claude Code is billed with output counted, up to about 25% in theory (every cache write billed at the 5-minute price, output left out). Recalculated on 2026-11-30; the tool itself still prints a wider range from two price sets.
 - **What it reads and sends**: it reads `~/.claude/projects/*/*.jsonl` and sends or saves nothing.
 
 ## Quick start
