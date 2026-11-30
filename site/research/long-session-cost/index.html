@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Where the cost of a long AI coding session goes — baton research</title>
+<meta name="description" content="In 60 of the author's Claude Code sessions, context per call grew from 67K to 289K tokens by the 100th call, and 85% of the cost came after it had doubled. What that means for when to start a new session.">
+<link rel="canonical" href="https://sulabo.github.io/baton/research/long-session-cost/">
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="baton">
+<meta property="og:url" content="https://sulabo.github.io/baton/research/long-session-cost/">
+<meta property="og:title" content="Where the cost of a long AI coding session goes">
+<meta property="og:description" content="Context per call grew from 67K to 289K tokens by the 100th call, and 85% of the cost came after it had doubled. Data from 60 of the author's sessions.">
+<meta property="og:image" content="https://sulabo.github.io/baton/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zilla+Slab:wght@400;600&family=Hanken+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="../research.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "Where the cost of a long AI coding session goes",
+  "description": "In 60 of the author's Claude Code sessions, context per call grew from 67K to 289K tokens by the 100th call, and 85% of the cost came after it had doubled.",
+  "datePublished": "2026-11-30",
+  "dateModified": "2026-11-30",
+  "inLanguage": "en",
+  "url": "https://sulabo.github.io/baton/research/long-session-cost/",
+  "author": { "@type": "Person", "name": "sulabo", "url": "https://github.com/sulabo" },
+  "publisher": { "@type": "Organization", "name": "baton", "url": "https://sulabo.github.io/baton/" },
+  "isPartOf": { "@type": "CollectionPage", "name": "baton research", "url": "https://sulabo.github.io/baton/research/" },
+  "isBasedOn": "https://github.com/sulabo/baton/blob/main/docs/research/LOOP_PLAN.md",
+  "about": ["Claude Code", "context window", "token cost", "session handoff"]
+}
+</script>
+</head>
+<body>
+
+<header class="gutter">
+  <div class="top">
+    <a class="wordmark" href="../../" aria-label="baton home"><svg viewBox="0 0 100 50" aria-hidden="true"><path d="M66.87 12.32 C67.41 12.12 67.95 11.93 68.51 11.77 C69.07 11.60 69.64 11.45 70.21 11.33 C70.79 11.20 71.38 11.10 71.98 11.02 C72.58 10.95 73.18 10.89 73.80 10.87 C74.41 10.85 75.03 10.85 75.66 10.89 C76.28 10.93 76.91 11.00 77.54 11.11 C78.16 11.22 78.80 11.36 79.42 11.55 C80.04 11.73 80.66 11.95 81.27 12.21 C81.87 12.47 82.47 12.77 83.05 13.11 C83.63 13.46 84.19 13.84 84.72 14.27 C85.25 14.69 85.77 15.16 86.24 15.66 C86.71 16.16 87.16 16.70 87.56 17.28 C87.95 17.85 88.32 18.46 88.63 19.09 C88.93 19.72 89.20 20.39 89.41 21.07" fill="none" stroke="var(--accent)" stroke-width="8" stroke-linecap="round"/><path d="M89.41 28.93 C89.09 29.98 88.62 31.01 88.06 31.94 C87.51 32.87 86.82 33.74 86.08 34.51 C85.34 35.27 84.49 35.95 83.62 36.53 C82.75 37.10 81.81 37.58 80.86 37.96 C79.92 38.34 78.93 38.61 77.96 38.81 C76.99 39.01 76.00 39.10 75.03 39.13 C74.07 39.17 73.11 39.11 72.18 39.00 C71.25 38.90 70.33 38.71 69.45 38.49 C68.57 38.27 67.71 37.99 66.88 37.68 C66.04 37.37 65.24 37.01 64.47 36.62 C63.69 36.24 62.94 35.82 62.22 35.39 C61.49 34.95 60.79 34.49 60.11 34.01 C59.43 33.54 58.78 33.04 58.14 32.54 C57.50 32.03 56.88 31.51 56.27 30.98 C55.66 30.46 55.07 29.92 54.49 29.38 C53.90 28.84 53.33 28.29 52.77 27.74 C52.20 27.19 51.64 26.64 51.08 26.08 C50.53 25.53 49.97 24.97 49.42 24.42 C48.86 23.86 48.30 23.31 47.74 22.75 C47.18 22.20 46.61 21.65 46.03 21.11 C45.46 20.57 44.87 20.02 44.27 19.49 C43.67 18.96 43.06 18.44 42.43 17.92 C41.80 17.41 41.16 16.91 40.49 16.42 C39.83 15.94 39.14 15.46 38.43 15.01 C37.72 14.56 36.99 14.13 36.23 13.73 C35.46 13.33 34.68 12.95 33.86 12.62 C33.05 12.28 32.21 11.97 31.34 11.72 C30.47 11.47 29.57 11.26 28.66 11.11 C27.74 10.97 26.79 10.87 25.83 10.86 C24.88 10.85 23.90 10.90 22.92 11.04 C21.95 11.18 20.96 11.40 20.00 11.73 C19.04 12.05 18.08 12.46 17.18 12.98 C16.28 13.50 15.40 14.12 14.62 14.83 C13.83 15.53 13.09 16.35 12.47 17.24 C11.85 18.12 11.31 19.11 10.92 20.13 C10.53 21.14 10.24 22.25 10.10 23.34 C9.97 24.43 9.97 25.57 10.10 26.66 C10.24 27.75 10.52 28.86 10.92 29.87 C11.31 30.89 11.85 31.88 12.47 32.76 C13.09 33.65 13.83 34.46 14.61 35.17 C15.40 35.88 16.28 36.50 17.18 37.02 C18.08 37.54 19.04 37.95 20.00 38.27 C20.96 38.60 21.95 38.82 22.92 38.96 C23.89 39.10 24.88 39.15 25.83 39.14 C26.79 39.13 27.74 39.03 28.65 38.89 C29.57 38.74 30.47 38.53 31.34 38.28 C32.21 38.03 33.05 37.72 33.86 37.38 C34.68 37.05 35.46 36.67 36.23 36.27 C36.99 35.87 37.72 35.44 38.43 34.99 C39.14 34.54 39.82 34.06 40.49 33.58 C41.16 33.09 41.80 32.59 42.43 32.08 C43.06 31.56 43.67 31.04 44.27 30.51 C44.87 29.98 45.45 29.43 46.03 28.89 C46.61 28.35 47.18 27.80 47.74 27.25 C48.30 26.69 48.86 26.14 49.42 25.58 C49.97 25.03 50.53 24.47 51.08 23.92 C51.64 23.36 52.20 22.81 52.77 22.26 C53.33 21.71 53.90 21.16 54.49 20.62 C55.07 20.08 55.66 19.54 56.27 19.02 C56.88 18.49 57.50 17.97 58.14 17.47 C58.78 16.96 59.43 16.46 60.11 15.99 C60.79 15.51 61.49 15.05 62.22 14.61 C62.94 14.18 63.69 13.76 64.47 13.38 C65.24 12.99 66.04 12.63 66.87 12.32" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>baton</a>
+    <a class="top-link" href="https://github.com/sulabo/baton">GitHub</a>
+  </div>
+</header>
+
+<main class="gutter">
+  <article>
+    <div class="col report-head">
+      <p class="crumb"><a href="../">Research</a> · Cost</p>
+      <h1>Where the cost of a long AI coding session goes</h1>
+      <p class="dek">Every model call re-sends the whole conversation. We looked at the author's own Claude Code logs to see how fast that grows, which calls pay for it, and when starting a new session would have been cheaper.</p>
+      <p class="meta"><span><b>Published</b> <time datetime="2026-11-30">2026-11-30</time></span><span><b>Data</b> the author's sessions, <span class="nw">2026-08-31 to 11-29</span></span><span><b>Cost to run</b> $0 (log reading only)</span></p>
+    </div>
+
+    <div class="col">
+      <section class="summary" aria-labelledby="sum-title">
+        <h2 id="sum-title">Summary</h2>
+        <ul>
+          <li>In 60 sessions, the median context per call grew from <strong>66,740 tokens</strong> at the 1st call to <strong>289,086</strong> at the 100th.</li>
+          <li><strong>85.1%</strong> of the cost came from calls made after the context had passed twice its size at the first call. The first five calls were 2.8%.</li>
+          <li>About half of the growth (<strong>52.8%</strong>) came right after Bash commands.</li>
+          <li>A recount on 50 later sessions put the point to switch at <strong>250K tokens</strong>. From there, switching would have been cheaper in 64% of the sessions that got that far, even on the less favourable prices.</li>
+          <li>On the last 30 days, <code>/cost-check</code> puts the saving at <strong>18–34% on paper</strong>. The saving in real use has not been measured.</li>
+        </ul>
+      </section>
+
+      <div class="prose">
+        <h2>The question</h2>
+        <p>A model does not remember the conversation between calls. Each time it answers, the client sends everything again: the system prompt, the files it read, every command output, every earlier reply. Prompt caching makes the repeated part cheaper, but not free. So a session gets more expensive per call the longer it runs.</p>
+        <p>We wanted three numbers from real use, not from a benchmark: how fast the context grows, how much of the cost lands in the late, heavy calls, and whether moving to a new session at some size would have paid for the cost of writing a handoff.</p>
+
+        <h2>Data and method</h2>
+        <p>The data is the author's own Claude Code session logs (<code>~/.claude/projects/*/*.jsonl</code>). Nothing was run against a model, so the study cost nothing.</p>
+        <ul>
+          <li><strong>Sessions:</strong> interactive sessions from 2026-08-31 to 09-30 with 20 or more model calls, main conversation only. That gave 60 sessions.</li>
+          <li><strong>Context of a call:</strong> its input tokens plus cache-write tokens plus cache-read tokens, in other words everything the model read for that call.</li>
+          <li><strong>Cost weights:</strong> API price ratios, with input 1, cache write 1.25, cache read 0.1 and output 5. How subscription limits count cache reads is not public, so this is the API view, not the bill.</li>
+        </ul>
+
+        <h2>Context keeps growing inside a session</h2>
+        <p>The median session read about 67K tokens on its first call. By the 50th call it read 192K, and by the 100th 289K. Fewer sessions run that long, so the later points rest on fewer sessions (37 reached the 100th call, 11 the 200th).</p>
+      </div>
+
+      <figure class="fig" aria-labelledby="f1-title">
+        <p class="fig-title" id="f1-title">Figure 1. Median context per model call <span>· tokens, by call number</span></p>
+        <div class="line-chart">
+          <div class="y-labels" aria-hidden="true">
+            <span style="top:0%">500K</span><span style="top:20%">400K</span><span style="top:40%">300K</span><span style="top:60%">200K</span><span style="top:80%">100K</span><span style="top:100%">0</span>
+          </div>
+          <div class="plot">
+            <span class="grid-y" style="top:0%"></span><span class="grid-y" style="top:20%"></span><span class="grid-y" style="top:40%"></span><span class="grid-y" style="top:60%"></span><span class="grid-y" style="top:80%"></span><span class="grid-y base" style="top:100%"></span>
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+              <line class="ref" x1="0" y1="73.3" x2="100" y2="73.3" vector-effect="non-scaling-stroke"/>
+              <polyline class="series" points="0.5,86.65 5,79.93 12.5,72.59 25,61.62 50,42.18 100,9.72" vector-effect="non-scaling-stroke"/>
+            </svg>
+            <span class="ref-label" style="top:73.3%">2× the median 1st call</span>
+            <span class="pt edge-l" style="left:0.5%;top:86.65%" tabindex="0" aria-label="1st call: 66,740 tokens, 60 sessions"><span class="tip">1st call · 66,740 · n=60</span></span>
+            <span class="pt" style="left:5%;top:79.93%" tabindex="0" aria-label="10th call: 100,326 tokens"><span class="tip">10th call · 100,326</span></span>
+            <span class="pt" style="left:12.5%;top:72.59%" tabindex="0" aria-label="25th call: 137,034 tokens"><span class="tip">25th call · 137,034</span></span>
+            <span class="pt" style="left:25%;top:61.62%" tabindex="0" aria-label="50th call: 191,901 tokens"><span class="tip">50th call · 191,901</span></span>
+            <span class="pt is-small" style="left:50%;top:42.18%" tabindex="0" aria-label="100th call: 289,086 tokens, 37 sessions"><span class="tip">100th call · 289,086 · n=37</span></span>
+            <span class="pt is-small edge-r" style="left:100%;top:9.72%" tabindex="0" aria-label="200th call: 451,415 tokens, 11 sessions"><span class="tip">200th call · 451,415 · n=11</span></span>
+            <span class="val" style="left:calc(0.5% + 10px);top:calc(86.65% + 10px)">67K</span>
+            <span class="val hide-sm" style="left:calc(25% - 14px);top:calc(61.62% - 32px)">192K</span>
+            <span class="val" style="left:calc(50% - 16px);top:calc(42.18% - 32px)">289K<small>n=37</small></span>
+            <span class="val" style="right:0;top:calc(9.72% - 34px)">451K<small>n=11</small></span>
+          </div>
+          <div class="x-labels" aria-hidden="true">
+            <span style="left:0.5%">1st</span><span style="left:25%">50th</span><span style="left:50%">100th</span><span class="hide-sm" style="left:75%">150th</span><span style="left:100%">200th</span>
+          </div>
+        </div>
+        <figcaption>60 sessions with 20 or more calls, main conversation only, 2026-08-31 to 09-30. Hollow points rest on fewer sessions. The dashed line is twice the median first call; the 85% figure below uses each session's own first call.</figcaption>
+        <details class="numbers">
+          <summary>Show the numbers</summary>
+          <div class="table-wrap"><table>
+            <thead><tr><th scope="col">Call</th><th scope="col">Median context (tokens)</th><th scope="col">Sessions</th></tr></thead>
+            <tbody>
+              <tr><td>1st</td><td>66,740</td><td>60</td></tr>
+              <tr><td>10th</td><td>100,326</td><td><span class="d">—</span></td></tr>
+              <tr><td>25th</td><td>137,034</td><td><span class="d">—</span></td></tr>
+              <tr><td>50th</td><td>191,901</td><td><span class="d">—</span></td></tr>
+              <tr><td>100th</td><td>289,086</td><td>37</td></tr>
+              <tr><td>200th</td><td>451,415</td><td>11</td></tr>
+            </tbody>
+          </table></div>
+        </details>
+      </figure>
+
+      <div class="prose">
+        <h2>Most of the cost comes late</h2>
+        <p>We split each session at the first call whose context had passed twice that session's first call. The calls after that point made up 89.0% of the session tokens and, weighted by price, <strong>85.1% of the cost</strong>. The first five calls, where a new session works out where things stand, were 1.6% of the tokens and 2.8% of the cost.</p>
+        <p>That changes where it pays to look. Making the start of a session leaner can win back a few percent at most. Most of the money goes on re-reading the history a long session has built up.</p>
+      </div>
+
+      <figure class="fig" aria-labelledby="f2-title">
+        <p class="fig-title" id="f2-title">Figure 2. Share of the cost <span>· weighted by API prices</span></p>
+        <div class="pair">
+          <div><p class="n">2.8%</p><p>First five calls of each session</p></div>
+          <div><p class="n">85.1%</p><p>Calls after the context passed twice the session's first call</p></div>
+        </div>
+        <figcaption>Same 60 sessions. The two groups are not the whole session; the calls in between make up the rest.</figcaption>
+      </figure>
+
+      <div class="prose">
+        <h2>What makes it grow</h2>
+        <p>Next we gave each call's growth (the context of the next call minus this one) to the tool this call used. Bash commands account for just over half: 5,129 Bash calls added 2,162 tokens each on average. Command output stays in the conversation and is read again on every later call.</p>
+      </div>
+
+      <figure class="fig" aria-labelledby="f3-title">
+        <p class="fig-title" id="f3-title">Figure 3. Context growth by the tool used just before <span>· share of 21.0M tokens of growth</span></p>
+        <div class="bars">
+          <span class="k">Bash</span><span class="bar is-focus"><i style="--v:100%"></i></span><span class="v">52.8%</span>
+          <span class="k">No tool / new prompt</span><span class="bar"><i style="--v:18.94%"></i></span><span class="v">10.0%</span>
+          <span class="k">Read</span><span class="bar"><i style="--v:18.75%"></i></span><span class="v">9.9%</span>
+          <span class="k">Write</span><span class="bar"><i style="--v:14.39%"></i></span><span class="v">7.6%</span>
+          <span class="k">Several tools</span><span class="bar"><i style="--v:8.9%"></i></span><span class="v">4.7%</span>
+          <span class="k">Edit</span><span class="bar"><i style="--v:6.82%"></i></span><span class="v">3.6%</span>
+          <span class="k">Browser tools</span><span class="bar"><i style="--v:5.87%"></i></span><span class="v">3.1%</span>
+          <span class="k">Asking the user</span><span class="bar"><i style="--v:5.49%"></i></span><span class="v">2.9%</span>
+          <span class="k">Agent</span><span class="bar"><i style="--v:2.84%"></i></span><span class="v">1.5%</span>
+        </div>
+        <figcaption>Same 60 sessions. Growth is credited to the tool of the call just before, so hook text and system notices are mixed in. Smaller categories are left out, so the bars add up to 96.1%. Context went down between calls 32 times (compaction and the like).</figcaption>
+      </figure>
+
+      <div class="prose">
+        <h2>When would a new session have been cheaper?</h2>
+        <p>Moving to a new session is not free. Someone has to write the handoff, which means reading the long context several more times, and the new session needs a few calls to get going. So we replayed 50 later sessions (from 2026-10-01, 20 or more calls, up to their first compaction) with a rule: once a call's context passes a threshold, write a handoff there and continue in a new session.</p>
+        <ul>
+          <li><strong>Writing the handoff</strong> is six reads of the context at that point plus a fixed part, set so a write at 230K costs $0.69. That matches what handoff writes cost in our <a href="https://github.com/sulabo/baton/blob/main/docs/research/compact-vs-handoff.md">handoff and <code>/compact</code> runs</a>.</li>
+          <li><strong>The new session</strong> starts with the old first context plus a 4,000-token handoff, takes 3 calls to get going, and then does the same work in the same order.</li>
+          <li><strong>Two price sets</strong>, because the answer depends on how cache reads are priced: prices fitted to our experiment runs (cache read $0.201 and one-hour cache write $8.00 per million tokens) and standard price ratios (cache read $0.396, five-minute cache write $4.95).</li>
+        </ul>
+      </div>
+
+      <figure class="fig" aria-labelledby="t1-title">
+        <p class="fig-title" id="t1-title">Table 1. Sessions where switching would have been cheaper <span>· with the median gain per session</span></p>
+        <div class="table-wrap"><table>
+          <thead><tr><th scope="col">Threshold (context of a call)</th><th scope="col">Sessions that got that far</th><th scope="col">Cheaper, fitted prices</th><th scope="col">Cheaper, standard ratios</th></tr></thead>
+          <tbody>
+            <tr><td>150K</td><td>45</td><td>24% <span class="d">(−$1.05)</span></td><td>51% <span class="d">(+$0.07)</span></td></tr>
+            <tr><td>200K</td><td>35</td><td>44% <span class="d">(−$0.53)</span></td><td>62%</td></tr>
+            <tr class="is-focus"><td>250K</td><td>25</td><td>64% <span class="d">(+$1.37)</span></td><td>84% <span class="d">(+$5.63)</span></td></tr>
+            <tr><td>300K</td><td>22</td><td>68% <span class="d">(+$2.33)</span></td><td>82% <span class="d">(+$6.56)</span></td></tr>
+            <tr><td>350K</td><td>19</td><td>84% <span class="d">(+$1.35)</span></td><td>89% <span class="d">(+$4.95)</span></td></tr>
+            <tr><td>400K</td><td>17</td><td>71% <span class="d">(+$0.40)</span></td><td>88% <span class="d">(+$2.27)</span></td></tr>
+            <tr class="is-focus"><td>450K</td><td>15</td><td>60% <span class="d">(+$1.77)</span></td><td>67% <span class="d">(+$5.05)</span></td></tr>
+            <tr><td>500K</td><td>10</td><td>80% <span class="d">(+$3.64)</span></td><td>90% <span class="d">(+$8.54)</span></td></tr>
+          </tbody>
+        </table></div>
+        <figcaption>50 sessions, 2026-10-01 to 11-25, calculated on 2026-11-25. The fitted-price percentages are from the first calculation; the session counts and the standard-ratio medians are from a same-day re-run. A minus sign is a loss. The source gives no median for the 200K row on standard ratios. Re-running the same day moved two rows a little as live sessions grew (200K: 43% (−$0.65) and 60% (+$1.54); the 150K median: −$1.07); rows from 250K up came out the same both times. <b>Highlighted rows</b> are the two thresholds baton uses by default.</figcaption>
+      </figure>
+
+      <div class="prose">
+        <p>At 150K, switching lost money in three of four sessions on the fitted prices. From 250K it started to win in most of the sessions that got that far. That is why baton's first context threshold is 250K tokens. The second, 450K, is where the author felt a 1M-token window getting heavy, and the table backs it as well.</p>
+        <p>An earlier estimate, from 2026-09-30, put the saving at 35–45%. It left out the cost of writing the handoff, and it is withdrawn.</p>
+
+        <h2>The same rule on the last 30 days</h2>
+        <p><code>/cost-check</code> (baton 1.1.1) runs this replay on anyone's own logs. On the author's last 30 days, on 2026-11-29, it found 50 sessions that cost <strong>$459–712 at API prices</strong>, and <strong>18–34% less on paper</strong> had each one moved to a new session past 250K tokens. The range comes from the two price sets. It is a calculation on past records, not a measurement.</p>
+        <p>You can run it on your own records. It reads only your local logs and sends nothing: <code>/cost-check</code> inside Claude Code, or <code>python3 lib/cost_check.py</code> from a clone of the repository. The <a href="https://github.com/sulabo/baton/blob/main/docs/GUIDE.md#cost-check-your-last-30-days-with-the-rule-applied">guide</a> lists every assumption it prints.</p>
+
+        <h2>Limitations</h2>
+        <ul>
+          <li><strong>One person's sessions.</strong> Long agent sessions with many Bash commands. Someone who works in short sessions will see less growth.</li>
+          <li><strong>Growth by tool is approximate.</strong> It is credited to the tool of the call just before, so hook text and system notices are counted with it.</li>
+          <li><strong>Not everything is counted.</strong> Subagent tokens are left out everywhere. The replay also leaves out output tokens, and it cannot see success rates or rework.</li>
+          <li><strong>The replay assumes the same work after a switch.</strong> If the new session re-reads files, the saving is smaller.</li>
+          <li><strong>A 1M-token window.</strong> These sessions ran in a 1M window. In a 200K window, Claude Code compacts before 250K, and whether switching earlier pays off there was not measured. At 150K it was usually a loss on the fitted prices.</li>
+          <li><strong>API prices, not the bill.</strong> On a subscription you pay a flat fee, and how its limits count cache reads is not public.</li>
+        </ul>
+
+        <h2>What's next</h2>
+        <p>The open question is the real saving: the same comparison on sessions run with the rule switched on, rather than on paper.</p>
+
+        <h2>Related work</h2>
+        <ul class="refs">
+          <li><a href="https://www.trychroma.com/research/context-rot">Context Rot</a><span>Chroma, 2025. Across the models tested, answers were better with a focused prompt of about 300 tokens of relevant history than with the full ~113K conversation. A long context costs more and can also answer worse.</span></li>
+          <li><a href="https://www.anthropic.com/research/harness-design-long-running-apps">Harness design for long-running apps</a><span>Anthropic, 2026. Their long-running harness cleared the context and started a fresh agent with a structured handoff, because "a reset provides a clean slate" in a way compaction does not. With a later model they dropped the resets.</span></li>
+          <li><a href="https://code.claude.com/docs/en/best-practices">Claude Code best practices</a><span>Anthropic. Suggests <code>/clear</code> between unrelated tasks, so a new task doesn't keep paying for the previous one's history.</span></li>
+        </ul>
+
+        <h2>Sources</h2>
+        <ul class="refs">
+          <li><a href="https://github.com/sulabo/baton/blob/main/docs/research/LOOP_PLAN.md#L476">Where the tokens go, and the switch recount</a><span>docs/research/LOOP_PLAN.md, results of 2026-09-30 and 2026-11-25 (in Korean).</span></li>
+          <li><a href="https://github.com/sulabo/baton/blob/main/observer/research/split_sim.py">split_sim.py</a><span>The replay behind Table 1 and <code>/cost-check</code>, with its tests.</span></li>
+          <li><a href="https://github.com/sulabo/baton/blob/main/lib/cost_check.py">cost_check.py</a><span>The <code>/cost-check</code> command.</span></li>
+        </ul>
+      </div>
+
+      <nav class="next" aria-label="More research">
+        <a href="../">← All research</a>
+        <a href="https://github.com/sulabo/baton/blob/main/README.md#what-changed-with-baton">Results table in the README →</a>
+      </nav>
+    </div>
+  </article>
+</main>
+
+<footer class="foot gutter">
+  <p><span>baton</span><a href="../../">Home</a><a href="../">Research</a><a href="https://github.com/sulabo/baton">GitHub</a><a href="https://github.com/sulabo/baton/blob/main/LICENSE">MIT License</a><a href="mailto:msw0922@gmail.com">Contact</a></p>
+</footer>
+
+</body>
+</html>
