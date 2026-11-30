@@ -9,8 +9,9 @@ the plugin path when it loads this file; don't replace it with a shell variable.
 
 Reply in the user's language. The script prints in English or Korean (`BATON_LANG`, then the system locale).
 
-1. Pass the result on as it is, **with the assumptions block and the last line** (the records never leave this
-   computer). Don't drop the assumptions to make it shorter.
+1. Pass the result on as it is, **with the assumptions block, the line saying the records never leave this
+   computer, and the next-step line after it** (install, or the team-version issue). Don't drop the assumptions to make
+   it shorter, and don't add to the next-step line.
 2. Call it what the script calls it: a calculation, not a measurement. Keep the script's direction: "less on paper" or
    "more on paper" (계산상 줄어든다 / 더 든다). Never say "baton saved" or "you will save".
 3. If it counted 0 sessions, that is "could not count", not "nothing was spent": point to the folder and the options it

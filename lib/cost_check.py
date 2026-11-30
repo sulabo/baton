@@ -74,6 +74,26 @@ def check(days=30, tokens=250_000, min_calls=20, today=None):
             "after": [sum(t for t, _ in runs[0]) + out_dollars, sum(t for t, _ in runs[1])]}
 
 
+TEAM_ISSUE = "https://github.com/sulabo/baton/issues/52"
+
+
+def installed(here=HERE):
+    """플러그인으로 설치돼 돌고 있는가(Claude Code·Codex는 플러그인을 ~/.claude/plugins·~/.codex/plugins 아래에 둔다). 저장소 클론이면 False."""
+    parts = os.path.normpath(here).split(os.sep)
+    return "plugins" in parts and any(p in (".claude", ".codex") for p in parts)
+
+
+def next_step(ko, is_installed):
+    """결과를 낸 실행의 맨 끝 한 줄 — 다음 단계 안내. 가격은 말하지 않는다. 오류·0건 출력에는 붙이지 않는다(2026-11-30 소유자 결정)."""
+    if is_installed:
+        return (f"팀 버전을 쓰고 싶으면 이슈 #52에 👍를 남겨 주세요: {TEAM_ISSUE}" if ko else
+                f"Would you use a team version? Give issue #52 a 👍: {TEAM_ISSUE}")
+    return ("이 규칙을 쓰려면 Claude Code에서 /plugin marketplace add sulabo/baton, 이어서 /plugin install baton@baton. "
+            f"팀 버전을 쓰고 싶으면 이슈 #52에 👍: {TEAM_ISSUE}" if ko else
+            "To use this rule, install baton in Claude Code: /plugin marketplace add sulabo/baton, then /plugin install baton@baton. "
+            f"Would you use a team version? Give issue #52 a 👍: {TEAM_ISSUE}")
+
+
 def money(x):
     return f"${x:,.0f}"
 
@@ -86,7 +106,7 @@ def change(saved, ko):
     return f"계산상 {pct}% 줄어든다" if ko else f"{pct}% less on paper"
 
 
-def report(r, days, tokens, min_calls, ko):
+def report(r, days, tokens, min_calls, ko, is_installed=None):
     # ponytail: usage_week.collect는 실험 폴더·claude -p를 날짜보다 먼저 거른다 — 그 제외 수는 전체 기간 값이라 보이지 않는다
     privacy = ("기록은 이 컴퓨터 밖으로 나가지 않는다: ~/.claude/projects의 세션 기록을 읽기만 하고, 아무것도 보내거나 저장하지 않는다."
                if ko else "Your records never leave this computer: this reads the session logs in ~/.claude/projects and "
@@ -155,6 +175,7 @@ def report(r, days, tokens, min_calls, ko):
                   "  - After a switch the same work is done in the same order. If the new session re-reads what the old one had read, "
                   "the saving is smaller.",
                   "", privacy]
+    lines.append(next_step(ko, installed() if is_installed is None else is_installed))
     return "\n".join(lines)
 
 
