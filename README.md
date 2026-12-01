@@ -30,8 +30,9 @@ Inside Claude Code (you need `git` and `python3`; for Codex, [see below](#instal
 Then:
 
 1. Run `/baton-doctor` in a new session to check that the repo is ready.
-2. Finish some work and say "write a handoff". Commit `HANDOFF.md`.
-3. In the next session, ask "where were we?".
+2. No handoff yet? Run `/seed` to draft one from the git record (branch, recent commits, uncommitted changes). Lines it guesses carry `[?]`.
+3. Finish some work and say "write a handoff". Commit `HANDOFF.md`.
+4. In the next session, ask "where were we?".
 
 > Version `1.1.1`. Every number below comes from one person's use.
 
