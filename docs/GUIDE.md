@@ -192,6 +192,7 @@ Instruction files such as `AGENTS.md` or `DECISIONS.md` don't go in `files=`. Th
 | `/baton-setup` | Tunes thresholds, a private-words block list and the output language from your own session history. Writes only what you pick |
 | `/baton-doctor` | Checks that this repo is ready: git, `CONCEPTS.md`, metadata lines, tracked handoff, `DECISIONS.md`, config. Shows the output language and where it came from, and warns when a personal skill with the same name as a plugin skill (such as `~/.claude/skills/handoff`) hides it |
 | `/baton-explain` | Shows what the rules decide for a prompt. Changes nothing |
+| `/seed` | Drafts `HANDOFF.md` from the git record: branch, recent commits, uncommitted changes. Guessed lines are marked `[?]`. Never overwrites an existing handoff |
 | `/cost-check` | Works out what your last 30 days of sessions cost at API prices, and how much less on paper had each moved to a fresh session past 250K tokens. Reads only |
 
 ### Tune it to your history (optional, once)
@@ -213,6 +214,16 @@ The default thresholds come from the author's history. `/baton-setup` runs the s
 - **On the author's last 30 days** (2026-11-29): 50 sessions, $459 at API prices; about 15% less on paper at the prices Claude Code is billed with output counted, up to about 25% in theory (every cache write billed at the 5-minute price, output left out). Recalculated on 2026-11-30 at the prices the tool now uses.
 - **What it reads and sends**: it reads `~/.claude/projects/*/*.jsonl` and sends or saves nothing.
 - **The last line**: after a result (not after an error or an empty count), one line says what to do next: how to install baton when you ran it from a clone, and the team-version interest issue (#52). No price.
+
+### Handoff draft: the first page
+
+`/seed` drafts `HANDOFF.md` from this repo's git record alone, so the first handoff doesn't start from a blank page.
+
+- **What it reads**: the branch, the last commit (subject and date), the commit count, the number of tracked files, uncommitted changes (changed and new files), and the files changed in the last 5 commits. Local git only; no network request.
+- **What it writes**: a draft with all 8 required sections. Values read from git are `[V]`; guessed lines (the goal, the current work) are `[?]`. Check each `[?]` and turn it into `[V]`.
+- **It never overwrites**: if `HANDOFF.md` already exists it is left as it is and the command says so. Use `--force` to replace it, or `--print` to see the draft without writing.
+- **Lines it leaves out**: any line with a secret, an absolute home path, or a word from the private-words list you picked in `/baton-setup`. It reports only how many.
+- **Without git**: it uses the folder's file names and modification times instead.
 
 ## Quick start
 

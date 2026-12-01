@@ -73,8 +73,9 @@ Inside Claude Code (you need `git` and `python3`):
 Then:
 
 1. Run `/baton-doctor` in a new session to check that the repo is ready.
-2. Finish some work and say "write a handoff". Commit `HANDOFF.md`.
-3. In the next session, ask "where were we?".
+2. No handoff yet? Run `/seed` to draft one from the git record (branch, recent commits, uncommitted changes). Lines it guesses carry `[?]`.
+3. Finish some work and say "write a handoff". Commit `HANDOFF.md`.
+4. In the next session, ask "where were we?".
 
 Messages are in Korean when your system locale is Korean, and in English otherwise. Set `BATON_LANG` to `en` or `ko` to choose ([Language](docs/GUIDE.md#language)).
 
