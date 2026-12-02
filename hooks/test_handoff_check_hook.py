@@ -904,6 +904,20 @@ class BashHandoffCheckTest(unittest.TestCase):
         self.assertTrue(os.path.exists(own))  # 다른 창의 Stop — 당겨 둔 시각이라 남는다
         self.assertTrue(os.path.exists(files["s1.json"]))
 
+    def test_old_gauge_state_is_pruned_at_stop(self):
+        # 상태 줄 게이지(lib/gauge.py)의 첫 호출 맥락 gauge/<sid>/first도 같은 규칙 — 30일 넘게 안 건드린 대화 것만 지운다
+        base = os.path.join(self.root, "cache", "baton", "gauge")
+        dirs = {n: os.path.join(base, n) for n in ("old-sid", "new-sid", "s1")}
+        for d in dirs.values():
+            os.makedirs(d)
+            with open(os.path.join(d, "first"), "w") as f:
+                f.write("70000")
+        stale = time.time() - 31 * 86400
+        for n in ("old-sid", "s1"):
+            os.utime(dirs[n], (stale, stale))
+        self.run_hook({"hook_event_name": "Stop", "session_id": "s1", "transcript_path": self.transcript})
+        self.assertEqual(sorted(os.listdir(base)), ["new-sid", "s1"])
+
     def test_bash_write_time_survives_an_overlapping_remember(self):
         # 리뷰 11-26: 기억 파일을 읽고-고쳐-쓰는 동안 겹친 Bash 훅(서브에이전트의 Bash)이 옛 내용으로 덮으면 bash_write_ts가 사라졌다
         self.session(1000)

@@ -214,6 +214,17 @@ is cheaper at that size wasn't measured (in the 1M-window sessions, 150K was usu
 `BATON_SPLIT_RATIOS` keeps the older rule (multiples of the first call's context) and its wording. Never suggest
 `/compact`. One Stop asks at most once, for both reasons together.
 
+## Context gauge
+
+`/baton-gauge` (`lib/gauge.py`) is a status line, not a hook: it never asks for a handoff. It shows the context as a
+% of the session's window (Claude Code's `used_percentage`, which counts input tokens) and, as an estimate, the tokens
+each call would read less after a handoff now: context now − (first-call context + 4K for the handoff). At or below
+first call + 24K (`MIN_GAIN`, the same rule as the Stop hook) it says there is nothing to gain yet instead of a number.
+It says "per call (est.)", never money saved. Only at 250K and up (`CLAIM_MIN`) does it add that a new conversation is
+usually cheaper by the author's recount; below that it makes no cost claim. With a 200K window the Stop hook's 250K
+rule never fires, so the gauge's % is the only size signal there. If the user asks whether to hand off, the gauge's
+line is the number to use; the decision stays theirs. Off: `BATON_GAUGE=off`.
+
 ## Promotion stops at a proposal
 
 The value of a decision record is not "what was decided" but **"why, and what was rejected"**. The rejected

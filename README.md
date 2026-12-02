@@ -136,6 +136,18 @@ Limits: the approval check reads command words only, so a script that reaches th
 
 New in 1.1.1. `/cost-check` reads your Claude Code session logs from the last 30 days and works out what they cost at API prices, and how much less (or more) on paper had each session moved to a fresh one past 250K tokens of context. It prints its assumptions with the result, and your records never leave your computer. On the author's last 30 days: 50 sessions, $459 at API prices; recalculated on 2026-11-30, about 15% less on paper at the prices Claude Code is billed with output counted, up to about 25% in theory (every cache write billed at the 5-minute price, output left out). Without the plugin: clone this repo and run `python3 lib/cost_check.py`. Details: [guide](docs/GUIDE.md#cost-check-your-last-30-days-with-the-rule-applied).
 
+## Context gauge: how full this conversation is
+
+`/baton-gauge` adds one line to Claude Code's status line. It shows the setting first and writes `~/.claude/settings.json` only after you say yes. A status line you already have stays, with the gauge on the next line.
+
+| It shows | Example | How |
+|---|---|---|
+| Context, as a share of this session's window | `context 31% (310K/1M tokens)` | Claude Code's own count. On a 200K window the 250K notice never fires (the conversation is compacted first), so this is the signal there |
+| Tokens each call would read less after a handoff now | `~236K fewer tokens per call (est.)` | Context now minus (the first call's context + 4K for the handoff). Until the context is 24K past the first call, it says there is nothing to gain yet |
+| The cost line | `a new conversation is usually cheaper from this size` | Only from 250K up, by the same recount of the author's sessions as the notice |
+
+It is an estimate of tokens re-read per call, not money saved: writing the handoff and the new session's first calls are not subtracted. Turn it off with `BATON_GAUGE=off`. Details: [guide](docs/GUIDE.md#context-gauge-how-full-this-conversation-is).
+
 ## When not to use it
 
 - **You keep one long conversation going.** `/compact` and `/resume` are built for that; baton is for starting a new session.

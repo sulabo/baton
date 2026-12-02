@@ -26,6 +26,10 @@ SWITCH_KEYS = ("BATON_SPLIT_NOTICE", "BATON_HANDOFF_INJECT", "BATON_CONCEPT_INJE
                "BATON_HANDOFF_NUDGE", "BATON_HANDOFF_AUTO", "BATON_OBSERVE", "BATON_DRIFT_NOTICE")
 SWITCH_VALUES = ("on", "off", "1", "0", "true", "false", "yes", "no")  # 훅의 on()/off()가 알아듣는 값
 MAX_BYTES = 1024 * 1024
+# 상태 줄 맥락 게이지(lib/gauge.py)의 끄기. 상태 줄은 git을 부르지 않으려고(저장소 절 키가 git을 부른다) 전역 절만 읽는다
+SCALAR_KEYS += ("BATON_GAUGE",)
+SWITCH_KEYS += ("BATON_GAUGE",)
+GLOBAL_ONLY += ("BATON_GAUGE",)
 _tops = {}    # 경로 → 저장소 절 키(프로세스 안 캐시)
 _loaded = {}  # 파일 서명 → 파싱 결과(프로세스 안 캐시)
 
