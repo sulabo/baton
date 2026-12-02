@@ -17,7 +17,11 @@ The handoff is overwritten every time, so each version is short-lived. But **wha
 If the same judgment was made three times over, it is not session state but a standing rule, and it belongs in
 `DECISIONS.md`, not `HANDOFF.md`. It means you are paying to make that judgment again every time.
 
-Past versions are not archived separately. **The git history is the archive.**
+Past versions are not archived separately. **The git history is the archive.** Reading past versions in full is not
+needed: `promote.sh` extracts the sections the review looks at.
+
+**When to use it.** When a piece of work is done, when the topic changes, or when the context feels about 70% full.
+For "review what to promote" on its own, the skill does step 1 only and reports.
 
 ## Why a write takes so few calls (1.0.3)
 
@@ -190,7 +194,8 @@ next version cannot see this one, and the promotion review does not work. The co
 When 3 or more files (`BATON_HANDOFF_NUDGE_FILES`) were edited since the last handoff, the baton Stop hook keeps your
 turn going once per session and asks you to write the handoff (`BATON_HANDOFF_AUTO`, on by default; not on Codex).
 This request only comes on Claude Code, where the save-time check runs by itself. There is no step 1 call on this
-path: the user did not ask for a promotion review or a commit.
+path: the user did not ask for a promotion review or a commit. Keep the update short: the changes made and the next
+actions matter most.
 
 The same hook also asks once when the context of a model call passes 250K tokens and again at 450K
 (`BATON_SPLIT_TOKENS`, `BATON_SPLIT_NOTICE`), but only at the end of a turn that did work after the handoff was last
@@ -214,6 +219,33 @@ is cheaper at that size wasn't measured (in the 1M-window sessions, 150K was usu
 `BATON_SPLIT_RATIOS` keeps the older rule (multiples of the first call's context) and its wording. Never suggest
 `/compact`. One Stop asks at most once, for both reasons together.
 
+**The line after an automatic write calls it a draft** (`BATON_HANDOFF_DRAFT`, on by default; owner decision
+2026-12-01). After the threshold sentences above, it adds that the handoff is saved but not committed, that the user
+can open `HANDOFF.md` and edit or delete lines, and that saying "confirm the handoff" (Korean: "인계서 확정") commits it
+as it is. With only the files-edited reason, it goes between "I updated the handoff." and the off-switch sentence.
+`BATON_HANDOFF_DRAFT=off` keeps the earlier line word for word. While `HANDOFF.md` has uncommitted changes (edited,
+staged or untracked; not an ignored file), the injection hook adds one line after the freshness line saying it is an
+unconfirmed draft that the person may not have reviewed. It says nothing when git can't be run, and it is left out
+when it would push the freshness line and itself past the freshness line's length cap, so the injection budget stays
+as it was (the freshness line already says "It has uncommitted edits." there), or when the person-edit note needs
+its room.
+
+## Confirming a draft
+
+The owner's reason for the draft step (2026-12-01): in the compact-vs-handoff experiments the next session followed
+both a compaction summary and a handoff (round 2: 10 of 10 correct in both arms, `docs/research/compact-vs-handoff-r3.md`).
+What a handoff has and a summary does not is that a person can read it, edit or delete lines, and keep their own
+sentences word for word. So an automatic write is a draft, and the person confirms it.
+
+"Confirm the handoff" commits the file as it is now. The skill does not rewrite or update it, because that would
+replace the person's edits with the agent's. It runs only the gated commit (`handoff: confirm`), so the checker still
+blocks secrets, home paths and size problems; it fixes only those and says what it changed. It does not restore
+dropped lines on this path. Deleted lines are already handled by the person-edit memory (`lib/person.py`): when the
+person types a prompt, the injection hook compares `HANDOFF.md` with the last AI-saved version and records the lines
+the person removed, and the dropped-lines warning (save-time check and the gate's checker) leaves those out. That
+memory can miss a deletion (for example when `BATON_HANDOFF_CHECK=off`, or when the person edited during the agent's
+turn), so on this path the skill changes nothing for any warning: the person saw the draft and confirmed it.
+
 ## Promotion stops at a proposal
 
 The value of a decision record is not "what was decided" but **"why, and what was rejected"**. The rejected
@@ -223,7 +255,9 @@ That is why the skill does not add entries on its own judgment, but does not sto
 owner says.
 
 The `- 관련:` (related) line is where the decision connects to the concept map — the `/ontology` skill reads it and
-works out which concepts need a re-check.
+works out which concepts need a re-check. Its format: other projects as `[[name]]` and direction / concepts it
+changes / evidence paths, or `없음` (none). When you are not sure a candidate is the same judgment as an earlier one,
+raise it anyway; the owner can reject it.
 
 ## Where HANDOFF ends and DECISIONS begins
 
