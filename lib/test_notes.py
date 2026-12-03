@@ -79,6 +79,18 @@ class RoundTripTest(unittest.TestCase):
         self.assertEqual(notes.to_concepts_md(ns), text)
         self.assertEqual(notes.check(ns), [])
 
+    def test_committed_map_is_built_from_notes(self):
+        """노트(concepts/)가 정본이고 CONCEPTS.md는 생성본이다(2026-12-04) — 노트만 고치고 build를 안 돌리면 여기서 걸린다."""
+        vault = os.path.join(HERE, "..", "concepts")
+        if not os.path.isdir(vault):
+            self.skipTest("concepts/ 없음")
+        with open(os.path.join(HERE, "..", "CONCEPTS.md"), encoding="utf-8", newline="") as fh:
+            text = fh.read()
+        ns = notes.read_dir(vault)
+        self.assertEqual(notes.to_concepts_md(ns), text,
+                         "CONCEPTS.md가 노트와 다르다 — python3 lib/notes.py build concepts > CONCEPTS.md")
+        self.assertEqual(notes.check(ns), [])
+
     def test_sample_round_trip_and_note_shape(self):
         ns = notes.to_notes(MAP)
         self.assertEqual(sorted(ns), sorted([S1, S2, notes.INDEX]))

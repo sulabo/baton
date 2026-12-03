@@ -6,3 +6,5 @@ __pycache__/
 # 로컬 전용(10-01 소유자 결정): 북극성 정본 원문, 다른 저장소의 커밋·프롬프트를 인용한 사례 모음
 docs/north-star/
 observer/research/cases.json
+# 옵시디언 화면 설정(사람마다 다르다) — 노트 볼트는 concepts/
+concepts/.obsidian/
