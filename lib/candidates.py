@@ -4,7 +4,7 @@
 결정론·비용 0. 이 저장소의 Claude Code 세션 기록에서 "사람 프롬프트 하나 → 그 턴에 고친 파일"을 모아 두 종류 후보를 낸다.
  - 별칭: 개념 C의 파일을 고친 턴인데 프롬프트가 C의 제목·별칭으로는 안 맞았다 → 그 프롬프트의 구절이 C의 별칭 후보.
  - 새 개념: 어느 개념에도 안 맞는 프롬프트 뒤에 어느 개념에도 없는 파일을 고쳤다 → 구절(이름 제안) + 그 파일 묶음.
-후보는 저장소 밖 캐시에만 쓴다. 프롬프트 원문은 남기지 않는다(구절만). CONCEPTS.md는 사람이 고른 별칭만 promote-alias로 쓴다.
+후보는 저장소 밖 캐시에만 쓴다. 프롬프트 원문은 남기지 않는다(구절만). CONCEPTS.md는 사람이 고른 별칭만 promote-alias로 쓴다(옆에 concepts/ 노트가 있으면 노트에 쓰고 지도를 다시 만든다).
 세션 기록 전체를 읽으므로 훅에서는 부르지 않는다.
 
   candidates.py scan [저장소 루트] [--json]          후보를 다시 만들어 캐시에 쓰고 보여 준다
@@ -15,7 +15,7 @@ import collections, getpass, glob, hashlib, json, os, re, sys, tempfile
 from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import compiler, concepts, config, handoff_check, i18n, rules
+import compiler, concepts, config, handoff_check, i18n, notes, rules
 
 VERSION = "candidates-v1"
 # 설계안 8절에서 데이터 보기 전에 고정한 값
@@ -56,6 +56,8 @@ MSG = {
                       "읽는 쪽이 어느 줄을 쓸지 어긋나므로 사람이 먼저 하나로 정리한다",
         "dup_alias": "개념 {num}에 이미 별칭 '{phrase}'가 있다", "no_cand": "캐시에 후보 {cid}가 없다 — scan을 먼저 돌린다",
         "promoted": "바꾼 메타 줄:\n", "dismissed": "버림: {label} — 다음 scan부터 안 낸다",
+        "stale_map": "{rel}이 노트({vault})로 만든 것과 다르다 — 손으로 고친 부분을 노트로 옮기고 notes.py build로 다시 만든 뒤 한다",
+        "no_note": "{vault}에 no가 {num}인 노트가 없다", "note_check": "별칭을 넣으면 노트 검사에 걸린다: {p}",
     },
     "en": {
         "usage": "  candidates.py scan [repo root] [--json]          rebuild the candidates, write them to the cache and show them\n"
@@ -93,6 +95,9 @@ MSG = {
                       " readers could use different lines, so a person should merge them into one first",
         "dup_alias": "Concept {num} already has the alias '{phrase}'", "no_cand": "No candidate {cid} in the cache — run scan first",
         "promoted": "Changed metadata line:\n", "dismissed": "Dismissed: {label} — later scans won't show it",
+        "stale_map": "{rel} differs from what the notes ({vault}) build — move hand edits into the notes, rebuild with"
+                     " notes.py build, then try again",
+        "no_note": "No note in {vault} has no: {num}", "note_check": "The alias would fail the notes check: {p}",
     },
 }
 
@@ -462,6 +467,9 @@ def promote_alias(repo, num, phrase, lang=None):
     path, rel = rules.concept_path(repo)
     if not path:
         raise ValueError(w["no_concepts"])
+    vault = os.path.join(os.path.dirname(path), "concepts")
+    if os.path.isfile(os.path.join(vault, notes.INDEX)):
+        return promote_note_alias(path, rel, vault, num, phrase, w)
     with open(path, encoding="utf-8", newline="") as fh:
         lines = fh.read().split("\n")
     lost = concepts.warnings(lines, concepts.lang_of(lang))
@@ -505,11 +513,17 @@ def promote_alias(repo, num, phrase, lang=None):
         key = "aliases" if line.startswith("- **Meta**") else "별칭"
         line = line.rstrip() + f" · {key}={phrase}"
     lines[idx] = line + cr
-    # 통째로 바꿔 쓴다 — 쓰다 멈춰도 지도가 반쯤 잘린 채 남지 않게. 권한은 원래 파일 것을 이어받는다
-    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".CONCEPTS.", suffix=".tmp")
+    write_whole(path, "\n".join(lines))
+    return line
+
+
+def write_whole(path, text):
+    """통째로 바꿔 쓴다 — 쓰다 멈춰도 파일이 반쯤 잘린 채 남지 않게. 권한은 원래 파일 것을 이어받는다."""
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix="." + os.path.splitext(os.path.basename(path))[0] + ".",
+                               suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
-            fh.write("\n".join(lines))
+            fh.write(text)
         os.chmod(tmp, os.stat(path).st_mode & 0o7777)
         os.replace(tmp, path)
     except BaseException:
@@ -518,7 +532,52 @@ def promote_alias(repo, num, phrase, lang=None):
         except OSError:
             pass
         raise
-    return line
+
+
+def promote_note_alias(path, rel, vault, num, phrase, w):
+    """노트가 정본인 저장소(CONCEPTS.md 옆 concepts/에 _색인.md, docs/CONCEPT_GRAPH.md 4절): 그 개념 노트의 머리 항목
+    aliases에 붙이고 CONCEPTS.md를 노트에서 다시 만든다. 반환: 다시 만든 지도의 그 개념 메타 줄."""
+    vrel = os.path.join(os.path.dirname(rel), "concepts")
+    ns = notes.read_dir(vault)
+    with open(path, encoding="utf-8", newline="") as fh:
+        current = fh.read()
+    # 생성본을 손으로 고쳤으면 다시 만들 때 그 내용이 사라진다 — 먼저 사람이 노트로 옮기게 한다
+    if notes.to_concepts_md(ns) != current:
+        raise ValueError(w["stale_map"].format(rel=rel, vault=vrel))
+    hit = next((n for n in notes.concept_notes(ns) if str(n["no"]) == str(num).strip()), None)  # no 겹침은 위에서 거절됨
+    if hit is None:
+        raise ValueError(w["no_note"].format(vault=vrel, num=num))
+    have = notes.as_list(hit["fm"].get("aliases", []))
+    if phrase.casefold() in {a.casefold() for a in have}:
+        raise ValueError(w["dup_alias"].format(num=num, phrase=phrase))
+    # 머리 항목의 aliases 한 항목(한 줄 꼴이든 옵시디언의 '- 항목' 꼴이든)만 바꾸고 나머지 줄은 그대로 둔다
+    lines = ns[hit["path"]].split("\n")
+    end = lines.index("---", 1)
+    new = "aliases: " + notes.dump(have + [phrase])
+    start = next((k for k in range(1, end) if (notes.FM_KEY.match(lines[k]) or [None, None])[1] == "aliases"), None)
+    if start is None:
+        lines.insert(end, new)
+    else:
+        stop = start + 1
+        while stop < end and notes.FM_ITEM.match(lines[stop]):
+            stop += 1
+        lines[start:stop] = [new]
+    after = dict(ns, **{hit["path"]: "\n".join(lines)})
+    built = notes.to_concepts_md(after)
+    before = set(notes.check(ns))
+    worse = [p for p in notes.check(after) if p not in before]  # 다른 노트의 제목·별칭과 겹치는 별칭 등
+    if worse:
+        raise ValueError(w["note_check"].format(p=worse[0]))
+    note_path = os.path.join(vault, *hit["path"].split("/"))
+    write_whole(note_path, after[hit["path"]])
+    try:
+        write_whole(path, built)
+    except BaseException:
+        write_whole(note_path, ns[hit["path"]])  # 지도를 못 쓰면 노트도 되돌린다 — 둘이 어긋난 채 남지 않게
+        raise
+    out = built.split("\n")
+    k = out.index("## %d. %s" % (hit["no"], hit["title"]))
+    return next(l for l in out[k:] if l.startswith(notes.META_PREFIX))
 
 
 def dismiss(repo, cid, lang=None):

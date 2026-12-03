@@ -14,4 +14,6 @@ Reply in the user's language. `fresh.sh` prints in English or Korean (`BATON_LAN
    - Not tracked, path gone and baseline lost each need a different response.
 4. If nothing needs a re-check, stop there. That is the complete report.
 
+If a fix follows and `concepts/` sits next to `CONCEPTS.md`, `CONCEPTS.md` is generated from those notes — edit the notes and run `python3 "${CLAUDE_PLUGIN_ROOT}/lib/notes.py" build concepts > CONCEPTS.md` (the `driftmap` skill explains).
+
 If `$ARGUMENTS` is given, use that path as the target.

@@ -14,7 +14,7 @@ from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import candidates, compiler, setup_scan, rules
+import candidates, compiler, notes, setup_scan, rules
 
 MAP = """# 개념
 
@@ -426,6 +426,97 @@ class Promote(Base):
             candidates.promote_alias(self.repo, "1", "체크포인트")  # 걸리지 않는 구절은 그대로 쓴다
             candidates.promote_alias(self.repo, "1", "Session Handoff 형식")  # 인계서 구조 검사(필수 절 등)는 별칭에 안 건다
         self.assertIn("· 별칭=체크포인트, Session Handoff 형식\n", self.read_map())
+
+
+class PromoteNotes(Base):
+    """CONCEPTS.md 옆에 concepts/(노트 볼트, _색인.md)가 있으면 노트가 정본이다 — 별칭은 노트 머리 항목에 넣고 지도는 다시 만든다."""
+    def setUp(self):
+        super().setUp()
+        text = MAP.replace("# 개념\n", "# 개념\n\n| # | 개념 | 상태 | 심각도 | 한 줄 |\n|---|---|---|---|---|\n"
+                                         "| 1 | 세이브 | 구현 | — | 세이브 |\n| 2 | 레벨 | 구현 | — | 레벨 |\n", 1)
+        ns = notes.to_notes(text, verify=False)
+        self.vault = self.p("concepts")
+        for rel, body in ns.items():
+            dest = os.path.join(self.vault, rel)
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            with open(dest, "w", encoding="utf-8", newline="") as fh:
+                fh.write(body)
+        self.built = notes.to_concepts_md(ns)
+        with open(self.p("CONCEPTS.md"), "w", encoding="utf-8", newline="") as fh:
+            fh.write(self.built)
+        self.save_note = os.path.join(self.vault, "src", "save", "세이브 — 저장과 불러오기.md")
+
+    def read(self, path):
+        with open(path, encoding="utf-8", newline="") as fh:
+            return fh.read()
+
+    def test_alias_goes_into_note_and_map_is_rebuilt(self):
+        line = candidates.promote_alias(self.repo, "1", "체크포인트")
+        self.assertIn('aliases: ["체크포인트"]\n', self.read(self.save_note))
+        candidates.promote_alias(self.repo, "2", "웨이브")
+        level = os.path.join(self.vault, "src", "level", "레벨 — 맵 구성.md")
+        self.assertIn('aliases: ["스테이지", "웨이브"]\n', self.read(level))
+        self.assertTrue(line.endswith("· 별칭=체크포인트"), line)
+        after = self.read(self.p("CONCEPTS.md"))
+        self.assertEqual(after, notes.to_concepts_md(notes.read_dir(self.vault)))   # 생성본 = 노트
+        self.assertEqual(compiler.graph(self.repo)["nodes"]["2"]["aliases"], ["스테이지", "웨이브"])
+        self.assertEqual([l for l in after.splitlines() if "메타" not in l],
+                         [l for l in self.built.splitlines() if "메타" not in l])
+        self.assertEqual([f for _, _, fs in os.walk(self.repo) for f in fs if f.endswith(".tmp")], [])
+
+    def test_obsidian_block_list_is_replaced_in_place(self):
+        text = self.read(self.save_note).replace("aliases: []", "aliases:\n  - 저장")
+        with open(self.save_note, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        with open(self.p("CONCEPTS.md"), "w", encoding="utf-8", newline="") as fh:
+            fh.write(notes.to_concepts_md(notes.read_dir(self.vault)))
+        candidates.promote_alias(self.repo, "1", "체크포인트")
+        note = self.read(self.save_note)
+        self.assertIn('aliases: ["저장", "체크포인트"]\nstatus:', note)
+        self.assertNotIn("  - 저장", note)
+
+    def test_refusals_change_nothing(self):
+        before = (self.read(self.save_note), self.read(self.p("CONCEPTS.md")))
+        for num, phrase in (("2", "스테이지"),          # 이미 있는 별칭
+                            ("1", "레벨 — 맵 구성"),     # 다른 노트 제목과 겹친다(노트 검사)
+                            ("9", "체크포인트"),          # 그 번호의 노트가 없다
+                            ("1", "개념 3 저장"),         # 가짜 간선
+                            ("1", "/home/someone 세이브")):  # 홈 경로
+            with self.assertRaises(ValueError, msg=phrase):
+                candidates.promote_alias(self.repo, num, phrase)
+        self.assertEqual((self.read(self.save_note), self.read(self.p("CONCEPTS.md"))), before)
+
+    def test_hand_edited_map_is_refused(self):
+        with open(self.p("CONCEPTS.md"), "a", encoding="utf-8") as fh:
+            fh.write("손으로 고친 줄\n")
+        with self.assertRaises(ValueError) as e:
+            candidates.promote_alias(self.repo, "1", "체크포인트")
+        self.assertIn("notes.py build", str(e.exception))
+        self.assertNotIn("체크포인트", self.read(self.save_note))
+
+    def test_map_write_failure_restores_note(self):
+        real = candidates.write_whole
+        calls = []
+
+        def flaky(path, text):
+            calls.append(path)
+            if path.endswith("CONCEPTS.md"):
+                raise OSError("디스크")
+            real(path, text)
+
+        before = self.read(self.save_note)
+        with mock.patch.object(candidates, "write_whole", side_effect=flaky):
+            with self.assertRaises(OSError):
+                candidates.promote_alias(self.repo, "1", "체크포인트")
+        self.assertEqual(self.read(self.save_note), before)
+        self.assertEqual(self.read(self.p("CONCEPTS.md")), self.built)
+        self.assertEqual(len(calls), 3)
+
+    def test_without_index_note_the_map_is_edited_directly(self):
+        os.remove(os.path.join(self.vault, notes.INDEX))
+        candidates.promote_alias(self.repo, "1", "체크포인트")
+        self.assertIn("· 별칭=체크포인트\n", self.read(self.p("CONCEPTS.md")))
+        self.assertNotIn("체크포인트", self.read(self.save_note))
 
 
 EN_MAP = """# Concepts
