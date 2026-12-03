@@ -216,9 +216,8 @@ html.lenis, html.lenis body { height: auto; }
 .big-num small { font-size: 0.42em; letter-spacing: -0.02em; color: var(--ink-3); }
 /* Cost picture: bar length is proportional to the value (289K = the whole track). Values sit in their own column so the dashed line never crosses them. The dashed line is 2x the first call (134K). */
 .cost { margin: 0; display: grid; gap: var(--space-6); min-width: 0; }
-.cost-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-4); }
-.cost-head b { font: 400 clamp(3.5rem, 2rem + 5vw, 6.5rem)/0.9 var(--font-display); letter-spacing: -0.04em; color: var(--ink); }
-.cost-head span { max-width: 15em; color: var(--ink-2); }
+.cost-head { margin: 0; max-width: 18em; font: 400 clamp(1.75rem, 1.2rem + 1.6vw, 2.5rem)/1.15 var(--font-display); letter-spacing: -0.025em; color: var(--ink); text-wrap: balance; }
+.cost-head b { font-weight: inherit; color: var(--accent); } /* one sentence at one size; only the key word in the accent */
 .cost-title { font: 600 var(--text-sm)/1.4 var(--font-ui); color: var(--ink-2); }
 .cost-plot { --x2: 46.4%; position: relative; display: grid; grid-template-columns: 4.25rem minmax(0, 1fr) 3.75rem; gap: var(--space-6) 12px; align-items: center; padding-top: 30px; }
 .cost-over { position: absolute; left: calc(4.25rem + 12px); right: calc(3.75rem + 12px); top: 0; bottom: -8px; pointer-events: none; }
@@ -505,7 +504,7 @@ html.lenis, html.lenis body { height: auto; }
   <section class="problem gutter" aria-labelledby="problem-title">
     <div class="container problem-inner" data-rise="120">
       <figure class="cost">
-        <p class="cost-head"><b>Most</b><span>of the cost came after the <span class="nw">conversation got long.</span></span></p>
+        <p class="cost-head"><b>Most</b> of the cost came after the <span class="nw">conversation got long.</span></p>
         <div>
           <p class="cost-title">What the AI re-reads every time</p>
           <div class="cost-plot">
