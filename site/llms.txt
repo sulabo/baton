@@ -109,4 +109,4 @@ Each report gives the question, the method, the numbers with their conditions, a
 
 ## Contact
 
-Bug reports and corrections: https://github.com/sulabo/baton/issues. There is no support email; the repository is the channel.
+Bug reports and corrections: https://github.com/sulabo/baton/issues. Questions, feedback, or trying `/cost-check` with a team: email msw0922@gmail.com.

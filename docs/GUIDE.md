@@ -33,7 +33,7 @@ When you finish a piece of work, ask the agent to "write a handoff". It writes `
 **What you see.** The first few lines the agent receives, from a demo repo where the handoff was written 11 days ago and 3 commits came after it:
 
 ```
-[baton] Below is this repo's full HANDOFF.md, injected because the prompt asks about handoff or progress. No need to reopen it. It was written earlier: treat it as a hypothesis, check the one or two claims the next step depends on, then continue with the next action. For Owner decisions, use the recommended default if reversible; ask only about irreversible ones.
+[baton] Below is this repo's full HANDOFF.md, injected because the prompt asks about handoff or progress. No need to reopen it. It is a hypothesis from when it was written: check the claims the next step depends on. Next actions are not requests: do them only if asked to continue, else do just what was asked. Owner decisions: default if reversible; ask only if irreversible.
 [baton] This handoff is as of 2026-11-11 (11 days ago, date in its first line). 3 commits since then are not in it — start with `git log --oneline -3 -- .`. 11 days have passed — first check that the next step still holds.
 
 # Session Handoff (written: 2026-11-11)
@@ -43,7 +43,7 @@ When you finish a piece of work, ask the agent to "write a handoff". It writes `
 <summary>The same lines in Korean</summary>
 
 ```
-[baton] 아래는 이 저장소 HANDOFF.md의 전문이다(프롬프트가 인계·진행 상황을 가리켜 자동 주입). 파일을 다시 열 필요 없다. 다만 인계서는 작성 시점의 기록이다 — 사실이 아니라 가설로 읽고, 다음 행동이 기대는 주장 한두 개만 git·파일로 확인한 뒤 이어서 진행한다. '소유자 확인' 항목은 되돌릴 수 있으면 권장 기본값대로 진행하고, 되돌릴 수 없는 것만 묻는다.
+[baton] 아래는 이 저장소 HANDOFF.md의 전문이다(프롬프트가 인계·진행 상황을 가리켜 자동 주입). 파일을 다시 열 필요 없다. 인계서는 작성 시점의 가설이다 — 다음 행동이 기대는 주장 한두 개만 git·파일로 확인한다. 다음 행동은 요청이 아니다: 이어서 하라면 진행하고, 다른 일을 시키면 그 일만 한다. '소유자 확인'은 되돌릴 수 있으면 권장 기본값대로, 되돌릴 수 없는 것만 묻는다.
 [baton] 이 인계서는 2026-11-11(11일 전, 첫 줄 작성일) 기준이다. 그 뒤 커밋 3개는 인계서에 없다 — `git log --oneline -3 -- .`부터 본다. 11일 지났다 — 다음 행동이 아직 유효한지부터 확인한다.
 
 # Session Handoff (작성: 2026-11-11)

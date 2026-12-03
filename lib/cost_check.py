@@ -81,6 +81,7 @@ def check(days=30, tokens=250_000, min_calls=20, today=None):
 
 
 TEAM_ISSUE = "https://github.com/sulabo/baton/issues/52"
+REPO = "github.com/sulabo/baton"
 
 
 def installed(here=HERE):
@@ -110,6 +111,16 @@ def change(saved, ko):
     if saved < 0:
         return f"계산상 {pct}% 더 든다" if ko else f"{pct}% more on paper"
     return f"계산상 {pct}% 줄어든다" if ko else f"{pct}% less on paper"
+
+
+def share_line(r, days, k, saved, ko):
+    """캡처해서 올리기 좋은 한 줄. 금액은 넣지 않는다(개인 지출이라 올리기 꺼린다) — 세션 수와 비율, '계산'이라는 말만."""
+    if ko:
+        return (f"공유용 한 줄: 지난 {days}일 Claude Code 세션 {r['counted']}개 중 {r['crossed']}개가 맥락 {k} 토큰을 넘었다. "
+                f"그때 새 세션으로 넘어갔다면 API 단가로 {change(saved, ko)}(측정 아님). baton /cost-check · {REPO}")
+    return (f"To share: {r['crossed']} of {r['counted']} Claude Code sessions in the last {days} days went past {k} tokens of "
+            f"context. Moving to a fresh session there comes to {change(saved, ko)} at API prices (a calculation, not a "
+            f"measurement). baton /cost-check · {REPO}")
 
 
 def report(r, days, tokens, min_calls, ko, is_installed=None):
@@ -144,6 +155,7 @@ def report(r, days, tokens, min_calls, ko, is_installed=None):
                   f"  맥락이 {k} 토큰을 넘은 세션이 없어 달라지는 몫도 없다(계산상 0%)"]
         if n:
             lines.append(f"  이론상 최대: 캐시 쓰기가 모두 5분 단가이고 출력을 빼면 {change(saved[1], ko)}")
+            lines += ["", share_line(r, days, k, saved[0], ko)]
         lines += ["", "가정",
                   f"  - API 단가 환산이다. 구독(Pro·Max)이면 실제 청구액이 아니다. 단가는 Opus 5.5 정가(100만 토큰당 캐시 읽기 ${p['read']:g},"
                   f" 캐시 쓰기 5분 ${p['write_5m']:g}·1시간 ${p['write_1h']:g}, 출력 ${p['output']:g})이고 모델과 상관없이 같다."
@@ -167,6 +179,7 @@ def report(r, days, tokens, min_calls, ko, is_installed=None):
         if n:
             lines.append(f"  In theory, at most: {change(saved[1], ko)} if every cache write were billed at the 5-minute price "
                          "and output left out")
+            lines += ["", share_line(r, days, k, saved[0], ko)]
         lines += ["", "Assumptions",
                   f"  - API prices, not your bill: on a subscription (Pro, Max) this is not what you pay. Opus 5.5 list prices per million "
                   f"tokens (cache read ${p['read']:g}, cache write ${p['write_5m']:g} for 5 minutes or ${p['write_1h']:g} for 1 hour, "
