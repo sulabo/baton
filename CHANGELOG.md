@@ -6,7 +6,7 @@
 ## [Unreleased]
 
 ### 바뀜
-- **이 저장소의 개념 지도는 이제 `concepts/` 폴더의 옵시디언 노트가 정본입니다**(소유자 결정 2026-12-04). 개념 하나가 노트 하나이고, `CONCEPTS.md`는 노트에서 `python3 lib/notes.py build concepts > CONCEPTS.md`로 만드는 파일이라 손으로 고치지 않습니다. 노트는 그 개념의 첫 파일이 있는 폴더에 놓입니다(첫 파일이 점 폴더나 저장소 맨 위에 있으면 `concepts/` 바로 아래). 이 저장소 지도는 `lib/` 9개, `hooks/` 4개, 맨 위 2개입니다. 노트와 `CONCEPTS.md`가 다르면 테스트가 실패합니다.
+- **이 저장소의 개념 지도는 이제 `concepts/` 폴더의 옵시디언 노트가 정본입니다**(소유자 결정 2026-12-04). 개념 하나가 노트 하나이고, `CONCEPTS.md`는 노트에서 `python3 lib/notes.py build concepts > CONCEPTS.md.new && mv CONCEPTS.md.new CONCEPTS.md`로 만드는 파일이라(만들다 실패해도 기존 지도가 비지 않게 임시 파일을 거칩니다) 손으로 고치지 않습니다. 노트는 그 개념의 첫 파일이 있는 폴더에 놓입니다(첫 파일이 점 폴더나 저장소 맨 위에 있으면 `concepts/` 바로 아래). 이 저장소 지도는 `lib/` 9개, `hooks/` 4개, 맨 위 2개입니다. 노트와 `CONCEPTS.md`가 다르면 테스트가 실패합니다.
   - 저장소에 `concepts/`(`_색인.md`가 든)가 있으면 `/drift`·driftmap 스킬은 노트를 고친 뒤 다시 만들라고 안내하고, 별칭 승격(`candidates.py promote-alias`)은 그 개념 노트의 `aliases`에 쓰고 `CONCEPTS.md`를 다시 만듭니다. 손으로 고친 `CONCEPTS.md`는 덮어쓰지 않고 거절합니다.
   - `concepts/`가 없는 다른 저장소는 바뀌는 것이 없습니다. `CONCEPTS.md`를 전처럼 직접 고치고, 별칭도 메타 줄에 씁니다.
 
