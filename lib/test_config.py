@@ -246,6 +246,9 @@ class EnglishConfigTest(ConfigFixture):
             self.assertEqual(config.invalid(k, v), want)
         self.assertIsNone(config.invalid("BATON_DRIFT_NOTICE", "off"))  # /baton-setup apply가 받는다(SCALAR_KEYS)
         self.assertIn("BATON_DRIFT_NOTICE", config.SCALAR_KEYS)
+        self.assertIsNone(config.invalid("BATON_HANDOFF_DRAFT", "off"))  # 초안 안내 끄기(12-01)
+        self.assertEqual(config.invalid("BATON_HANDOFF_DRAFT", "of"), "must be one of on/off/1/0/true/false/yes/no")
+        self.assertIn("BATON_HANDOFF_DRAFT", config.SCALAR_KEYS)
         self.assertEqual(config.invalid("BATON_LOG", "x", "ko"), "절대 경로여야 한다")
         self.assertIsNone(config.invalid("BATON_LANG", "EN", "ko"))
 

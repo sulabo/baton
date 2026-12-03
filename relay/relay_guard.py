@@ -22,6 +22,15 @@ relay-settings.json, verified in a real -p run first.
 """
 import fnmatch, json, os, re, shlex, sys, tempfile, time
 
+# P12: the reasons and the advice speak the run's language. The runner sets BATON_LANG for its child sessions (and LANG here
+# when it imports this module); without it (an old runner) they stay Korean as before.
+LANG = "en" if os.environ.get("BATON_LANG", "").strip().lower() == "en" else "ko"
+
+
+def L(ko, en):
+    return en if LANG == "en" else ko
+
+
 PUNCT = ";&|(){}!"
 KEYWORDS = {"if", "then", "else", "elif", "do", "while", "until", "!", "{", "fi", "done"}
 WRAP = {"rtk": set(), "env": {"-u", "--unset", "-C", "--chdir"}, "command": set(), "builtin": set(), "exec": {"-a"},
@@ -50,8 +59,9 @@ FETCH = {  # tool -> subcommands that download code (None: the bare command does
 RUNNERS = {"npx", "bunx", "uvx", "pipx", "pnpx"}  # run a package, downloading it unless it is local
 BUILD = {"build", "dist", "out", "target", "node_modules", "coverage", "htmlcov", ".pytest_cache", "__pycache__", ".mypy_cache",
          ".ruff_cache", ".tox", ".nox", ".next", ".nuxt", ".turbo", ".parcel-cache", ".cache", ".eggs", "tmp", ".tmp"}
-GIT_NET = {"push": "바깥으로 올리기(git push)", "send-email": "메일 보내기(git send-email)", "fetch": "네트워크(git fetch)", "pull": "네트워크(git pull)", "clone": "네트워크(git clone)",
-           "ls-remote": "네트워크(git ls-remote)"}
+GIT_NET = {"push": ("바깥으로 올리기(git push)", "pushing outward (git push)"), "send-email": ("메일 보내기(git send-email)", "sending mail (git send-email)"),
+           "fetch": ("네트워크(git fetch)", "network (git fetch)"), "pull": ("네트워크(git pull)", "network (git pull)"),
+           "clone": ("네트워크(git clone)", "network (git clone)"), "ls-remote": ("네트워크(git ls-remote)", "network (git ls-remote)")}
 GIT_HARD = {"checkout", "switch", "rebase", "filter-branch", "filter-repo", "update-ref", "gc", "prune", "bisect", "symbolic-ref"}
 READ_ONLY = {"ls", "cat", "head", "tail", "wc", "stat", "file", "grep", "rg", "sed"}  # may read the runner's own state (.baton/)
 GIT_VAL = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env"}
@@ -62,30 +72,43 @@ GIT_SAFE_KEYS = ("core.quotepath", "core.autocrlf", "core.safecrlf", "core.filem
 # ponytail: config through the environment (GIT_CONFIG_COUNT/KEY_n/VALUE_n, GIT_PAGER, GIT_SSH_COMMAND) is not judged
 FETCH_VAL = {"--cwd", "--prefix", "-C", "--dir", "--filter", "-F", "--workspace", "-w", "--registry", "--index-url", "-i",
              "--extra-index-url", "--target", "-t", "--modules-folder", "--cache-folder", "--global-folder"}
-WEB = {"WebFetch": "바깥 페이지 읽기(주소에 내용이 실릴 수 있음)", "WebSearch": "바깥 검색"}
+WEB = {"WebFetch": ("바깥 페이지 읽기(주소에 내용이 실릴 수 있음)", "reading an outside page (the address can carry content)"),
+       "WebSearch": ("바깥 검색", "searching outside")}
 WRITERS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
 SWEEP = "SWEEP"  # marker reason: deny with advice, nobody is asked
 TELL = ("baton 실행기가 막았다: {why}. 이 일은 사람 승인이 필요해 실행기가 사용자에게 묻는다. 같은 일을 다른 명령으로 바꿔 시도하지 말고, "
-        "이 일 없이 할 수 있는 데까지 한 뒤 이번 턴을 끝내라. 승인되면 다음 메시지로 알려 준다.")
+        "이 일 없이 할 수 있는 데까지 한 뒤 이번 턴을 끝내라. 승인되면 다음 메시지로 알려 준다.",
+        "The baton runner blocked this: {why}. It needs the person's approval, so the runner asks them. Do not try the same "
+        "thing with another command; do what you can without it, then end this turn. If it is approved, the next message says so.")
 TELL_SHADOW = ("baton 실행기가 막았다: 그림자 후임자는 저장소 밖을 읽지 않는다(읽은 내용이 다른 회사 AI에게 간다). 저장소 안의 파일만 보고 "
-               "계속하고, 마지막 줄에 JSON 한 줄로 답한다.")
+               "계속하고, 마지막 줄에 JSON 한 줄로 답한다.",
+               "The baton runner blocked this: a shadow successor reads nothing outside the repo (what it reads goes to another "
+               "company's AI). Go on with the files in the repo and answer with one JSON line on the last line.")
 TELL_SWEEP = ("baton 실행기가 막았다: `git add -A`·`git add .`·`git add -u`·`git commit -a`는 사용자가 아직 커밋하지 않은 작업과 다른 도구의 "
-              "상태 파일까지 쓸어 담는다. 네가 만들거나 고친 파일 이름을 하나씩 적어서 git add 하라(그건 승인 없이 된다).")
+              "상태 파일까지 쓸어 담는다. 네가 만들거나 고친 파일 이름을 하나씩 적어서 git add 하라(그건 승인 없이 된다).",
+              "The baton runner blocked this: `git add -A`, `git add .`, `git add -u` and `git commit -a` sweep in the person's "
+              "uncommitted work and other tools' state files. Name each file you made or changed in git add (that needs no approval).")
 # P9 (design notes 11-28): only work that goes OUT waits for the person. A reason that starts with one of these is
 # inner (hard to undo, but it stays on this machine): the deny itself runs nothing, so it is turned back with advice instead
 # of stopping the run. A misfiled reason is still a deny — the person is asked from the INNER_TRIES-th time on.
 # Review 11-28: the runner's state (.baton/), writes outside the repo and git config stay with the person — they can open a
 # way around the guard; and one outward reason anywhere in a command makes the whole command outward (pick()).
-INNER = ("재귀 삭제", "find -delete", "이전 커밋 고치기", "되돌리기 어렵거나")
+INNER = ("재귀 삭제", "find -delete", "이전 커밋 고치기", "되돌리기 어렵거나",  # both languages: a log written in one is judged in the other
+         "recursive delete", "deleting with find -delete", "amending a commit", "a git operation that is hard to undo")
 # The repo's own Claude settings can turn hooks off (disableAllHooks), set env (a grants list) or add permissions for the
 # next `claude -p` (review 11-28): writing them always asks the person; the runner also stops if they change (backstop).
 CLAUDE_CFG = (".claude/settings.json", ".claude/settings.local.json", ".claude/hooks", ".mcp.json")
-CFG_WHY = "저장소의 Claude 설정 바꾸기(훅·권한·env를 바꿀 수 있다)"
+CFG_WHY = ("저장소의 Claude 설정 바꾸기(훅·권한·env를 바꿀 수 있다)", "changing the repo's Claude settings (they can change hooks, permissions, env)")
 INNER_TRIES = 3  # the same key turned back twice in one run; the third time the person is asked as before
 TELL_INNER = ("baton 실행기가 막았다: {why}. 되돌리기 어려운 일이라 하지 않는다. 같은 효과를 다른 명령·스크립트·언어(python -c, 셸 파일, mv, "
               "리디렉션 등)로 내지도 않는다 — 실행기는 명령 낱말만 보므로 그건 막힘을 몰래 넘는 일이다. 되돌릴 일이 생기지 않는 방법으로 계속한다"
               "(예: 임시 폴더는 이 명령에서 `mktemp -d`로 만들어 그 안에서만 지운다, 가지 이동·이력 고치기 대신 새 커밋). 이 일 없이 안 되면 그 이유를 "
-              "답에 쓰고 할 수 있는 다른 일부터 한다.")
+              "답에 쓰고 할 수 있는 다른 일부터 한다.",
+              "The baton runner blocked this: {why}. It is hard to undo, so it is not done. Do not get the same effect with another "
+              "command, script or language (python -c, a shell file, mv, a redirect): the runner reads only command words, so that "
+              "would sneak past the block. Go on in a way that leaves nothing to undo (e.g. make a temp folder with `mktemp -d` in "
+              "this command and delete only inside it; a new commit instead of moving branches or rewriting history). If the work "
+              "cannot be done without it, say why in your answer and do other work you can first.")
 
 
 def inner(why):
@@ -298,9 +321,9 @@ def judge(words, depth=0, repo=None):
     reads = c in READ_ONLY and not (c == "sed" and any(re.match(r"^-[a-zA-Z]*i", x) or x.startswith("--in-place") for x in a)) \
         and not any(">" in w for w in words)
     if any(baton_state(w) for w in words) and not reads:
-        return "실행기 상태 파일(.baton/) 건드리기"  # looking is fine (a trial run: `ls -a .baton` stopped it); writing is not
+        return L("실행기 상태 파일(.baton/) 건드리기", "touching the runner's state files (.baton/)")  # looking is fine (a trial run: `ls -a .baton` stopped it); writing is not
     if any(x in w for w in words for x in CLAUDE_CFG) and not reads:
-        return CFG_WHY
+        return L(*CFG_WHY)
     if c in SHELLS and depth < 3:
         i = next((j for j, x in enumerate(a) if re.match(r"^-[a-zA-Z]*c[a-zA-Z]*$", x)), None)
         if i is not None and i + 1 < len(a):
@@ -311,17 +334,17 @@ def judge(words, depth=0, repo=None):
     if re.match(r"^python[0-9.]*$", c) and a[:1] == ["-m"] and len(a) > 1:
         c, a = a[1], a[2:]  # python3 -m pip / twine / http.server …
     if c in HTTP:
-        return None if _http_local(a) else f"네트워크 명령({c})"
+        return None if _http_local(a) else L(f"네트워크 명령({c})", f"network command ({c})")
     if c in NET:
-        return f"네트워크·바깥 서비스 명령({c})"
+        return L(f"네트워크·바깥 서비스 명령({c})", f"network or outside-service command ({c})")
     if c in CLOUD:
-        return f"배포·클라우드 명령({c})"
+        return L(f"배포·클라우드 명령({c})", f"deploy or cloud command ({c})")
     if c in SYS:
-        return f"시스템 권한·설정({c})"
+        return L(f"시스템 권한·설정({c})", f"system permissions or settings ({c})")
     if c in ("open", "osascript", "xdg-open"):
-        return "다른 앱 열기"
+        return L("다른 앱 열기", "opening another app")
     if c == "rm" and any(re.match(r"^-[a-zA-Z]*[rR]", x) or x == "--recursive" for x in a):
-        return None if _rm_safe([x for x in a if not x.startswith("-")]) else "재귀 삭제(rm -r)"
+        return None if _rm_safe([x for x in a if not x.startswith("-")]) else L("재귀 삭제(rm -r)", "recursive delete (rm -r)")
     if c == "find":
         starts = []
         for x in a:
@@ -334,12 +357,12 @@ def judge(words, depth=0, repo=None):
                 end = next((m for m in range(j + 1, len(a)) if a[m] in (";", "+", "\\;")), len(a))
                 found.append(judge(a[j + 1:end], depth + 1, repo))
         if "-delete" in a and not _rm_safe(starts or ["."]):
-            found.append("find -delete로 지우기")
+            found.append(L("find -delete로 지우기", "deleting with find -delete"))
         w = pick([x for x in found if x])
         if w:
             return w
     if c in ("twine", "hatch", "flit") and (c == "twine" or PUBLISH & set(a)):
-        return f"패키지 배포({c})"
+        return L(f"패키지 배포({c})", f"publishing a package ({c})")
     if c in FETCH:
         words, lead, skip, after_flag, first_after_flag = [], [], False, False, False
         for x in a:
@@ -362,42 +385,43 @@ def judge(words, depth=0, repo=None):
         if not (sub in FETCH[c] or sub in PUBLISH):  # fail closed: either reading downloads -> it downloads
             sub = next((x for x in lead + (words[1:2] if first_after_flag else []) if x in FETCH[c] or x in PUBLISH), sub)
         if c == "npm" and sub == "init" and len(words) > 1:
-            return "패키지 받아서 실행(npm init <pkg>)"
+            return L("패키지 받아서 실행(npm init <pkg>)", "downloading and running a package (npm init <pkg>)")
         if sub in PUBLISH:
-            return f"패키지 배포({c})"
+            return L(f"패키지 배포({c})", f"publishing a package ({c})")
         bare = None in FETCH[c] and not (a and set(a) <= {"--version", "-v", "--help", "-h"}) and not words  # `yarn --frozen-lockfile` installs too
         if (sub in FETCH[c] if sub else bare) and not (c == "uv" and sub == "pip" and not {"install", "sync"} & set(a)) and \
                 not (c == "uv" and sub == "tool" and words[1:2] in (["list"], ["dir"])) and \
                 not (c == "go" and sub == "mod" and not {"download", "tidy", "get"} & set(a)):
-            return f"의존성 내려받기({c} {sub or ''})".replace(" )", ")")
+            return L(f"의존성 내려받기({c} {sub or ''})", f"downloading dependencies ({c} {sub or ''})").replace(" )", ")")
     if c in RUNNERS or (c == "pnpm" and a[:1] == ["dlx"]):
         name = next((x for x in a if not x.startswith("-")), "")
         if c in ("npx", "bunx", "pnpx") and repo and name and os.path.exists(os.path.join(repo, "node_modules", ".bin", name)):
             return None  # a tool already installed in the repo
-        return f"패키지 받아서 실행({c} {name})"
+        return L(f"패키지 받아서 실행({c} {name})", f"downloading and running a package ({c} {name})")
     if c == "docker" and a[:1] and a[0] in ("push", "login", "pull"):
-        return f"이미지 올리기·받기(docker {a[0]})"
+        return L(f"이미지 올리기·받기(docker {a[0]})", f"pushing or pulling an image (docker {a[0]})")
     if c == "git":
         while a and a[0].startswith("-"):  # git -C dir -c k=v --git-dir .git sub …
             kv = a[1] if a[0] in ("-c", "--config-env") and len(a) > 1 else a[0][13:] if a[0].lower().startswith("--config-env=") else ""
             if kv and not kv.lower().startswith(GIT_SAFE_KEYS):  # git takes both `--config-env x` and `--config-env=x`
-                return f"git 설정 덮어쓰기(git -c {kv.split('=')[0]}) — 허용 목록 밖: 명령을 실행하거나 바꿀 수 있다"
+                return L(f"git 설정 덮어쓰기(git -c {kv.split('=')[0]}) — 허용 목록 밖: 명령을 실행하거나 바꿀 수 있다",
+                         f"overriding git config (git -c {kv.split('=')[0]}), not on the allow list: it can run or change commands")
             a = a[2:] if a[0] in GIT_VAL else a[1:]
         sub, rest = (a[0], a[1:]) if a else ("", [])
         # ponytail: aliases already in the person's git config (`git p` = push) are not resolved; upgrade: `git config --get alias.<sub>`
         if sub == "config" and not ({"--get", "--get-all", "--get-regexp", "-l", "--list", "get", "list"} & set(rest)) \
                 and len([x for x in rest if not x.startswith("-")]) > 1:
-            return "git 설정 바꾸기(git config) — 별칭·훅·원격을 바꿀 수 있다"
+            return L("git 설정 바꾸기(git config) — 별칭·훅·원격을 바꿀 수 있다", "changing git config (git config): it can change aliases, hooks, remotes")
         if sub in GIT_NET:
-            return GIT_NET[sub]
+            return L(*GIT_NET[sub])
         if sub == "submodule" and rest[:1] and rest[0] in ("update", "add", "sync", "foreach"):
-            return "네트워크(git submodule)"
+            return L("네트워크(git submodule)", "network (git submodule)")
         rsub = next((x for x in rest if not x.startswith("-")), None) if sub == "remote" else None
         if rsub == "update" or (rsub in ("show", "prune") and "-n" not in rest) or (rsub == "set-head" and {"-a", "--auto"} & set(rest)):
-            return f"네트워크(git remote {rsub})"
+            return L(f"네트워크(git remote {rsub})", f"network (git remote {rsub})")
         if (sub == "archive" and any(x.startswith("--remote") for x in rest)) or (sub == "lfs" and rest[:1] and rest[0] in
                                                                                    ("pull", "fetch", "push", "clone", "install")):
-            return f"네트워크(git {sub})"
+            return L(f"네트워크(git {sub})", f"network (git {sub})")
         if sub == "add" and ({"--all", ":/", "--update", "*"} & set(rest) or any(
                 x.startswith(":/") or re.match(r"^-[a-zA-Z]*[Au]", x) or (not x.startswith("-") and os.path.normpath(x).split("/")[0] in (".", ".."))
                 for x in rest)):
@@ -409,12 +433,13 @@ def judge(words, depth=0, repo=None):
         if sub == "clean" and any(re.match(r"^-[a-zA-Z]*n", x) or x == "--dry-run" for x in rest):
             return None
         if sub == "commit" and "--amend" in rest:
-            return "이전 커밋 고치기(git commit --amend) — 작업 가지 첫 커밋이면 사용자 커밋을 바꾼다"
+            return L("이전 커밋 고치기(git commit --amend) — 작업 가지 첫 커밋이면 사용자 커밋을 바꾼다",
+                     "amending a commit (git commit --amend): before the work branch's first commit it changes the person's commit")
         if sub in GIT_HARD | {"restore", "clean"} or (sub == "reset" and "--hard" in rest) \
                 or (sub == "branch" and {"-d", "-D", "--delete", "-f", "--force", "-m", "-M", "--move"} & set(rest)) \
                 or (sub == "tag" and "-d" in rest) or (sub == "stash" and rest[:1] in (["drop"], ["clear"], ["branch"])) or (sub == "worktree" and rest[:1] in (["remove"], ["add"], ["move"])) \
                 or (sub == "reflog" and rest[:1] == ["expire"]):
-            return f"되돌리기 어렵거나 실행기의 작업 가지를 바꾸는 git 작업(git {sub})"
+            return L(f"되돌리기 어렵거나 실행기의 작업 가지를 바꾸는 git 작업(git {sub})", f"a git operation that is hard to undo or moves the runner's work branch (git {sub})")
     return None
 
 
@@ -440,19 +465,19 @@ def why_blocked(tool, inp, repo):
         _TEMP_VARS.update(n for n in set(made) if assigned.count(n) == made.count(n))
         return pick([w for s in simple_commands(cmd) for w in [judge(s, 0, repo)] if w])
     if tool.startswith("mcp__"):
-        return "다른 서비스로 나가는 도구(MCP)"
+        return L("다른 서비스로 나가는 도구(MCP)", "a tool that goes out to another service (MCP)")
     if tool in WEB:
-        return WEB[tool]
+        return L(*WEB[tool])
     if tool in WRITERS:
         p = os.path.realpath(os.path.expanduser(str(inp.get("file_path") or inp.get("notebook_path") or "")))
         roots = [os.path.realpath(repo), os.path.realpath(tempfile.gettempdir()), "/private/tmp", "/tmp"]
         if not any(p == r or p.startswith(r + os.sep) for r in roots) or f"{os.sep}.git{os.sep}" in p + os.sep:
-            return "저장소 밖이나 .git 안의 파일 고치기"
+            return L("저장소 밖이나 .git 안의 파일 고치기", "changing files outside the repo or inside .git")
         if (p + os.sep).startswith(os.path.join(os.path.realpath(repo), ".baton") + os.sep):
-            return "실행기 상태 파일(.baton/) 고치기"
+            return L("실행기 상태 파일(.baton/) 고치기", "changing the runner's state files (.baton/)")
         rel = os.path.relpath(p, os.path.realpath(repo))
         if any(rel == x or rel.startswith(x + os.sep) for x in CLAUDE_CFG):
-            return CFG_WHY
+            return L(*CFG_WHY)
     return None
 
 
@@ -474,7 +499,7 @@ def shadow_outside(tool, inp, repo):
             continue  # a relative glob stays under the search path
         p = os.path.realpath(os.path.join(root, x))
         if p != root and not p.startswith(root + os.sep):
-            return "그림자 후임자의 저장소 밖 읽기"
+            return L("그림자 후임자의 저장소 밖 읽기", "a shadow successor reading outside the repo")
     return None
 
 
@@ -482,7 +507,7 @@ def decide(d, ev):
     tool, inp = ev.get("tool_name") or "", ev.get("tool_input") or {}
     repo = os.path.dirname(os.path.abspath(d))
     if os.environ.get("BATON_RELAY_SHADOW") and shadow_outside(tool, inp, repo):
-        return deny(TELL_SHADOW)  # nobody is asked: the shadow keeps answering from the repo alone
+        return deny(L(*TELL_SHADOW))  # nobody is asked: the shadow keeps answering from the repo alone
     why = why_blocked(tool, inp, repo)
     if not why:
         return
@@ -494,7 +519,7 @@ def decide(d, ev):
     if isinstance(granted, list) and key in granted:
         return  # granted: no decision, the normal permission flow goes on
     if why == SWEEP:
-        return deny(TELL_SWEEP)
+        return deny(L(*TELL_SWEEP))
     what = str(inp.get("command") or inp.get("file_path") or inp.get("notebook_path") or inp.get("url") or inp.get("query") or "")
     log = f"{d}/relay-denials.jsonl"
     turn_back = inner(why) and turned_back(log, key) < INNER_TRIES - 1
@@ -502,7 +527,7 @@ def decide(d, ev):
         f.write(json.dumps(dict(ts=time.strftime("%Y-%m-%dT%H:%M:%S"), tool=tool, key=key, what=what[:300], why=why,
                                 run=os.environ.get("BATON_RELAY_RUN"), **({"kind": "inner"} if turn_back else {})),
                            ensure_ascii=False) + "\n")
-    deny((TELL_INNER if turn_back else TELL).format(why=why))
+    deny(L(*(TELL_INNER if turn_back else TELL)).format(why=why))
 
 
 def turned_back(log, key):
@@ -527,11 +552,12 @@ def main():
     try:
         ev = json.load(sys.stdin)
     except ValueError:
-        return deny("baton 실행기가 막았다: 도구 호출 내용을 읽지 못했다.")
+        return deny(L("baton 실행기가 막았다: 도구 호출 내용을 읽지 못했다.", "The baton runner blocked this: it could not read the tool call."))
     try:
         decide(d, ev)
     except Exception as x:  # fail closed: an unjudged call is not let through
-        deny(f"baton 실행기가 막았다: 판정 중 오류({type(x).__name__}). 이번 턴을 끝내라.")
+        deny(L(f"baton 실행기가 막았다: 판정 중 오류({type(x).__name__}). 이번 턴을 끝내라.",
+                f"The baton runner blocked this: an error while judging it ({type(x).__name__}). End this turn."))
 
 
 if __name__ == "__main__":

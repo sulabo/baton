@@ -167,6 +167,92 @@ TEST_LINE = re.compile(r"\.\.\. (ok|FAIL|ERROR|skipped|expected failure)\b|^(FAI
 TEST_PATH = re.compile(r"(^|/)(tests?|spec|__tests__)/|(^|/)test_[^/]*$|_test\.[^/]+$|\.(test|spec)\.[^/]+$")
 
 
+# --- English texts (P12: the relay speaks the person's language, i18n.lang of the repo) ------------------------------
+# Same names as the Korean constants above; set_lang() swaps them in. The openers keep a trigger of the baton hook
+# ("where were we", "handoff"), the protocol line keeps `RELAY: NEXT … (turns left ~N)` that LEFT reads.
+EN_SOURCES = ("Before writing, re-read `.baton/requests.md` (the person's requests in full; this run is the 'run {run}' section) "
+              "and `{log}`, and quote the decisions and \"don't\" conditions in those requests word for word under 'Verified facts "
+              "and decisions'.")
+EN_TEST_RULE = ("If code can check a decision or a \"don't\" condition the person set, leave one test that checks it is kept. If the "
+                "person's request says not to add files or narrows the scope, the request comes first.")
+EN_CONCEPTS_HINT = ("If the repo has CONCEPTS.md (a concept map, at the root or in docs/), skim its section headings (`## `) first and "
+                    "open only the sections of concepts your current work touches. ")
+EN_PROTOCOL = ("Do not commit with git: the runner commits after every step. Do one step at a time. " + EN_TEST_RULE + " When a "
+               "step is done and checked, stop there and put the next step on the last line as `RELAY: NEXT <next step> (turns "
+               "left ~N)` (N: your estimate of the turns left to finish the whole job), or `RELAY: DONE` when the whole job is "
+               "done. The handoff (HANDOFF.md) is where the next session picks up.")
+EN_TEXT = dict(
+    SOURCES=EN_SOURCES,
+    HANDOFF="Write the handoff. " + EN_SOURCES,
+    TEST_RULE=EN_TEST_RULE,
+    OPEN_CLAUDE="where were we — ",
+    CONCEPTS_HINT=EN_CONCEPTS_HINT,
+    OPEN_CODEX=("Read this repo's HANDOFF.md first and carry on from the state and the next step written there. " + EN_CONCEPTS_HINT
+                + "Before you stop, rewrite HANDOFF.md to match where things stand now (keep its sections). Do not commit with git: "
+                "the runner does.\n\n"),
+    CODEX_HANDOFF=("Rewrite HANDOFF.md to match where things stand now (keep its sections). " + EN_SOURCES + " Do not commit with "
+                   "git: the runner does."),
+    FIX="HANDOFF.md did not pass the handoff check. Fix only HANDOFF.md as the output below says (the runner commits):\n",
+    PROTOCOL=EN_PROTOCOL,
+    KEEP_WARM=("(Runner: a check that keeps the conversation cache warm while the person is away. Use no tools and answer with "
+               "the one word `OK`. The work goes on when the person is back.)"),
+    CONTINUE="Go on with the next step. " + EN_PROTOCOL,
+    APPROVED="The person approved: you may now run exactly these and nothing else:\n{items}\nGo on with the work that was blocked.",
+    TAKEOVER_CLAUDE=("where were we — you now take over the work you just rehearsed. You can change files now. HANDOFF.md and the "
+                     "code may have changed since the rehearsal (the problems you found may be fixed already): read HANDOFF.md and "
+                     "`git log` again. "),
+    TAKEOVER_CODEX=("You now take over the work you just rehearsed. You can change files now. HANDOFF.md and the code may have changed "
+                    "since the rehearsal (the problems you found may be fixed already), so read HANDOFF.md and `git log` again and "
+                    "carry on from the next step written there. " + EN_CONCEPTS_HINT + "Before you stop, rewrite HANDOFF.md to "
+                    "match where things stand now (keep its sections). Do not commit with git: the runner does.\n\n"),
+    SHADOW_ASK=("You are the successor who will take over this work. You cannot see the conversation with the one before you; you "
+                "have only the handoff (HANDOFF.md), the pack below and the code changed in this paragraph. If you have not read "
+                "HANDOFF.md yet, read it first (if there is none, go on without it). You may read the repo's files but change or "
+                "create nothing.\n"
+                "1. Rehearsal: say the current state, the very next step and the rules to keep to the end. Put what the handoff and "
+                "the pack cannot tell you, and you would have to ask the one before you, in unsure.\n"
+                "2. Check: see whether the code changed in this paragraph fits the job and the rules. Put defects only, not taste, "
+                "in problems.\n"
+                'On the last line write one JSON line only: {"state": "...", "next": "...", "rules": ["..."], "unsure": ["..."], '
+                '"problems": ["..."]}'),
+    SHADOW_CONFIRM=("A fresh session of the other AI (the successor) saw only the handoff, the pack and the code changed in this "
+                    "paragraph, and understood and checked it like this.\n{view}\n"
+                    "1. If it got something wrong, or you can answer something in unsure, put only what the next person needs to "
+                    "know into HANDOFF.md (write it if there is none; keep its sections). 2. Fix the problems that are right and "
+                    "skip the ones that are wrong. Do nothing else. Do not commit with git: the runner does.\n"
+                    "On the last line write `SHADOW: OK` (nothing to fix) or `SHADOW: FILLED <number filled> FIXED <number fixed>`."),
+    VERIFY_NOTE=("What the handoff or an answer calls \"done\" is a claim to check. See whether the parts called done match this "
+                 "check's result and the job first given, and fix a mismatch first. Failures in parts not done yet are expected: "
+                 "do not pull those parts forward. `RELAY: DONE` is accepted only when the check passes."),
+    VERIFY_SHADOW=("3. Done check: for each thing the handoff or an answer calls done, see which part of the job first given it is "
+                   "and whether the pack's 'Check' result backs it. Put it in problems when it is called done but the check fails "
+                   "there or nothing backs it. Do not list failures in parts not done yet.\n"),
+    VERIFY_CONFIRM="Before fixing, make sure the problem really shows (run the check command or read the code yourself). ",
+    VERIFY_FAILED=("The runner ran the check command `{cmd}` itself and it failed (rc={rc}), so this is not accepted as done yet. "
+                   "End of the output:\n```\n{out}\n```\nFix the cause, comparing with the job first given. Do not pass by changing "
+                   "or deleting tests. "),
+)
+# the phrases the shadow code swaps in its asks: (paragraph, segment, other AI, same AI, last-line marker)
+SWAPS = dict(ko=("이번 단락", "이번 구간", "다른 AI의 새 세션", "같은 AI의 새 세션", "마지막 줄에 JSON", "② problems", "② "),
+             en=("this paragraph", "this segment", "A fresh session of the other AI", "A fresh session of the same AI",
+                 "On the last line write one JSON", "2. Fix the problems", "2. "))
+LANG = "ko"
+KO_TEXT = {n: globals()[n] for n in EN_TEXT}
+
+
+def set_lang(lang):
+    """Swap the model-facing texts above and the screen language (L) to "en" or "ko"; the guard follows (relay_guard.LANG)."""
+    global LANG
+    LANG = "en" if lang == "en" else "ko"
+    globals().update(EN_TEXT if LANG == "en" else KO_TEXT)
+    relay_guard.LANG = LANG
+
+
+def L(ko, en):
+    """The screen and model text in the run's language."""
+    return en if LANG == "en" else ko
+
+
 class Stop(Exception):
     pass
 
@@ -207,6 +293,18 @@ def switch_regret(ctx, limit, span=GROW):
     average (review 11-29; m(m+1)/2 before). A segment longer than the optimum (a big --grow) makes switching early cheap."""
     M, m = span / G_STEP, max(0.0, (limit - ctx) / G_STEP)
     return max(0.0, m * SWITCH_COST / M - RHO * G_STEP * m * (M - m) / 2) if M > 0 else 0.0
+
+
+def repo_lang(repo):
+    """P12: "ko" or "en" for the repo, by baton's own rule (lib/i18n.py: BATON_LANG, the config, the locale)."""
+    sys.path.insert(0, os.path.join(PLUGIN_ROOT, "lib"))
+    try:
+        import i18n
+        return i18n.lang(repo)
+    except Exception:  # an odd config or a plugin without lib/: the old behaviour
+        return "ko"
+    finally:
+        sys.path.remove(os.path.join(PLUGIN_ROOT, "lib"))
 
 
 def wait_input(prompt, timeout=None):
@@ -260,7 +358,8 @@ def write_json(path, obj, **kw):
 
 def env(**extra):
     e = {k: v for k, v in os.environ.items() if k not in DROP}
-    e.update(DISABLE_AUTOUPDATER="1", BATON_OBSERVE="off", PYTHONDONTWRITEBYTECODE="1", CLAUDE_CODE_DISABLE_AUTO_MEMORY="1", **extra)
+    e.update(DISABLE_AUTOUPDATER="1", BATON_OBSERVE="off", PYTHONDONTWRITEBYTECODE="1", CLAUDE_CODE_DISABLE_AUTO_MEMORY="1",
+             BATON_LANG=LANG, **extra)  # P12: the child's hooks and the guard speak the run's language
     return e
 
 
@@ -334,6 +433,7 @@ class Engine:
         if top.returncode:
             raise Stop(f"not a git repository: {os.path.abspath(repo)}")
         self.repo, self.stage = top.stdout.strip(), os.path.abspath(stage)  # the top, also when started in a subfolder
+        set_lang(repo_lang(self.repo))  # P12: before any text is built
         self.grow, self.threshold, self.budget, self.model, self.max_turns = grow, threshold, budget, model, max_turns
         self.sim_after, self.codex_turns, self.on_event = simulate_limit_after, codex_turns, on_event or (lambda d, s, kind: None)
         self.call_cap, self.retry_after, self.shadow, self.verify = call_cap, retry_after, shadow, verify
@@ -431,7 +531,7 @@ class Engine:
             s["takeover_lost"], s["session"], s["takeover"], s["opener"], s["session_cost"] = s["takeover"], None, None, True, 0.0
         opened = s["opener"]
         if kind == "work" and TEST_RULE not in text and not any(c.get("kind") == "work" and not c.get("interrupted") for c in s["chunks"]):
-            text += "\n\n(실행기 규칙) " + TEST_RULE  # P10: chat sends the person's words bare; run's protocol line has it already
+            text += L("\n\n(실행기 규칙) ", "\n\n(Runner rule) ") + TEST_RULE  # P10: chat sends the person's words bare; run's protocol line has it already
         if opened:  # a fresh segment (or a shadow taking over): the opener first, the pack last
             heads = (TAKEOVER_CLAUDE, TAKEOVER_CODEX) if s.get("takeover") else (OPEN_CLAUDE, OPEN_CODEX)
             text, s["opener"] = heads[s["agent"] != "claude"] + text + "\n\n" + self.pack(), False
@@ -478,7 +578,8 @@ class Engine:
             return
         text = text.replace("\n\n" + PROTOCOL, "")
         with open(f"{self.dir}/{REQUESTS}", "a") as f:
-            f.write(f"## {time.strftime('%Y-%m-%d %H:%M')} · 실행 {self.run_id} · 구간 {self.seg()['n']}\n\n{text}\n\n")
+            f.write(f"## {time.strftime('%Y-%m-%d %H:%M')} · " + L(f"실행 {self.run_id} · 구간 {self.seg()['n']}",
+                                                               f"run {self.run_id} · segment {self.seg()['n']}") + f"\n\n{text}\n\n")
         r = self.st["requests"]
         r.append(text[:1500])
         if len(r) > 6:
@@ -497,36 +598,44 @@ class Engine:
         log = self.git("log", "--format=%h %s", "-5", f"{start}..HEAD" if start else "HEAD").splitlines()
         req = st["requests"]
         waiting = [a for a in st["approvals"] if a.get("granted") in (None, False)][-5:]
-        lines = [f"## 짐 — 실행기가 턴마다 쌓은 기록(모델이 쓰지 않음, {time.strftime('%Y-%m-%d %H:%M')})"]
+        none = L("없음", "none")
+        lines = [L(f"## 짐 — 실행기가 턴마다 쌓은 기록(모델이 쓰지 않음, {time.strftime('%Y-%m-%d %H:%M')})",
+                   f"## Pack — what the runner recorded turn by turn (no model wrote it, {time.strftime('%Y-%m-%d %H:%M')})")]
         if req:
-            lines += ["- 처음 맡긴 일:", q(req[0])]
+            lines += [L("- 처음 맡긴 일:", "- The job first given:"), q(req[0])]
         if len(req) > 1:
-            lines += ["- 그 뒤 요청(오래된 것부터):"] + [q(x[:300]) for x in req[1:]]
+            lines += [L("- 그 뒤 요청(오래된 것부터):", "- Requests since (oldest first):")] + [q(x[:300]) for x in req[1:]]
         if st["last_answer"]:
-            lines += ["- 마지막 답의 끝부분:", q(st["last_answer"][-800:])]
-        lines.append(f"- 이번 실행에서 커밋된 파일: {', '.join(done[:30]) or '없음'}" + (f" 외 {len(done) - 30}개" if len(done) > 30 else ""))
+            lines += [L("- 마지막 답의 끝부분:", "- The end of the last answer:"), q(st["last_answer"][-800:])]
+        lines.append(L("- 이번 실행에서 커밋된 파일: ", "- Files committed in this run: ") + (', '.join(done[:30]) or none)
+                     + (L(f" 외 {len(done) - 30}개", f" and {len(done) - 30} more") if len(done) > 30 else ""))
         left = self._mine()
-        lines.append(f"- 아직 커밋 안 된 파일: {', '.join(left[:30]) or '없음'}")
-        lines.append(f"- 작업 가지 {st['branch']} 최근 커밋: " + ("; ".join(log) or "없음"))
+        lines.append(L("- 아직 커밋 안 된 파일: ", "- Files not committed yet: ") + (', '.join(left[:30]) or none))
+        lines.append(L(f"- 작업 가지 {st['branch']} 최근 커밋: ", f"- Latest commits on the work branch {st['branch']}: ") + ("; ".join(log) or none))
         if waiting:
-            lines.append("- 사람 승인을 기다리거나 거절된 것: " + "; ".join(
-                f"{a.get('what') or a.get('key')} ({'거절' if a.get('granted') is False else '대기'})" for a in waiting))
+            lines.append(L("- 사람 승인을 기다리거나 거절된 것: ", "- Waiting for the person's approval or refused: ") + "; ".join(
+                f"{a.get('what') or a.get('key')} ({L('거절', 'refused') if a.get('granted') is False else L('대기', 'waiting')})"
+                for a in waiting))
         if self.verify:
             v = st.get("verify_last")
-            when = {"fix": "그림자 지적을 고친 뒤", "gate": "끝났다는 말을 받기 전"}.get((v or {}).get("trigger"), "마지막 작업 턴 뒤")
-            res = "아직 안 돌림" if not v else ("통과" if v["ok"] else f"실패(rc={v['rc']})") + f" · {v['at']} {when}"
-            lines.append(f"- 검증(실행기가 직접 돌림): `{self.verify}` → {res}")
+            when = {"fix": L("그림자 지적을 고친 뒤", "after fixing the shadow's findings"),
+                    "gate": L("끝났다는 말을 받기 전", "before accepting \"done\"")}.get((v or {}).get("trigger"),
+                                                                                    L("마지막 작업 턴 뒤", "after the last work turn"))
+            res = L("아직 안 돌림", "not run yet") if not v else \
+                (L("통과", "passed") if v["ok"] else L(f"실패(rc={v['rc']})", f"failed (rc={v['rc']})")) + f" · {v['at']} {when}"
+            lines.append(L("- 검증(실행기가 직접 돌림): ", "- Check (the runner ran it itself): ") + f"`{self.verify}` → {res}")
             if v and v.get("summary"):
                 lines.append(q("\n".join(v["summary"][:25])))
             if v and not v["ok"]:
-                lines.append(q(v["out"][-600:] or "(출력 없음)"))
+                lines.append(q(v["out"][-600:] or L("(출력 없음)", "(no output)")))
             wrote = sorted({x for r in st["verifies"] for x in r.get("wrote") or []})  # over the whole run: a re-run sees no new write
             if wrote:
-                lines.append("- 검증 명령이 만든·바꾼 파일(커밋하지 않음): " + ", ".join(wrote[:10]))
+                lines.append(L("- 검증 명령이 만든·바꾼 파일(커밋하지 않음): ", "- Files the check made or changed (not committed): ") + ", ".join(wrote[:10]))
             if v and v["tests_changed"]:
-                lines.append("- ⚠ 이번 실행에서 고치거나 지운 기존 테스트 파일: " + ", ".join(v["tests_changed"][:10]))
+                lines.append(L("- ⚠ 이번 실행에서 고치거나 지운 기존 테스트 파일: ", "- ⚠ Existing test files changed or deleted in this run: ")
+                             + ", ".join(v["tests_changed"][:10]))
             if v and v.get("tests_added"):  # P10: a decision written as a check is what we asked for, not a warning
-                lines.append("- 이번 실행에서 새로 더한 테스트 파일: " + ", ".join(v["tests_added"][:10]))
+                lines.append(L("- 이번 실행에서 새로 더한 테스트 파일: ", "- Test files added in this run: ") + ", ".join(v["tests_added"][:10]))
             lines.append("- " + VERIFY_NOTE)
         text = "\n".join(lines) + "\n"
         with open(self.pack_path, "w") as f:
@@ -551,7 +660,7 @@ class Engine:
             except subprocess.TimeoutExpired:  # a grandchild that left the group still holds the pipe: stop waiting
                 got = ""
                 p.stdout.close()
-            out, rc = got + f"\n{VERIFY_TIMEOUT}초 안에 끝나지 않음", "timeout"
+            out, rc = got + L(f"\n{VERIFY_TIMEOUT}초 안에 끝나지 않음", f"\ndid not finish in {VERIFY_TIMEOUT} seconds"), "timeout"
         out, post = (out or "").strip(), self._dirty()
         # what the check wrote is not the agent's work — but a file the agent had changed stays the agent's (a formatter)
         # ponytail: a check that rewrites COMMITTED files leaves those rewrites uncommitted (shown in the pack as "wrote")
@@ -599,8 +708,10 @@ class Engine:
         tot = self.st["totals"]
         moved = [x for x, v in repo_cfg(self.repo).items() if v != self.cfg0.get(x)]
         if moved:  # backstop for the guard, which only reads command words: these load into the next `claude -p`
-            raise Stop(f"저장소의 Claude 설정이 실행 중에 바뀌었다({', '.join(moved)}) — 훅·권한·env를 바꿀 수 있어 다음 호출 전에 멈춘다. "
-                       "확인하고 되돌린 뒤 다시 시작한다")
+            raise Stop(L(f"저장소의 Claude 설정이 실행 중에 바뀌었다({', '.join(moved)}) — 훅·권한·env를 바꿀 수 있어 다음 호출 전에 멈춘다. "
+                         "확인하고 되돌린 뒤 다시 시작한다",
+                         f"the repo's Claude settings changed during the run ({', '.join(moved)}); they can change hooks, permissions "
+                         "and env, so the run stops before the next call. Check them, undo the change and start again"))
         reserve = (self.call_cap + MARGIN) if kind not in ("handoff", "fix") else 0.0  # leave one call for the handoff
         if tot["claude_usd"] + self.call_cap + reserve > self.budget:
             raise BudgetStop(f"budget: spent ${tot['claude_usd']:.3f} + call cap {self.call_cap}"
@@ -635,8 +746,10 @@ class Engine:
                 t["env"]["own_plugins"] = theirs
                 if not self.full_env and not only and (t["env"]["mcp_servers"] or theirs) and not self.st.get("lean_warned"):
                     self.st["lean_warned"] = True
-                    self.st["notices"].append(f"⚠ 가벼운 세션이 적용되지 않음: MCP 서버 {t['env']['mcp_servers']}개, 직접 설치한 플러그인 "
-                                              f"{len(theirs)}개가 실림(--full-env 없이): {', '.join(theirs[:3])}")
+                    self.st["notices"].append(L(f"⚠ 가벼운 세션이 적용되지 않음: MCP 서버 {t['env']['mcp_servers']}개, 직접 설치한 플러그인 "
+                                                f"{len(theirs)}개가 실림(--full-env 없이): {', '.join(theirs[:3])}",
+                                                f"⚠ lean session not applied: {t['env']['mcp_servers']} MCP servers and {len(theirs)} "
+                                                f"plugins you installed loaded (without --full-env): {', '.join(theirs[:3])}"))
                 if not s["session"]:
                     s["session"] = d.get("session_id")  # known before the result, so a Ctrl-C keeps the session
             elif typ == "system" and d.get("subtype") == "hook_response" and d.get("hook_event") == "UserPromptSubmit":
@@ -741,7 +854,7 @@ class Engine:
             if key in back or relay_guard.why_blocked(d.get("tool_name") or "", i, self.repo) == relay_guard.SWEEP:
                 continue  # the guard turned it back to the agent with advice (a sweeping `git add -A`, P9 inner): nobody is asked
             out.append(dict(tool=d.get("tool_name"), key=key, what=str(i.get("command") or i.get("file_path") or "")[:300],
-                            why="Claude 권한 설정이 막음", source="claude"))
+                            why=L("Claude 권한 설정이 막음", "blocked by Claude's permission settings"), source="claude"))
         seen, uniq = set(), []
         for x in out:
             if x["key"] not in seen:
@@ -764,7 +877,8 @@ class Engine:
         until = at + 60
         self.st["sleeping_until"] = until
         self.save()
-        print(f"  · Claude {why} — {time.strftime('%m-%d %H:%M', time.localtime(until))}까지 쉰다(Ctrl-C로 끝낸다)", flush=True)
+        at = time.strftime('%m-%d %H:%M', time.localtime(until))
+        print(L(f"  · Claude {why} — {at}까지 쉰다(Ctrl-C로 끝낸다)", f"  · Claude {why}: resting until {at} (Ctrl-C ends it)"), flush=True)
         try:
             self.sleep(max(0, until - time.time()))
         finally:  # also on Ctrl-C: a stopped run is not sleeping
@@ -871,13 +985,18 @@ class Engine:
                 reopen = self.st["claude_ready_at"] = max(max(ats), time.time() + 60)
         if s["agent"] == "claude" and turn["limited"] and self.solo:
             if not reopen or reopen - time.time() + 60 > self.max_wait:
-                self._stop(f"Claude {'모의 ' if turn['simulated'] else ''}한도 — 한 회사 모드라 넘길 AI가 없다(짐과 한 일은 커밋해 둔다)")
-            n = self._switch("limit", "Claude 한도 — 창이 다시 열리면 새 세션", "claude")  # no handoff: it cannot write one
-            self._rest(reopen, "한도")
+                self._stop(L(f"Claude {'모의 ' if turn['simulated'] else ''}한도 — 한 회사 모드라 넘길 AI가 없다(짐과 한 일은 커밋해 둔다)",
+                             f"Claude {'simulated ' if turn['simulated'] else ''}limit: solo mode has no other AI to hand over to "
+                             "(the pack and the work are committed)"))
+            n = self._switch("limit", L("Claude 한도 — 창이 다시 열리면 새 세션", "Claude limit: a fresh session when the window opens again"),
+                             "claude")  # no handoff: it cannot write one
+            self._rest(reopen, L("한도", "limit"))
             return n
         if s["agent"] == "claude" and turn["limited"]:
             n = self._switch("simulated-limit" if turn["simulated"] else "limit",
-                             f"Claude {'모의 ' if turn['simulated'] else ''}한도(일 {self.st['claude_work_chunks']}번째 뒤)", "codex")
+                             L(f"Claude {'모의 ' if turn['simulated'] else ''}한도(일 {self.st['claude_work_chunks']}번째 뒤)",
+                               f"Claude {'simulated ' if turn['simulated'] else ''}limit (after work turn {self.st['claude_work_chunks']})"),
+                             "codex")
             if turn["simulated"]:
                 self.st["sim_fired"] = True  # not before: a failed handoff call retries the work turn, and it must switch again
                 self.save()
@@ -891,21 +1010,25 @@ class Engine:
             if not self.solo:
                 return self._switch("near-limit", f"Claude {name} {used:.0%}", "codex")
             far = at - time.time() + 60 > self.max_wait
-            n = self._switch("near-limit", f"Claude {name} {used:.0%} — " + ("멈춤" if far else "창이 열리면 새 세션"), "claude")
+            n = self._switch("near-limit", f"Claude {name} {used:.0%} — " + (L("멈춤", "stopping") if far else
+                                                                          L("창이 열리면 새 세션", "a fresh session when the window opens")), "claude")
             if far:
-                raise Stop(f"Claude {name} {used:.0%}: 창이 {(at - time.time()) / 3600:.1f}시간 뒤에 열린다 — 기다림 상한 "
-                           f"{self.max_wait / 3600:.0f}시간을 넘어 인계서를 남기고 멈춘다")
+                hrs, cap = (at - time.time()) / 3600, self.max_wait / 3600
+                raise Stop(L(f"Claude {name} {used:.0%}: 창이 {hrs:.1f}시간 뒤에 열린다 — 기다림 상한 {cap:.0f}시간을 넘어 인계서를 남기고 멈춘다",
+                             f"Claude {name} {used:.0%}: the window opens in {hrs:.1f} hours, past the {cap:.0f}-hour wait cap, so "
+                             "the run leaves the handoff and stops"))
             self._rest(at, f"{name} {used:.0%}")  # after a long wait the cache is gone: the new segment is a fresh session
             return n
         if s["agent"] == "claude" and turn["ctx"] > self.limit(s):
-            return self._switch("context", f"맥락 {k(turn['ctx'])} > {k(self.limit(s))}", "claude")
+            return self._switch("context", L("맥락", "context") + f" {k(turn['ctx'])} > {k(self.limit(s))}", "claude")
         if s["agent"] == "codex" and turn["limited"]:
             raise Stop("codex hit a limit too")
         if s["agent"] == "codex" and self.claude_cooling():
             return None  # a real limit or a usage window not open yet: stay on Codex instead of asking a limited Claude
         if s["agent"] == "codex" and sum(c["kind"] == "work" for c in s["chunks"]) >= self.codex_turns:
             sim = any(x["switch"] == "simulated-limit" for x in self.st["segments"])
-            return self._switch("back", "Claude를 다시 쓸 수 있음" + (" — 모의 한도 끝" if sim else ""), "claude")
+            return self._switch("back", L("Claude를 다시 쓸 수 있음", "Claude is available again")
+                                + (L(" — 모의 한도 끝", ": simulated limit over") if sim else ""), "claude")
         return None
 
     def work_turns(self):
@@ -937,11 +1060,13 @@ class Engine:
             s["idle"] = dict(pings=0, spent=0.0, state=None, since=s["last_call"])
         w = s["idle"]
         ctx = next((c["ctx"] for c in reversed(s["chunks"]) if c.get("ctx")), 0)
-        away = f"자리 비움 {(now() - w['since']) / 60:.0f}분"
+        mins = f"{(now() - w['since']) / 60:.0f}"
+        away = L(f"자리 비움 {mins}분", f"away {mins} min")
         if now() - s["last_call"] >= CACHE_TTL - 60:  # the machine slept through the timer: the cache is gone already
             w["state"] = "cold"
             self.save()
-            return f"{away} — 캐시가 이미 식었다(컴퓨터가 잠들었던 듯). 돌아오면 이 세션을 다시 읽는다"
+            return away + L(" — 캐시가 이미 식었다(컴퓨터가 잠들었던 듯). 돌아오면 이 세션을 다시 읽는다",
+                            ": the cache is cold already (the computer seems to have slept). On your return this session is read again")
         choice = idle_choice(ctx, self.limit(s), w["spent"], park, self.span(s))
         try:
             if choice == "ping":
@@ -953,30 +1078,35 @@ class Engine:
                 if missed or t["limited"]:
                     w["state"] = "cold"
                 self.save()
-                return f"{away} — 캐시 유지 확인 {w['pings']}번째(${t['cost']:.3f})" + \
-                    (" · 캐시가 살아 있지 않았다 — 더 하지 않는다" if missed else " · Claude 한도 — 더 하지 않는다" if t["limited"] else "")
+                return away + L(f" — 캐시 유지 확인 {w['pings']}번째(${t['cost']:.3f})", f": keep-warm check {w['pings']} (${t['cost']:.3f})") + \
+                    (L(" · 캐시가 살아 있지 않았다 — 더 하지 않는다", " · the cache was not warm: no more checks") if missed else
+                     L(" · Claude 한도 — 더 하지 않는다", " · Claude limit: no more checks") if t["limited"] else "")
             if choice == "park":
-                s["switch"], s["switch_detail"] = "park", f"자리 비움, 맥락 {k(ctx)}"
+                s["switch"], s["switch_detail"] = "park", L(f"자리 비움, 맥락 {k(ctx)}", f"away, context {k(ctx)}")
                 self._handoff(s)
                 if "agent limited" in (s["handoff"] or ""):  # review 11-29: it could not write one — nothing is parked
                     s["switch"] = s["switch_detail"] = None
                     w["state"] = "cold"
                     self.save()
-                    return f"{away} — Claude 한도라 인계서를 쓰지 못했다. 돌아오면 다음 요청에서 넘긴다"
+                    return away + L(" — Claude 한도라 인계서를 쓰지 못했다. 돌아오면 다음 요청에서 넘긴다",
+                                    ": Claude is at its limit, so no handoff was written. It hands over at your next request")
                 if not self._gate(s, "park", keep_going=True):  # no stop while the person is away
                     s["switch"] = s["switch_detail"] = None
                     w["state"] = "cold"
                     self.save()
-                    return f"{away} — 인계서가 검사를 통과하지 못했다(한 일은 커밋함). 다음 갈아타기에서 다시 고친다"
+                    return away + L(" — 인계서가 검사를 통과하지 못했다(한 일은 커밋함). 다음 갈아타기에서 다시 고친다",
+                                    ": the handoff did not pass its check (the work is committed). The next switch fixes it")
                 w["state"], w["ctx"] = "parked", ctx
                 self.save()
-                return f"{away} — 캐시가 식기 전에 인계서를 써 둠({s['commit'][:7]}). 돌아오면 이 인계서로 이어 간다"
+                return away + L(f" — 캐시가 식기 전에 인계서를 써 둠({s['commit'][:7]}). 돌아오면 이 인계서로 이어 간다",
+                                f": wrote the handoff before the cache went cold ({s['commit'][:7]}). On your return it carries on from it")
         except (CallFailed, BudgetStop) as x:
             if choice == "park":
                 s["switch"] = s["switch_detail"] = None
             w["state"] = "cold"
             self.save()
-            return f"{away} — {'캐시 유지 확인이' if choice == 'ping' else '인계서 쓰기가'} 안 됐다({str(x)[:80]}). 더 하지 않는다"
+            return away + L(f" — {'캐시 유지 확인이' if choice == 'ping' else '인계서 쓰기가'} 안 됐다({str(x)[:80]}). 더 하지 않는다",
+                            f": the {'keep-warm check' if choice == 'ping' else 'handoff'} failed ({str(x)[:80]}). Nothing more is tried")
         except KeyboardInterrupt:  # nothing half-parked is left behind; a finished park stays (re-review 11-29 L4)
             if w["state"] != "parked":
                 if choice == "park":
@@ -986,7 +1116,8 @@ class Engine:
             raise
         w["state"] = "cold"
         self.save()
-        return f"{away} — 맥락 {k(ctx)}은 돌아와 다시 읽는 쪽이 더 싸다. 그대로 둔다"
+        return away + L(f" — 맥락 {k(ctx)}은 돌아와 다시 읽는 쪽이 더 싸다. 그대로 둔다",
+                        f": at context {k(ctx)} reading it again on your return is cheaper. Left as it is")
 
     def _idle_done(self, s):
         """A wait is over (the person's next work turn, or back()): keep its record, so the next wait counts afresh."""
@@ -1011,11 +1142,14 @@ class Engine:
         note, stop = None, None
         if self.shadow and self.shadow_at == "switch":  # one rehearsal per switch (review 11-29); rehearsal only, no confirm turn
             try:
-                note = self._rehearse(s, "claude", s["start_sha"], "switch", None, confirm=False, alone="자리 비움 뒤라")
+                note = self._rehearse(s, "claude", s["start_sha"], "switch", None, confirm=False,
+                                      alone=L("자리 비움 뒤라", "after the person was away:"))
             except KeyboardInterrupt as x:  # re-review 11-29 L1: the handoff is written — switch anyway, then stop the request
-                note, stop = "그림자 후임자 멈춤(Ctrl-C)", x
+                note, stop = L("그림자 후임자 멈춤(Ctrl-C)", "shadow successor stopped (Ctrl-C)"), x
         self.st["totals"]["switches"] += 1
-        notice = f"↻ 새 세션 (자리 비움 {(now() - w['since']) / 60:.0f}분 · 맥락 {k(w['ctx'])}) · 인계서 {s['commit'][:7]}" + \
+        mins = f"{(now() - w['since']) / 60:.0f}"
+        notice = L(f"↻ 새 세션 (자리 비움 {mins}분 · 맥락 {k(w['ctx'])}) · 인계서 {s['commit'][:7]}",
+                   f"↻ fresh session (away {mins} min · context {k(w['ctx'])}) · handoff {s['commit'][:7]}") + \
             (f" · {note}" if note else "")
         self.st["notices"].append(notice)
         self._new_segment("claude")
@@ -1040,11 +1174,14 @@ class Engine:
     def _other(self, agent):
         return "claude" if self.solo else ("codex" if agent == "claude" else "claude")
 
-    def _rehearse(self, s, other, base, label, turn, confirm=True, alone="일하던 AI는 한도라"):
+    def _rehearse(self, s, other, base, label, turn, confirm=True, alone=None):
         """The shadow: `other` in a fresh read-only session gets what a successor would get (HANDOFF.md + pack) plus the diff
         since `base`, rehearses and checks; then (confirm) the working agent fills / fixes and the runner commits."""
         diff = (self.git("diff", "--stat", f"{base}..HEAD") + "\n\n" + self.git("diff", f"{base}..HEAD")) if base else self.git("show", "HEAD")
-        diff = diff if len(diff) <= DIFF_CAP else diff[:DIFF_CAP] + f"\n… (잘림: 전체 {len(diff):,}자, 나머지는 파일을 직접 읽는다)"
+        alone = alone or L("일하던 AI는 한도라", "the working AI is at its limit:")
+        sw = SWAPS[LANG]  # paragraph, segment, other AI, same AI, last-line marker, the confirm's step 2 and its number
+        diff = diff if len(diff) <= DIFF_CAP else diff[:DIFF_CAP] + L(f"\n… (잘림: 전체 {len(diff):,}자, 나머지는 파일을 직접 읽는다)",
+                                                                      f"\n… (cut: {len(diff):,} characters in all, read the files for the rest)")
         tag = f"paragraph {label}" if label != "switch" else "switch"
         p = dict(n=f"{s['n']}p{label}" if label != "switch" else f"{s['n']}sw", agent=other, session=None, session_cost=0.0, chunks=[],
                  cost=0.0, codex_tokens={})
@@ -1053,12 +1190,14 @@ class Engine:
         if other == "claude" and self.claude_cooling():  # the same wait rule C uses before going back (P5 near-limit too)
             rec.update(verdict="skipped", why="Claude is at its usage limit")
             self.save()
-            return "그림자 후임자 건너뜀(Claude 한도)"
-        self.on_event({"type": "baton", "note": f"그림자 후임자({other.capitalize()})가 이어받기 리허설·검사 중…"}, s, "shadow")
-        head = SHADOW_ASK.replace("마지막 줄에 JSON", VERIFY_SHADOW + "마지막 줄에 JSON") if self.verify else SHADOW_ASK
-        what = "이번 단락에서 바뀐 코드" if label != "switch" else "이번 구간에서 바뀐 코드"
+            return L("그림자 후임자 건너뜀(Claude 한도)", "shadow successor skipped (Claude limit)")
+        self.on_event({"type": "baton", "note": L(f"그림자 후임자({other.capitalize()})가 이어받기 리허설·검사 중…",
+                                                  f"shadow successor ({other.capitalize()}) rehearsing the takeover and checking…")}, s, "shadow")
+        head = SHADOW_ASK.replace(sw[4], VERIFY_SHADOW + sw[4]) if self.verify else SHADOW_ASK
+        what = L("이번 단락에서 바뀐 코드", "Code changed in this paragraph") if label != "switch" else \
+            L("이번 구간에서 바뀐 코드", "Code changed in this segment")
         if label == "switch":
-            head = head.replace("이번 단락", "이번 구간")
+            head = head.replace(sw[0], sw[1])
         ask = head + "\n\n" + self.pack() + f"\n## {what}\n```diff\n" + diff + "\n```\n"
         t0, pre = time.time(), self._dirty()
         try:
@@ -1066,14 +1205,16 @@ class Engine:
         except (CallFailed, BudgetStop) as x:
             rec.update(verdict="skipped", why=str(x)[:200])
             self.save()
-            return f"그림자 후임자 건너뜀({str(x)[:80]})"
+            return L("그림자 후임자 건너뜀", "shadow successor skipped") + f"({str(x)[:80]})"
         finally:  # the shadow must only read: anything it changed is recorded and never committed as the agent's work
             post = self._dirty()
             wrote = sorted(q for q in set(pre) | set(post) if pre.get(q) != post.get(q) and not q.startswith(TOOL_STATE))
             if wrote:
                 rec["wrote"] = wrote
                 self.user_dirty.update({q: post.get(q, "gone") for q in wrote})
-                self.on_event({"type": "baton", "note": f"⚠ 그림자 후임자가 파일을 바꿈(커밋하지 않음): {', '.join(wrote[:5])}"}, s, "shadow")
+                self.on_event({"type": "baton", "note": L("⚠ 그림자 후임자가 파일을 바꿈(커밋하지 않음): ",
+                                                          "⚠ the shadow successor changed files (not committed): ")
+                               + ', '.join(wrote[:5])}, s, "shadow")
         rec.update(session=p["session"], seconds=round(time.time() - t0), cost=r.get("cost"), tokens=r.get("usage"),
                    inject=r.get("inject"), view=parse_shadow(r.get("answer") or ""), dot_codex_during=r.get("dot_codex_during"))
         if r["limited"] and other == "claude":
@@ -1081,20 +1222,22 @@ class Engine:
         if r["limited"] or not rec["view"]:
             rec.update(verdict="skipped", why="limited" if r["limited"] else "no JSON line: " + (r.get("text") or "")[-120:])
             self.save()
-            return f"그림자 후임자 건너뜀({'한도' if r['limited'] else '답 형식이 틀림'})"
+            return L(f"그림자 후임자 건너뜀({'한도' if r['limited'] else '답 형식이 틀림'})",
+                     f"shadow successor skipped ({'limit' if r['limited'] else 'answer not in the asked form'})")
         heir = dict(agent=other, session=p["session"], session_cost=p["session_cost"], segment=s["n"], paragraph=label)
         if not confirm:  # the working agent cannot answer (a real limit at a switch): the rehearsal alone hands over
             rec.update(verdict="rehearsed", filled=0, fixed=0, fix_files=[], confirm_limited=False)
             self.st["shadow_last"] = heir
             self.save()
-            return f"그림자 후임자({other.capitalize()}): 리허설만({alone} 확인 턴 없음)"
+            return L(f"그림자 후임자({other.capitalize()}): 리허설만({alone} 확인 턴 없음)",
+                     f"shadow successor ({other.capitalize()}): rehearsal only ({alone} no confirm turn)")
         h0 = self._fhash("HANDOFF.md")
         try:
-            confirm_ask = SHADOW_CONFIRM.replace("② problems", "② " + VERIFY_CONFIRM + "problems") if self.verify else SHADOW_CONFIRM
+            confirm_ask = SHADOW_CONFIRM.replace(sw[5], sw[6] + VERIFY_CONFIRM + sw[5][len(sw[6]):]) if self.verify else SHADOW_CONFIRM
             if other == s["agent"]:  # solo, or a context switch Claude -> Claude
-                confirm_ask = confirm_ask.replace("다른 AI의 새 세션", "같은 AI의 새 세션")
+                confirm_ask = confirm_ask.replace(sw[2], sw[3])
             if label == "switch":
-                confirm_ask = confirm_ask.replace("이번 단락", "이번 구간")
+                confirm_ask = confirm_ask.replace(sw[0], sw[1])
             c = self.send(confirm_ask.format(view=json.dumps(rec["view"], ensure_ascii=False, indent=1)), kind="confirm")
         except (CallFailed, BudgetStop) as x:
             rec.update(verdict="unconfirmed", why=str(x)[:200])
@@ -1102,7 +1245,7 @@ class Engine:
                 self.st["shadow_last"] = heir
                 rec["fix_files"] = sorted(set(self._commit(s, f"{tag} (shadow {other}, unconfirmed)")) - {"HANDOFF.md"})
             self.save()
-            return f"그림자 후임자 답을 확인하지 못함({str(x)[:80]})"
+            return L("그림자 후임자 답을 확인하지 못함", "could not confirm the shadow successor's answer") + f"({str(x)[:80]})"
         m = next((SHADOW_LINE.match(ln) for ln in reversed((c.get("text") or "").strip().splitlines()) if SHADOW_LINE.match(ln)), None)
         rec.update(confirm_cost=c.get("cost"), confirm_tokens=c.get("usage"), handoff_changed=self._fhash("HANDOFF.md") != h0,
                    verdict="ok" if m and m.group(1) else "filled" if m else "unclear",
@@ -1127,25 +1270,31 @@ class Engine:
         self.save()
         self.pack()
         probs = len(rec["view"].get("problems") or [])
-        return (f"그림자 후임자({other.capitalize()}): " + ("바로 이어받을 수 있음" if rec["verdict"] == "ok" else
-                f"인계서에 {rec['filled']}개 채움 · 지적 {probs}개 중 {rec['fixed']}개 고침" if rec["verdict"] == "filled" else "확인 줄 없음")
-                + (" · 인계서 검사 실패" if (rec.get("check") or {}).get("rc") else "")
-                + (f" · 고친 파일 {', '.join(rec['fix_files'][:5])}" if rec["fix_files"] else "")
-                + (f" · ⏸ 확인 턴이 막힌 일 {len(blocked)}개(승인 대기로 기록): {blocked[0]['what'][:60]}" if blocked else "")
-                + (" · Claude 한도 — 갈아탐" if rec["confirm_limited"] and s["agent"] == "claude" else "")
-                + (f" · ⚠ 후임자가 바꾼 파일 {len(rec['wrote'])}개는 커밋 안 함" if rec.get("wrote") else ""))
+        return (L(f"그림자 후임자({other.capitalize()}): ", f"shadow successor ({other.capitalize()}): ")
+                + (L("바로 이어받을 수 있음", "can take over as is") if rec["verdict"] == "ok" else
+                   L(f"인계서에 {rec['filled']}개 채움 · 지적 {probs}개 중 {rec['fixed']}개 고침",
+                     f"filled {rec['filled']} in the handoff · fixed {rec['fixed']} of {probs} findings") if rec["verdict"] == "filled"
+                   else L("확인 줄 없음", "no confirm line"))
+                + (L(" · 인계서 검사 실패", " · handoff check failed") if (rec.get("check") or {}).get("rc") else "")
+                + (L(" · 고친 파일 ", " · fixed files ") + ', '.join(rec['fix_files'][:5]) if rec["fix_files"] else "")
+                + (L(f" · ⏸ 확인 턴이 막힌 일 {len(blocked)}개(승인 대기로 기록): ",
+                     f" · ⏸ {len(blocked)} blocked in the confirm turn (recorded as waiting for approval): ") + blocked[0]['what'][:60]
+                   if blocked else "")
+                + (L(" · Claude 한도 — 갈아탐", " · Claude limit: switching") if rec["confirm_limited"] and s["agent"] == "claude" else "")
+                + (L(f" · ⚠ 후임자가 바꾼 파일 {len(rec['wrote'])}개는 커밋 안 함", f" · ⚠ {len(rec['wrote'])} files the successor changed are not committed")
+                   if rec.get("wrote") else ""))
 
     def _commit_files(self, base):
         return (self.git("diff", "--name-only", f"{base}..HEAD") if base else self.git("show", "--name-only", "--format=", "HEAD")).splitlines()
 
     def finish(self):
         s = self.seg()
-        s["switch"], s["switch_detail"] = "done", "끝"
+        s["switch"], s["switch_detail"] = "done", L("끝", "done")
         self._handoff(s)
         self._gate(s, "done")
         self.st["status"] = "done"
         self.save()
-        return f"✓ 끝 · 인계서 {s['commit'][:7]} · 가지 {self.st['branch']}"
+        return L(f"✓ 끝 · 인계서 {s['commit'][:7]} · 가지 {self.st['branch']}", f"✓ done · handoff {s['commit'][:7]} · branch {self.st['branch']}")
 
     def _switch(self, reason, detail, to):
         s = self.seg()
@@ -1169,15 +1318,17 @@ class Engine:
                     self._gate(s, to)
                     s["check_after_shadow"], s["check"] = s["check"], first
         self.st["totals"]["switches"] += 1
-        where = "새 세션" if to == s["agent"] else {"codex": "Codex로", "claude": "Claude로"}[to]
-        notice = f"↻ {where} ({detail}) · 인계서 {s['commit'][:7]}" + (f" · {note}" if note else "") + \
-            (f" · 실행 전에 고쳐 둔 파일 {len(s['mixed'])}개도 담김: {', '.join(s['mixed'][:3])}" if s["mixed"] else "")
+        where = L("새 세션", "fresh session") if to == s["agent"] else \
+            {"codex": L("Codex로", "to Codex"), "claude": L("Claude로", "to Claude")}[to]
+        notice = f"↻ {where} ({detail}) · " + L("인계서", "handoff") + f" {s['commit'][:7]}" + (f" · {note}" if note else "") + \
+            (L(f" · 실행 전에 고쳐 둔 파일 {len(s['mixed'])}개도 담김: ", f" · also holds {len(s['mixed'])} files changed before the run: ")
+             + ', '.join(s['mixed'][:3]) if s["mixed"] else "")
         self.st["notices"].append(notice)
         self._new_segment(to)
         return notice
 
     def _handoff(self, s):
-        self.on_event({"type": "baton", "note": "인계서 쓰는 중…"}, s, "handoff")
+        self.on_event({"type": "baton", "note": L("인계서 쓰는 중…", "writing the handoff…")}, s, "handoff")
         if s["switch"] == "limit":  # a really limited agent can't write it: carry the previous HANDOFF.md
             s["handoff"] = "previous HANDOFF.md (agent limited, could not write)"
             return
@@ -1334,15 +1485,17 @@ def view(d, s, kind):
         elif it.get("type") == "command_execution":
             print(dim(f"  · $ {str(it.get('command'))[:90]}"), flush=True)
         elif it.get("type") == "file_change":
-            print(dim("  · 고침 " + ", ".join(str(c.get("path")) for c in it.get("changes") or [])), flush=True)
+            print(dim(L("  · 고침 ", "  · changed ") + ", ".join(str(c.get("path")) for c in it.get("changes") or [])), flush=True)
 
 
 def footer(e, t):
     s = e.seg()
     if s["agent"] == "claude":
-        return dim(f"  · Claude 맥락 {k(t['ctx'])} / 새 세션 문턱 {k(e.limit(s))} · 이번 ${t['cost']:.2f} · 누적 ${e.st['totals']['claude_usd']:.2f}"
+        return dim(L(f"  · Claude 맥락 {k(t['ctx'])} / 새 세션 문턱 {k(e.limit(s))} · 이번 ${t['cost']:.2f} · 누적 ${e.st['totals']['claude_usd']:.2f}",
+                     f"  · Claude context {k(t['ctx'])} / fresh-session line {k(e.limit(s))} · this ${t['cost']:.2f} · total "
+                     f"${e.st['totals']['claude_usd']:.2f}")
                    + ("" if t.get("subtype") in (None, "success") else f" · {t['subtype']}"))
-    return dim(f"  · Codex 입력 토큰 {t['usage'].get('input_tokens', 0):,}")
+    return dim(L("  · Codex 입력 토큰 ", "  · Codex input tokens ") + f"{t['usage'].get('input_tokens', 0):,}")
 
 
 def ask(prompt, answers=("y", "n", "a"), e=None):
@@ -1356,7 +1509,7 @@ def ask(prompt, answers=("y", "n", "a"), e=None):
             try:
                 print(dim("  · " + e.on_idle(park=False)), flush=True)
             except KeyboardInterrupt:
-                print(dim("\n  (자리 비움 처리를 멈춤)"))
+                print(dim(L("\n  (자리 비움 처리를 멈춤)", "\n  (stopped the away handling)")))
             continue
         if e:
             e._idle_done(e.seg())  # re-review 11-29 L5: the person answered — the next wait counts afresh
@@ -1434,15 +1587,17 @@ def end_note(e, why=None):
         e.st["status"] = e.st["status"] if e.st["status"].startswith("stopped") else f"stopped: {why}"
     s = e.seg()
     if s.get("salvage_error"):
-        return f"한 일을 커밋하지 못함({s['salvage_error'][:120]}) — 작업 트리에 그대로 있음"
+        return L(f"한 일을 커밋하지 못함({s['salvage_error'][:120]}) — 작업 트리에 그대로 있음",
+                 f"could not commit the work ({s['salvage_error'][:120]}); it is still in the working tree")
     n = len(s.get("committed") or [])
-    return (f"이번 구간 커밋 {n}개 파일(방금 {len(got)}개)" if n else "커밋할 것 없음") + " · 인계서는 새로 쓰지 않음"
+    return (L(f"이번 구간 커밋 {n}개 파일(방금 {len(got)}개)", f"committed {n} files in this segment ({len(got)} just now)") if n
+            else L("커밋할 것 없음", "nothing to commit")) + L(" · 인계서는 새로 쓰지 않음", " · no new handoff written")
 
 
 def finish_or_note(e, why):
     """Run mode out of budget or chunks: the reserve is for this — try the handoff first, then just commit."""
     try:
-        return e.finish() + f" (멈춘 이유: {why})"
+        return e.finish() + L(f" (멈춘 이유: {why})", f" (stopped because: {why})")
     except Stop as x:
         return end_note(e, f"{why}; finish failed: {x}")
 
@@ -1451,10 +1606,14 @@ def chat(a):
     """`baton` in a repo: one conversation that keeps going — fresh sessions and other AIs happen behind it."""
     e = make_engine(a, on_event=view)
     st = e.state()
-    rule = f"맥락 {k(e.threshold)} 넘으면" if e.threshold else f"시작 맥락 + {k(e.grow)} 넘으면"
-    print(dim(f"baton · {st['repo']} · 작업 가지 {st['branch']} (원래 {st['base_branch']}) · Claude {st['model']} · "
-              f"새 세션: {rule} · 예산 ${st['budget']}"))
-    print(dim("끝낼 때 /exit(인계서를 남김) · 상태 /status · 인계서 없이 끝내기 Ctrl-C"))
+    rule = L(f"맥락 {k(e.threshold)} 넘으면", f"past context {k(e.threshold)}") if e.threshold else \
+        L(f"시작 맥락 + {k(e.grow)} 넘으면", f"past the starting context + {k(e.grow)}")
+    print(dim(L(f"baton · {st['repo']} · 작업 가지 {st['branch']} (원래 {st['base_branch']}) · Claude {st['model']} · "
+                f"새 세션: {rule} · 예산 ${st['budget']}",
+                f"baton · {st['repo']} · work branch {st['branch']} (from {st['base_branch']}) · Claude {st['model']} · "
+                f"fresh session: {rule} · budget ${st['budget']}")))
+    print(dim(L("끝낼 때 /exit(인계서를 남김) · 상태 /status · 인계서 없이 끝내기 Ctrl-C",
+                "/exit to end (leaves the handoff) · /status · Ctrl-C ends without a handoff")))
     code = 0
     try:
         while True:
@@ -1466,7 +1625,7 @@ def chat(a):
                 try:
                     print(dim("  · " + e.on_idle()), flush=True)
                 except KeyboardInterrupt:  # the person is back mid-call: the wait ends, the chat goes on
-                    print(dim("\n  (자리 비움 처리를 멈춤)"))
+                    print(dim(L("\n  (자리 비움 처리를 멈춤)", "\n  (stopped the away handling)")))
                 continue
             line = line.strip()
             if not line:
@@ -1487,29 +1646,33 @@ def chat(a):
                     print(n, flush=True)
                 turn_loop(e, line, True, lambda e, t: print(footer(e, t)))
             except KeyboardInterrupt:
-                print(dim("\n  (이번 요청을 멈춤 — 한 번 더 Ctrl-C면 끝)"))
+                print(dim(L("\n  (이번 요청을 멈춤 — 한 번 더 Ctrl-C면 끝)", "\n  (stopped this request; Ctrl-C again ends)")))
             except CallFailed as x:
-                print(dim(f"  호출이 결과 없이 끝났습니다({str(x)[:120]}). 다시 말해 주세요."))
+                print(dim(L(f"  호출이 결과 없이 끝났습니다({str(x)[:120]}). 다시 말해 주세요.",
+                            f"  The call ended with no result ({str(x)[:120]}). Please say it again.")))
             except BudgetStop as x:
                 room = e.st["totals"]["claude_usd"] + e.call_cap <= e.budget
-                print(f"예산이 다 됐습니다({x}). " + ("/exit로 인계서를 남기고 끝내세요(인계서 몫은 남겨 둠)." if room else
-                                                     "인계서를 쓸 몫도 없습니다. /exit하면 한 일만 커밋합니다."))
+                print(L(f"예산이 다 됐습니다({x}). ", f"The budget is used up ({x}). ")
+                      + (L("/exit로 인계서를 남기고 끝내세요(인계서 몫은 남겨 둠).", "End with /exit to leave the handoff (its share is kept).")
+                         if room else L("인계서를 쓸 몫도 없습니다. /exit하면 한 일만 커밋합니다.",
+                                        "There is no share left for the handoff either. /exit commits the work only.")))
     except KeyboardInterrupt:
         e.st["status"] = "interrupted"
-        print(dim("\n인계서 없이 끝냄 · " + end_note(e)))
+        print(dim(L("\n인계서 없이 끝냄 · ", "\nended without a handoff · ") + end_note(e)))
     except Stop as x:
-        print(f"멈춤: {x}")
+        print(L(f"멈춤: {x}", f"stopped: {x}"))
         print(dim("  " + end_note(e, x)))
         code = 1
     except Exception as x:  # a bug: still commit what was done, then show the traceback
-        print(dim(f"오류({type(x).__name__}) · " + end_note(e, x)))
+        print(dim(L("오류", "error") + f"({type(x).__name__}) · " + end_note(e, x)))
         raise
     finally:
         close(e)
     st = e.state()
     known = st["base_branch"] not in ("(unknown)", st["branch"])
-    print(dim(f"Claude ${st['totals']['claude_usd']:.2f} · 갈아타기 {st['totals']['switches']}번 · 가지 {st['branch']}"
-              + (f" — 합치려면 git switch {st['base_branch']} && git merge {st['branch']}" if known else "")))
+    print(dim(f"Claude ${st['totals']['claude_usd']:.2f} · " + L(f"갈아타기 {st['totals']['switches']}번 · 가지 {st['branch']}",
+                                                               f"switches {st['totals']['switches']} · branch {st['branch']}")
+              + (L(" — 합치려면 ", " — to merge: ") + f"git switch {st['base_branch']} && git merge {st['branch']}" if known else "")))
     return code
 
 
@@ -1527,7 +1690,7 @@ def turn_loop(e, text, chat_mode, show, final=lambda t: False):
         items = e.pending(t)
         if items and t["kind"] == "work":
             for x in items:
-                print(f"⏸ 승인 필요 — {x['why']}: {x['what'] or x['tool']}", flush=True)
+                print(L("⏸ 승인 필요 — ", "⏸ approval needed — ") + f"{x['why']}: {x['what'] or x['tool']}", flush=True)
             if not chat_mode:
                 if final(t):  # the work is done; what it wanted to do outward waits for the person
                     e.st["approvals"] += [dict(x, granted=None) for x in items]
@@ -1535,18 +1698,18 @@ def turn_loop(e, text, chat_mode, show, final=lambda t: False):
                 e.st["approvals"] += [dict(x, granted=None) for x in items]
                 # P3 (review 11-29): the next run starts a fresh session — the handoff written now is its state; run() writes it
                 raise ApprovalStop(f"approval needed ({len(items)}): " + "; ".join(x["key"][:80] for x in items))
-            a = ask("  허락할까요? y 이번만 · a 이번 실행 내내 · n 거절 › ", e=e)
+            a = ask(L("  허락할까요? y 이번만 · a 이번 실행 내내 · n 거절 › ", "  Allow it? y this once · a for this whole run · n refuse › "), e=e)
             if a in ("y", "a"):
                 e.grant(items, always=a == "a")
                 t = e.send(APPROVED.format(items="\n".join(f"- {x['tool']}: `{x['what']}`" for x in items)))
                 continue
             e.refuse(items)
-            print(dim("  거절했습니다. 다음 지시를 입력하세요."))
+            print(dim(L("  거절했습니다. 다음 지시를 입력하세요.", "  Refused. Type your next instruction.")))
         break
     if e.verify and t["kind"] == "work" and not (t["limited"] and not t["simulated"]):
         v = e.run_verify()  # before the paragraph: the shadow and the DONE gate both read this result
         if not v["ok"]:
-            print(dim(f"  · 검증 실패(rc={v['rc']}): {(v['out'].splitlines() or [''])[-1][:100]}"), flush=True)
+            print(dim(L("  · 검증 실패", "  · check failed") + f"(rc={v['rc']}): {(v['out'].splitlines() or [''])[-1][:100]}"), flush=True)
     note = e.paragraph(t)  # before the switch: the shadow checks this paragraph and may be the one who takes over
     if note:
         print(dim("  · " + note), flush=True)
@@ -1586,7 +1749,8 @@ def run(a):
                         if e.st["status"] == "done" else e.st["status"]
                     break
                 e.st["verify_rejects"] += 1
-                print(f"✗ 검증 실패(rc={v['rc']}) — RELAY: DONE을 받지 않음 ({e.st['verify_rejects']}/{VERIFY_TRIES})", flush=True)
+                print(L(f"✗ 검증 실패(rc={v['rc']}) — RELAY: DONE을 받지 않음", f"✗ check failed (rc={v['rc']}): RELAY: DONE not accepted")
+                      + f" ({e.st['verify_rejects']}/{VERIFY_TRIES})", flush=True)
                 text = VERIFY_FAILED.format(cmd=e.verify, rc=v["rc"], out=v["out"][-1200:]) + PROTOCOL
                 continue
             if is_done(t):
