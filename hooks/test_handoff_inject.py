@@ -80,6 +80,18 @@ class HandoffInjectTest(unittest.TestCase):
             self.assertIn("다음 행동", r.stdout)  # 사람이 그 태그를 말한 것은 막지 않는다
             self.assertIsNone(self.last_acted(root)["handoff_skip"])
 
+    def test_confirm_prompt_gets_no_handoff(self):
+        # PR #71 검토: "인계서 확정"은 트리거에 걸려 전문·"이어서 진행" 머리말·초안 줄이 같이 들어갔다 — 확정은 그대로 커밋만 한다
+        with tempfile.TemporaryDirectory() as root:
+            self.write(root, "HANDOFF.md", "다음 행동\n")
+            for i, p in enumerate(["인계서 확정", "handoff 확정해줘", "인계서를 확정해 줘"]):
+                r = self.run_hook(root, p, session_id=f"c{i}")
+                self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", ""), p)
+                self.assertEqual(self.last_acted(root)["handoff_skip"], "confirm")
+            r = self.run_hook(root, "이어서", session_id="c9")  # 평범한 "이어서"는 그대로 넣는다
+            self.assertIn("다음 행동", r.stdout)
+            self.assertIsNone(self.last_acted(root)["handoff_skip"])
+
     def test_unreadable_handoff_is_skipped_without_traceback(self):
         # 11-25 실사용: macOS ~/Documents 접근이 잠깐 막혀 open이 PermissionError — traceback, exit 1이었다
         import importlib.util
@@ -772,6 +784,152 @@ class EnglishInjectTest(unittest.TestCase):
                 os.environ.pop(k, None)
             self.assertTrue(self.run_hook(root, "이어서", LANG="ko_KR.UTF-8").startswith("[baton] 아래는 이 저장소 HANDOFF.md의 전문이다"))
             self.assertTrue(self.run_hook(root, "이어서", LANG="C.UTF-8").startswith("[baton] Below is this repo's full HANDOFF.md"))
+
+    def test_confirm_prompt_gets_no_handoff(self):
+        with tempfile.TemporaryDirectory() as root:
+            with open(os.path.join(root, "HANDOFF.md"), "w", encoding="utf-8") as f:
+                f.write("- Next action: x\n")
+            for p in ("confirm the handoff", "Confirm the handoff, please."):
+                self.assertEqual(self.run_hook(root, p, BATON_LANG="en"), "", p)
+                with open(os.path.join(root, "runs.jsonl"), encoding="utf-8") as f:
+                    self.assertEqual(json.loads(f.read().splitlines()[-1])["acted"]["handoff_skip"], "confirm")
+            self.assertIn("- Next action: x", self.run_hook(root, "where were we?", BATON_LANG="en"))
+
+
+class DraftLineTest(unittest.TestCase):
+    """HANDOFF.md에 커밋 안 한 변경이 있으면 신선도 줄 바로 뒤에 초안 한 줄(DRAFT_LINE)이 붙는다 — 고침·스테이지·미추적은 붙고, 커밋된 그대로·
+    무시된 파일·git을 못 부를 때는 붙지 않는다. BATON_HANDOFF_DRAFT=off면 예전 출력 그대로. 신선도 줄과 합쳐 신선도 상한 안일 때만 붙는다."""
+    TEXT = "# Session Handoff (작성: 2026-12-01)\n- 다음 행동: x\n"
+
+    def run_hook(self, root, prompt="이어서", **env):
+        e = dict(os.environ, CLAUDE_PROJECT_DIR=root, BATON_LOG=os.path.join(root, ".git", "runs.jsonl"),
+                 XDG_CACHE_HOME=os.path.join(root, ".git", "cache"), BATON_CONCEPT_INDEX="off", **env)
+        if "BATON_HANDOFF_DRAFT" not in env:
+            e.pop("BATON_HANDOFF_DRAFT", None)  # 테스트를 돌리는 셸의 값이 섞이지 않게
+        r = subprocess.run([sys.executable, HOOK], input=json.dumps({"prompt": prompt}), capture_output=True, text=True, env=e)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)["hookSpecificOutput"]["additionalContext"] if r.stdout.strip() else ""
+
+    def git(self, root, *args):
+        subprocess.run(["git", "-C", root, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false",
+                        *args], check=True, capture_output=True)
+
+    def repo(self, root, commit=True):
+        self.git(root, "init", "-q")
+        with open(os.path.join(root, "HANDOFF.md"), "w", encoding="utf-8") as f:
+            f.write(self.TEXT)
+        if commit:
+            self.git(root, "add", "HANDOFF.md"); self.git(root, "commit", "-qm", "handoff")
+        else:  # 다른 커밋은 있는 저장소(커밋이 하나도 없으면 git log가 실패해 신선도 까닭이 달라진다)
+            self.git(root, "commit", "-q", "--allow-empty", "-m", "init")
+
+    def head(self, ctx):
+        return ctx.split("\n\n", 1)[0].splitlines()  # 머리말·신선도·(초안)·(필독) 줄
+
+    def edit(self, root):
+        with open(os.path.join(root, "HANDOFF.md"), "a", encoding="utf-8") as f:
+            f.write("- 사람이 고친 줄\n")
+
+    def test_draft_line_only_with_uncommitted_changes(self):
+        hook = load_inject()
+        with tempfile.TemporaryDirectory() as root:
+            self.repo(root)
+            self.assertNotIn(hook.DRAFT_LINE[0], self.run_hook(root))  # 커밋된 그대로
+            self.edit(root)
+            lines = self.head(self.run_hook(root))
+            self.assertIn("커밋 안 한 수정 중이다.", lines[1])  # 신선도 줄은 그대로
+            self.assertEqual(lines[2], hook.DRAFT_LINE[0])  # 신선도 줄 바로 뒤
+            self.git(root, "add", "HANDOFF.md")  # 스테이지만 해도 아직 커밋 전
+            self.assertEqual(self.head(self.run_hook(root))[2], hook.DRAFT_LINE[0])
+            en = self.head(self.run_hook(root, "where were we", BATON_LANG="en"))
+            self.assertEqual(en[2], hook.DRAFT_LINE[1])
+            self.git(root, "commit", "-qm", "handoff: confirm")
+            self.assertNotIn(hook.DRAFT_LINE[0], self.run_hook(root))  # 확정(커밋)하면 사라진다
+
+    def test_untracked_is_a_draft_ignored_is_not(self):
+        hook = load_inject()
+        with tempfile.TemporaryDirectory() as root:
+            self.repo(root, commit=False)  # /seed 초안처럼 커밋된 적 없는 인계서
+            lines = self.head(self.run_hook(root))
+            self.assertIn("커밋된 적 없어", lines[1])
+            self.assertEqual(lines[2], hook.DRAFT_LINE[0])
+            with open(os.path.join(root, ".gitignore"), "w") as f:
+                f.write("HANDOFF.md\n")
+            self.assertNotIn(hook.DRAFT_LINE[0], self.run_hook(root))  # 커밋하지 않기로 한 저장소 — 늘 초안이라 하지 않는다
+
+    def test_no_git_says_nothing(self):
+        hook = load_inject()
+        with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as empty:
+            self.repo(root)
+            self.edit(root)
+            ctx = self.run_hook(root, PATH=empty)  # git을 못 찾는다 — 커밋 안 한 변경이 있어도 말하지 않는다
+            self.assertIn("HANDOFF.md의 전문", ctx)
+            self.assertNotIn(hook.DRAFT_LINE[0], ctx)
+        with tempfile.TemporaryDirectory() as root:  # git 저장소가 아님
+            with open(os.path.join(root, "HANDOFF.md"), "w", encoding="utf-8") as f:
+                f.write(self.TEXT)
+            self.assertNotIn(hook.DRAFT_LINE[0], self.run_hook(root))
+
+    def test_off_switch_keeps_the_old_output(self):
+        hook = load_inject()
+        with tempfile.TemporaryDirectory() as root:
+            self.repo(root)
+            self.edit(root)
+            for lang, prompt in (("ko", "이어서"), ("en", "where were we")):
+                on = self.run_hook(root, prompt, BATON_LANG=lang)
+                off = self.run_hook(root, prompt, BATON_LANG=lang, BATON_HANDOFF_DRAFT="off")
+                line = hook.DRAFT_LINE[0 if lang == "ko" else 1]
+                self.assertIn(line, on)
+                self.assertNotIn(line, off)
+                self.assertEqual(on.replace("\n" + line, "", 1), off)  # 다른 것은 바뀌지 않는다
+
+    def test_draft_line_fits_the_freshness_cap(self):
+        # 예산(HookOutputBudgetTest)은 머리말 + 신선도 상한으로 셈한다 — 초안 줄은 신선도 줄과 합쳐 그 상한 안일 때만 붙는다.
+        # 커밋 안 한 판에서 실제로 나올 수 있는 신선도 줄(rules.handoff_freshness): 고친 판(dirty)은 커밋 수 문장이 없고 까닭은
+        # 얕은 복제뿐(잘못된 첫 줄 날짜가 함께일 수 있다), 커밋된 적 없는 판은 "커밋된 적 없다" 까닭 하나(첫 줄 날짜가 잘못됐으면 둘)
+        hook = load_inject()
+        rules = hook.rules
+        for i, (lang, cap) in enumerate((("ko", rules.FRESHNESS_MAX), ("en", rules.FRESHNESS_MAX_EN))):
+            bad = rules.unknown_reason("bad_date", lang, "2026-13-45")
+            base = {"written": "2026-01-01", "source": "header", "days": 999, "dirty": True, "commits_after": None, "unknown": []}
+            fits = [base, dict(base, unknown=[rules.unknown_reason("shallow", lang)]),
+                    dict(base, dirty=None, unknown=[rules.unknown_reason("uncommitted", lang)]),
+                    dict(base, dirty=None, written=None, unknown=[rules.unknown_reason("never", lang, no_date=True)]),
+                    dict(base, dirty=None, written=None, unknown=[bad, rules.unknown_reason("never", lang)])]
+            for f in fits:  # 흔한 조합(세 자리 날 수까지)은 초안 줄이 들어간다
+                self.assertLessEqual(len(rules.freshness_line(f, lang)) + 1 + len(hook.DRAFT_LINE[i]), cap, (lang, f))
+            with tempfile.TemporaryDirectory() as root, mock.patch.dict(os.environ, {"BATON_LANG": lang}):
+                self.repo(root)
+                self.edit(root)
+                longest = "F" * cap  # 신선도 줄이 상한을 꽉 채우면 초안 줄은 빠지고 머리말은 예전 길이 그대로
+                with mock.patch.object(rules, "freshness_line", return_value=longest):
+                    out, _, _ = hook.inject_handoff(root, "이어서", {})
+                self.assertNotIn(hook.DRAFT_LINE[i], out)
+                self.assertTrue(out.startswith((hook.HEAD if lang == "ko" else hook.HEAD_EN) + "\n" + longest + "\n\n"), lang)
+                short = "F" * (cap - 1 - len(hook.DRAFT_LINE[i]))  # 딱 맞으면 들어간다
+                with mock.patch.object(rules, "freshness_line", return_value=short):
+                    out, _, _ = hook.inject_handoff(root, "이어서", {})
+                self.assertIn(short + "\n" + hook.DRAFT_LINE[i] + "\n\n", out)
+
+    def test_largest_handoff_goes_in_whole_with_draft_line(self):
+        # 검사기 상한(8,700자)을 꽉 채운 인계서가 커밋 안 한 채여도 초안 줄과 함께 전부 들어간다(두 언어)
+        hook = load_inject()
+        for i, lang in enumerate(("ko", "en")):
+            with tempfile.TemporaryDirectory() as root, mock.patch.dict(os.environ, {"BATON_LANG": lang}):
+                self.repo(root)
+                text, _ = HookOutputBudgetTest.write_handoff(self, root, hook.handoff_check.MAX_CHARS)
+                out, h, _ = hook.inject_handoff(root, "이어서", {})
+                self.assertIn(hook.DRAFT_LINE[i] + "\n\n" + text, out)
+                self.assertEqual(h["lines"], h["total"])
+                self.assertLessEqual(len(out), hook.LIMIT_CHARS)
+
+
+def load_inject():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("handoff_inject", HOOK)
+    hook = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(hook)
+    return hook
 
 
 class VersionNoticeTest(unittest.TestCase):

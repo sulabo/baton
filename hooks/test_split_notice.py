@@ -33,6 +33,10 @@ def prompt(text):
 
 WORK = edit("/repo/a.py")  # 마지막 인계서 뒤에 고친 파일 하나 — 맥락 까닭은 이것이 있어야 나온다(11-25)
 RATIOS = {"BATON_SPLIT_RATIOS": "2,3"}  # 예전 배수 규칙을 직접 정해 둔 사용자
+# 자동 쓰기 뒤 한 줄 끝에 붙는 초안 안내(hooks/handoff-check.py DRAFT_NOTE, BATON_HANDOFF_DRAFT 기본 켬)
+DRAFT_KO = '아직 커밋하지 않은 초안이에요. HANDOFF.md를 열어 줄을 고치거나 지운 뒤 "인계서 확정"이라고 하면 그대로 커밋해요.'
+DRAFT_EN = ('It\'s a draft, saved but not committed: open HANDOFF.md to edit or delete lines, then say "confirm the handoff" to '
+            'commit it as it is.')
 
 
 class SplitNoticeTest(unittest.TestCase):
@@ -53,7 +57,8 @@ class SplitNoticeTest(unittest.TestCase):
         env["XDG_CACHE_HOME"] = os.path.join(self.root, "cache")  # 실제 캐시에 쓰지 않는다
         env["XDG_CONFIG_HOME"] = os.path.join(self.root, "config")  # 실제 설정 파일을 읽지 않는다
         env["BATON_LOG"] = os.path.join(self.root, "runs.jsonl")
-        for k in ("BATON_SPLIT_NOTICE", "BATON_SPLIT_TOKENS", "BATON_SPLIT_RATIOS", "BATON_HANDOFF_NUDGE", "BATON_HANDOFF_NUDGE_FILES"):
+        for k in ("BATON_SPLIT_NOTICE", "BATON_SPLIT_TOKENS", "BATON_SPLIT_RATIOS", "BATON_HANDOFF_NUDGE", "BATON_HANDOFF_NUDGE_FILES",
+                  "BATON_HANDOFF_DRAFT"):
             env.pop(k, None)
         env["BATON_HANDOFF_AUTO"] = "off"  # 알림 문장을 보는 테스트 — 자동 쓰기(묻기)는 AutoSplitTest
         env["CLAUDE_PROJECT_DIR"] = self.root  # 저장소 루트의 HANDOFF.md 형식을 이 임시 폴더에서 본다
@@ -266,7 +271,7 @@ class AutoSplitTest(unittest.TestCase):
                                           "지금 baton 인계서 스킬("), reason)
         self.assertIn("/compact는 권하지 않는다.", reason)
         self.assertIn('그다음 사용자에게 이 한 줄만 쓰고 턴을 끝낸다: "대화가 25만 토큰을 넘어서 인계서를 남겨 뒀어요. '
-                      '만든 사람의 기록으로 계산하면, 이 크기부터는 새 대화에서 "이어서"라고 하는 쪽이 대개 더 싸요."', reason)
+                      '만든 사람의 기록으로 계산하면, 이 크기부터는 새 대화에서 "이어서"라고 하는 쪽이 대개 더 싸요. ' + DRAFT_KO + '"', reason)
         self.assertTrue(reason.endswith("이 요청은 맥락 문턱마다 한 번만 나온다."), reason)
         self.assertNotIn("아낄", reason)
         self.assertIsNone(self.run_auto())  # 같은 문턱은 다시 안 묻는다
@@ -450,7 +455,7 @@ class AutoSplitTest(unittest.TestCase):
         self.assertIn("Do not suggest /compact.", reason)
         self.assertIn('Then end your turn with exactly this one line to the user: "The conversation passed 250K tokens, so I '
                       'saved a handoff. By a recount of the author\'s sessions, from this size on, starting a new conversation and saying '
-                      '"where were we" is usually cheaper."', reason)
+                      '"where were we" is usually cheaper. ' + DRAFT_EN + '"', reason)
         self.assertTrue(reason.endswith("baton asks for this once per context threshold."), reason)
 
     def test_explicit_ratios_ask_keeps_old_wording(self):
@@ -459,12 +464,12 @@ class AutoSplitTest(unittest.TestCase):
         self.assertTrue(reason.startswith("[baton] 이 대화의 맥락이 처음보다 2배 넘게 커졌다(4만 → 8만 5천 토큰). 지금 baton 인계서 스킬("),
                         reason)
         self.assertIn('그다음 사용자에게 이 한 줄만 쓰고 턴을 끝낸다: "대화가 처음보다 2배 넘게 길어져서 인계서를 남겨 뒀어요. '
-                      '하던 일이 끝났다면 새 대화에서 "이어서"라고 하면 이어 갈 수 있어요."', reason)
+                      '하던 일이 끝났다면 새 대화에서 "이어서"라고 하면 이어 갈 수 있어요. ' + DRAFT_KO + '"', reason)
         en = self.run_auto(sid="e", extra_env=dict(RATIOS, BATON_LANG="en"))["reason"]
         self.assertTrue(en.startswith("[baton] This conversation's context is now more than 2× its size at the start "
                                       "(40K → 85K tokens). Write or update HANDOFF.md"), en)
         self.assertIn('"This conversation is now more than 2× as long as at the start, so I saved a handoff. If you\'re done '
-                      'with the current task, start a new conversation and say "where were we"."', en)
+                      'with the current task, start a new conversation and say "where were we". ' + DRAFT_EN + '"', en)
 
     def test_never_blocks_while_stop_hook_active_and_retries_later(self):
         self.write([call(40000), WORK, call(260000)])
@@ -498,11 +503,12 @@ class AutoSplitTest(unittest.TestCase):
         self.write([call(40000), WORK, call(160000)])
         low = self.run_auto(extra_env={"BATON_SPLIT_TOKENS": "150000"})["reason"]
         self.assertIn("이 대화의 맥락이 15만 토큰을 넘었다(4만 → 16만 토큰). 지금 baton 인계서 스킬(", low)
-        self.assertIn('"대화가 15만 토큰을 넘어서 인계서를 남겨 뒀어요. 하던 일이 끝났다면 새 대화에서 "이어서"라고 하면 이어 갈 수 있어요."', low)
+        self.assertIn('"대화가 15만 토큰을 넘어서 인계서를 남겨 뒀어요. 하던 일이 끝났다면 새 대화에서 "이어서"라고 하면 이어 갈 수 있어요. '
+                      + DRAFT_KO + '"', low)
         self.assertNotIn("싸", low)
         en = self.run_auto(sid="e", extra_env={"BATON_SPLIT_TOKENS": "150000", "BATON_LANG": "en"})["reason"]
         self.assertIn('"The conversation passed 150K tokens, so I saved a handoff. If you\'re done with this, you can continue in a new '
-                      'conversation by saying "where were we"."', en)
+                      'conversation by saying "where were we". ' + DRAFT_EN + '"', en)
         self.assertNotIn("cheaper", en)
         note = self.run_auto(sid="n", extra_env={"BATON_SPLIT_TOKENS": "150000", "BATON_HANDOFF_AUTO": "off"})["systemMessage"]
         self.assertEqual(note.splitlines()[:2], ["[baton] 대화가 15만 토큰을 넘었어요(4만 → 16만 토큰).", "하던 일이 끝났다면 새 대화로 넘어가 보세요."])
@@ -510,6 +516,25 @@ class AutoSplitTest(unittest.TestCase):
         self.assertIsNotNone(mixed)
         self.write([call(40000), WORK, call(160000), call(260000)])
         self.assertIn("만든 사람의 기록으로 계산하면", self.run_auto(sid="m", extra_env={"BATON_SPLIT_TOKENS": "150000,250000"})["reason"])
+
+    def test_draft_off_keeps_threshold_lines_as_they_were(self):
+        # BATON_HANDOFF_DRAFT=off — 문턱 문장(split.user_line)만, 초안 안내 없이 예전 그대로. 켜면 그 문장 뒤에 초안 안내만 붙는다
+        self.write([call(76000), WORK, call(260000)])
+        cases = ((("ko", None), '"대화가 25만 토큰을 넘어서 인계서를 남겨 뒀어요. 만든 사람의 기록으로 계산하면, 이 크기부터는 새 대화에서 '
+                                '"이어서"라고 하는 쪽이 대개 더 싸요."', DRAFT_KO),
+                 (("en", None), '"The conversation passed 250K tokens, so I saved a handoff. By a recount of the author\'s sessions, '
+                                'from this size on, starting a new conversation and saying "where were we" is usually cheaper."', DRAFT_EN),
+                 (("ko", "150000"), '"대화가 15만 토큰을 넘어서 인계서를 남겨 뒀어요. 하던 일이 끝났다면 새 대화에서 "이어서"라고 하면 '
+                                    '이어 갈 수 있어요."', DRAFT_KO),
+                 (("en", "150000"), '"The conversation passed 150K tokens, so I saved a handoff. If you\'re done with this, you can '
+                                    'continue in a new conversation by saying "where were we"."', DRAFT_EN))
+        for i, ((lang, tokens), old, note) in enumerate(cases):
+            env = dict({"BATON_LANG": lang}, **({"BATON_SPLIT_TOKENS": tokens} if tokens else {}))
+            off = self.run_auto(sid=f"off{i}", extra_env=dict(env, BATON_HANDOFF_DRAFT="off"))["reason"]
+            on = self.run_auto(sid=f"on{i}", extra_env=env)["reason"]
+            self.assertIn(old, off)
+            self.assertNotIn(note, off)
+            self.assertEqual(on, off.replace(old, old[:-1] + " " + note + '"'))  # 바뀐 것은 한 줄 끝의 초안 안내뿐
 
     def agent(self, tid, kind=None, agent_id=None, edits=None):
         """메인 기록의 Agent 호출 줄(+ 결과 줄). edits가 목록이면 그 서브에이전트 기록(<세션>/subagents/agent-<id>.jsonl)을 만든다."""

@@ -2,6 +2,7 @@
 """북극성 길 단계 1: 규칙 판단(MATCHED/AMBIGUOUS/NO_MATCH)과 훅의 관찰 로그. 행동은 그대로여야 한다."""
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -143,6 +144,36 @@ class DecideTest(unittest.TestCase):
         self.assertEqual(rules.decide(r, "세이브 고쳐줘")["concepts"]["state"], "MATCHED")
         self.assertFalse(rules.decide(r, "세이브 고쳐줘")["machine"])
         self.assertIn("HANDOFF.md가 없어", rules.explain(repo({}), '<agent-message from="x">이어서'))  # 훅과 같은 순서
+
+    def test_confirm_prompt(self):
+        # 확정 요청은 TRIGGER에도 걸리지만 훅은 인계서를 넣지 않는다(PR #71 검토) — 확정은 파일을 그대로 커밋만 한다
+        for p in ["인계서 확정", "인계서 확정해줘", "인계서를 확정해 줘", "handoff 확정해줘", "핸드오프 확정", "HANDOFF 확정",
+                  "confirm the handoff", "Confirm the handoff.", "please confirm handoff", "confirm my hand-off"]:
+            self.assertTrue(rules.confirm_prompt(p), p)
+            self.assertTrue(rules.trigger_words(repo({}), p), p)  # 그래서 따로 걸러야 한다
+        for p in ["이어서", "인계서 읽고 이어서 진행", "where were we?", "핸드오프 써 줘", "write a handoff", "확정된 결정 정리해줘",
+                  "confirm the tests pass", "the handoff confirms it"]:
+            self.assertFalse(rules.confirm_prompt(p), p)
+        # 사용자가 실제로 치는 말과 맞춘다 — 스킬 description의 확정 문구, 자동 쓰기 뒤 한 줄(DRAFT_NOTE)이 안내하는 문구
+        root = os.path.dirname(HERE)
+        with open(os.path.join(root, "skills", "baton", "SKILL.md"), encoding="utf-8") as f:
+            quoted = re.findall(r'"([^"]+)"', next(l for l in f if l.startswith("description:")))
+        said = [q for q in quoted if "확정" in q or "confirm" in q.lower()]
+        self.assertEqual(sorted(said), ["confirm the handoff", "인계서 확정"])
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("handoff_check_hook", os.path.join(root, "hooks", "handoff-check.py"))
+        check = importlib.util.module_from_spec(spec); spec.loader.exec_module(check)
+        said += [q for note in check.DRAFT_NOTE for q in re.findall(r'"([^"]+)"', note)]
+        self.assertEqual(len(said), 4)
+        for q in said:
+            self.assertTrue(rules.confirm_prompt(q), q)
+        others = [q for q in quoted if q not in said]
+        self.assertTrue(others)
+        for q in others:  # "write a handoff"·"인계서 남겨줘" 같은 쓰기 요청은 확정이 아니다
+            self.assertFalse(rules.confirm_prompt(q), q)
+        out = rules.explain(repo({"HANDOFF.md": "a\n"}), "인계서 확정해줘")
+        self.assertIn("인계서   MATCHED — 하지만 인계서 확정 요청이라 넣지 않는다 (맞은 말: 인계)", out)
+        self.assertIn("MATCHED — 넣는다", rules.explain(repo({"HANDOFF.md": "a\n"}), "인계서 읽고 이어서"))
 
 
 def git(root, *args):
@@ -328,6 +359,8 @@ class EnglishRulesTest(unittest.TestCase):
         self.assertRegex(out, r"concept index  injected — [0-9,]+ chars, 2 concepts, once on the session's first human prompt")
         self.assertIn("task type MATCHED — debugging", out)
         self.assertIn("domain    UNCONFIGURED — not set by a person yet (not counted)", out)
+        self.assertIn("handoff   MATCHED — but not injected: the prompt asks to confirm the handoff (matched: handoff)",
+                      rules.explain(r, "confirm the handoff"))
         self.assertEqual(lines[-1], "verdict path: rules (no Jev yet — before roadmap step 4)")
         self.assertNotRegex(out.replace("세이브", ""), "[가-힣]")  # 개념 이름 말고는 한국어가 없다
         self.assertIn("there is no HANDOFF.md to inject", rules.explain(repo({}), "where were we"))

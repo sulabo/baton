@@ -7,6 +7,7 @@ import builtins, contextlib, io, json, os, shlex, shutil, subprocess, sys, tempf
 H = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, H)
 import baton_run, relay_guard
+relay_guard.LANG = "ko"  # the tests below read the Korean texts; TestEnglish switches per test (P12)
 
 ROOT = os.path.expanduser("~/.cache/baton/test-relay")  # not under a temp folder: the guard lets writes and deletes there through
 
@@ -143,7 +144,7 @@ class Base(unittest.TestCase):
         git(self.repo, "commit", "-q", "-m", "init")
         self.main_sha = git(self.repo, "rev-parse", "HEAD")
         self.plan = f"{self.tmp}/plan.json"
-        self.env = mock_env(PATH=f"{self.bin}:{os.environ['PATH']}", FAKE_PLAN=self.plan)
+        self.env = mock_env(PATH=f"{self.bin}:{os.environ['PATH']}", FAKE_PLAN=self.plan, BATON_LANG=getattr(self, "LANG", "ko"))
         self.env.__enter__()
         self.codex_home, self.user_settings = baton_run.CODEX_HOME, baton_run.USER_SETTINGS
         baton_run.CODEX_HOME = f"{self.tmp}/codex-home"
@@ -1632,10 +1633,10 @@ class Design1128(Base):
     def test_guard_the_repos_claude_settings_ask_the_person(self):
         for c in ("echo '{\"disableAllHooks\": true}' > .claude/settings.local.json", "cp x .claude/settings.json",
                   "tee .mcp.json", "mkdir -p .claude/hooks && cp h .claude/hooks/x"):
-            self.assertEqual(relay_guard.why_blocked("Bash", {"command": c}, "/r"), relay_guard.CFG_WHY, c)
+            self.assertEqual(relay_guard.why_blocked("Bash", {"command": c}, "/r"), relay_guard.CFG_WHY[0], c)
         self.assertIsNone(relay_guard.why_blocked("Bash", {"command": "cat .claude/settings.json"}, "/r"), "reading is fine")
         for f in ("/r/.claude/settings.local.json", "/r/.claude/hooks/pre.sh", "/r/.mcp.json"):
-            self.assertEqual(relay_guard.why_blocked("Write", {"file_path": f}, "/r"), relay_guard.CFG_WHY, f)
+            self.assertEqual(relay_guard.why_blocked("Write", {"file_path": f}, "/r"), relay_guard.CFG_WHY[0], f)
         self.assertIsNone(relay_guard.why_blocked("Write", {"file_path": "/r/.claude/notes.md"}, "/r"))
 
     def test_a_change_to_the_repos_claude_settings_stops_the_run_before_the_next_call(self):
@@ -2238,6 +2239,102 @@ class Design1129(Base):
         self.assertIn("CONCEPTS.md", baton_run.OPEN_CODEX, "Codex has no hook: its opener asks it to look")
         self.assertIn(baton_run.CONCEPTS_HINT, baton_run.TAKEOVER_CODEX)
         self.assertIn("docs/", baton_run.CONCEPTS_HINT, "the stage finds docs/CONCEPTS.md too")
+
+HANGUL = __import__("re").compile("[가-힣]")
+
+
+class English(Base):
+    """P12: with BATON_LANG=en (or an English config or locale) the relay speaks English to the person and to the models,
+    and the guard's reasons and advice are English too; Korean stays the default above."""
+    LANG = "en"
+    HANDOFF_EN = dict(expect="Write the handoff.", ctx=1100, tools=[dict(tool="Write", input=dict(file_path="HANDOFF.md", content=HANDOFF_OK))])
+
+    def tearDown(self):
+        baton_run.set_lang("ko")
+        super().tearDown()
+
+    def test_run_with_simulated_limit_speaks_english_end_to_end(self):
+        self.set_plan([
+            dict(expect="Do not commit with git", ctx=1000, text="step 1 done\nRELAY: NEXT step 2 (turns left ~3)"),
+            self.HANDOFF_EN,
+            dict(agent="codex", expect="Read this repo's HANDOFF.md first", writes={"b.py": "x = 2\n"}, text="step 2 done\nRELAY: NEXT step 3"),
+            dict(agent="codex", expect="Rewrite HANDOFF.md to match", writes={"HANDOFF.md": HANDOFF_OK + "- codex\n"}),
+            dict(expect="where were we — Go on with the next step.", ctx=1000, text="all done\nRELAY: DONE"),
+            self.HANDOFF_EN,
+        ])
+        rc, out = self.run_main("run", "--repo", self.repo, "--task", self.task("two steps"), "--grow", "100000",
+                                "--simulate-limit-after", "1")
+        st = self.state()
+        self.assertEqual((rc, st["status"], st["totals"]["switches"]), (0, "done", 2), out)
+        self.assertEqual([s["switch"] for s in st["segments"]], ["simulated-limit", "back", "done"])
+        prompts = [prompt_of(c) for c in self.calls()]
+        self.assertEqual([p for p in prompts if HANGUL.search(p)], [], "no Korean in what the models are sent")
+        self.assertIsNone(HANGUL.search(out), out)
+        self.assertIsNone(HANGUL.search(" ".join(st["notices"])), st["notices"])
+        self.assertIn("## Pack", rd(f"{self.repo}/.baton/pack.md"))
+        self.assertIsNone(HANGUL.search(rd(f"{self.repo}/.baton/pack.md")))
+        self.assertIn(f"run {st['run_id']} · segment 1", rd(f"{self.repo}/.baton/requests.md"))
+        self.assertIn("where were we", prompts[4], "the opener keeps a trigger of the baton inject hook")
+        self.assertEqual(st["segments"][0]["chunks"][0].get("left"), 3, "(turns left ~N) is read like (남은 턴 약 N)")
+        self.assertTrue(all(c.get("argv") for c in self.calls()))
+
+    def test_chat_asks_in_english_and_the_guard_answers_in_english(self):
+        self.set_plan([
+            dict(ctx=1000, tools=[dict(tool="Bash", input=dict(command="git push origin main"))]),
+            dict(expect="The person approved", ctx=1000),
+        ])
+        e = self.engine(grow=10 ** 6)
+        asked, real = [], builtins.input
+        builtins.input = lambda prompt="": asked.append(prompt) or "y"
+        try:
+            with quiet() as out:
+                baton_run.turn_loop(e, "ship it", True, lambda e, t: None)
+        finally:
+            builtins.input = real
+        self.assertEqual(asked, ["  Allow it? y this once · a for this whole run · n refuse › "])
+        self.assertIn("⏸ approval needed — pushing outward (git push): git push origin main", out.getvalue())
+        denial = json.loads(rd(e.denials_path).splitlines()[0])
+        self.assertEqual(denial["why"], "pushing outward (git push)", "the guard ran in the child with the run's language")
+
+    def test_guard_reasons_and_inner_work_in_english(self):
+        relay_guard.LANG = "en"
+        try:
+            why = relay_guard.why_blocked("Bash", {"command": "rm -rf build2"}, "/r")
+            self.assertEqual(why, "recursive delete (rm -r)")
+            self.assertTrue(relay_guard.inner(why), "an English inner reason is turned back, not asked")
+            self.assertTrue(relay_guard.inner(relay_guard.why_blocked("Bash", {"command": "git commit --amend -m x"}, "/r")))
+            self.assertTrue(relay_guard.inner(relay_guard.why_blocked("Bash", {"command": "git rebase main"}, "/r")))
+            self.assertFalse(relay_guard.inner(relay_guard.why_blocked("Bash", {"command": "curl https://example.com"}, "/r")))
+            self.assertEqual(relay_guard.why_blocked("Write", {"file_path": "/r/.claude/settings.json"}, "/r"), relay_guard.CFG_WHY[1])
+            self.assertTrue(relay_guard.inner("재귀 삭제(rm -r)"), "a reason logged in Korean still counts")
+        finally:
+            relay_guard.LANG = "ko"
+
+    def test_language_follows_the_repo_rule_and_korean_stays_the_default(self):
+        self.set_plan([])
+        self.engine()
+        self.assertEqual((baton_run.LANG, baton_run.OPEN_CLAUDE, relay_guard.LANG), ("en", "where were we — ", "en"))
+        self.assertEqual(baton_run.env()["BATON_LANG"], "en", "child sessions (hooks, guard) get the run's language")
+        with mock_env(BATON_LANG="ko"):
+            self.engine()
+        self.assertEqual((baton_run.LANG, baton_run.OPEN_CLAUDE, relay_guard.LANG), ("ko", "이어서 — ", "ko"))
+        self.assertTrue(baton_run.HANDOFF.startswith("인계서 써 줘"), "the Korean texts come back unchanged")
+
+    def test_the_phrases_the_shadow_swaps_are_in_both_languages(self):
+        for lang in ("ko", "en"):
+            baton_run.set_lang(lang)
+            sw = baton_run.SWAPS[lang]
+            for part in (sw[0], sw[4]):
+                self.assertIn(part, baton_run.SHADOW_ASK, (lang, part))
+            for part in (sw[0], sw[2], sw[5]):
+                self.assertIn(part, baton_run.SHADOW_CONFIRM, (lang, part))
+            self.assertTrue(sw[5].startswith(sw[6]))
+            vf = baton_run.VERIFY_FAILED
+            self.assertNotIn("{", vf[:12], "the 12-char marker the runner skips on must be fixed text")
+            self.assertTrue(vf.format(cmd="c", rc=1, out="o").startswith(vf[:12]), lang)
+            self.assertEqual(baton_run.LEFT.findall(baton_run.PROTOCOL.replace("N)", "4)"))[-1:], [("4", "")] if lang == "ko" else [("", "4")],
+                             "the protocol's format is what LEFT reads")
+
 
 if __name__ == "__main__":
     unittest.main()

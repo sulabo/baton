@@ -768,6 +768,29 @@ class PluginRootTest(unittest.TestCase):
                 self.assertTrue(any(cmd in pre for pre in prefixes), (rel, cmd))
 
 
+class SkillConfirmTest(unittest.TestCase):
+    """확정 절(소유자 결정 12-01 "세션 끝 인계서 자동 초안 + 사람이 고쳐서 확정") — 다시 쓰지 않고 검사 관문으로 커밋만 하고, 경고(빠진 줄)로는
+    아무것도 바꾸지 않는다. 두 언어 트리거 말이 설명에 있다. 크기 상한은 SkillCostRulesTest가 지킨다."""
+
+    def test_confirm_section(self):
+        with open(os.path.join(os.path.dirname(HERE), "skills", "baton", "SKILL.md"), encoding="utf-8") as f:
+            text = f.read()
+        front, body = text.split("\n---\n", 1)
+        self.assertIn('"confirm the handoff"', front)
+        self.assertIn('"인계서 확정"', front)
+        section = " ".join(body.split("## When the user confirms the handoff", 1)[1].split("\n## ", 1)[0].split())
+        for rule in ("the person's edits and deletions win", "Do not rewrite it.", "Run only step 2's gated command, with "
+                     '`-m "handoff: confirm"`', "tell the user what you changed", "Change nothing for warnings, dropped lines included.",
+                     "Fix only reported problems except size,", "or what still blocks it"):
+            self.assertIn(rule, section)
+        # 크기로 막혀도 줄을 잘라 내지 않는다 — 잘릴 줄이 사람이 쓴 줄일 수 있다(PR #71 검토). 까닭은 REFERENCE.md 확정 절에
+        with open(os.path.join(os.path.dirname(HERE), "skills", "baton", "REFERENCE.md"), encoding="utf-8") as f:
+            ref = " ".join(f.read().split("## Confirming a draft", 1)[1].split("\n## ", 1)[0].split())
+        self.assertIn("A size block (over 8,700 characters or 200 lines) is the exception: the skill does not cut lines to fit", ref)
+        self.assertIn("It tells the person the handoff is too long and leaves what to cut to them", ref)
+        self.assertIn('python3 "${CLAUDE_PLUGIN_ROOT}/lib/handoff_check.py" HANDOFF.md && git add HANDOFF.md && git commit -m', body)
+
+
 class DoctorSkillShadowTest(unittest.TestCase):
     def test_doctor_lists_every_plugin_skill_name(self):
         # 1.0.2: 같은 이름의 개인 스킬(~/.claude/skills/handoff·ontology)이 플러그인 스킬을 가렸다(11-25 실사용, 9월 사본) —
