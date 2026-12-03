@@ -13,7 +13,9 @@ import check_versions  # noqa: E402
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-class CheckVersionsTest(unittest.TestCase):
+class CheckVersionsBase(unittest.TestCase):
+    """준비·도우미만 — README 클래스가 아래 테스트를 물려받아 두 번 돌지 않게."""
+
     def setUp(self):
         self.root = tempfile.mkdtemp()
         for path, _ in check_versions.MANIFESTS:
@@ -38,6 +40,8 @@ class CheckVersionsTest(unittest.TestCase):
         with open(full, "w", encoding="utf-8") as f:
             json.dump(data, f)
 
+
+class CheckVersionsTest(CheckVersionsBase):
     def test_all_agree_skipping_unreleased(self):
         self.assertEqual(check_versions.check(self.root), [])
         self.assertEqual(check_versions.check(self.root, tag="v2.0.0"), [])
@@ -62,7 +66,7 @@ class CheckVersionsTest(unittest.TestCase):
 
 
 
-class ReadmeVersionTest(CheckVersionsTest):
+class ReadmeVersionTest(CheckVersionsBase):
     """README의 "Version `x`"·"버전 `x`" 줄도 CHANGELOG와 같아야 한다(11-27: README만 1.0.0에 머물렀다)."""
     def write_readmes(self, en, ko):
         for name, text in (("README.md", en), ("README.ko.md", ko)):

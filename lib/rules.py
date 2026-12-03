@@ -170,7 +170,7 @@ def decide(repo, prompt):
 def index_line(repo, machine, lang="ko"):
     """explain의 개념 색인 한 줄 — 훅(hooks/handoff-inject.py concept_index)과 같은 순서: 끄기 → 지도 → 기계 프롬프트."""
     ko = lang == "ko"
-    if config.get("BATON_CONCEPT_INDEX", repo).strip().lower() in ("off", "0", "false", "no"):
+    if config.off("BATON_CONCEPT_INDEX", repo):
         return "개념 색인 넣지 않는다 — BATON_CONCEPT_INDEX=off" if ko else "concept index  not injected — BATON_CONCEPT_INDEX=off"
     path, rel = concept_path(repo)
     if not path:
@@ -203,7 +203,7 @@ def explain(repo, prompt):
     words = ", ".join(h["words"])
     lines = [tr(f"[baton] 규칙 판단 ({d['version']}) — 저장소 {repo}", f"[baton] Rule verdict ({d['version']}) — repo {repo}"), ""]
     # 훅(hooks/handoff-inject.py inject_handoff)과 같은 순서로 본다: 끄기 → 트리거 → 파일 → 기계 프롬프트
-    if h["state"] == "MATCHED" and config.get("BATON_HANDOFF_INJECT", repo).strip().lower() in ("off", "0", "false", "no"):
+    if h["state"] == "MATCHED" and config.off("BATON_HANDOFF_INJECT", repo):
         lines.append(tr(f"인계서   MATCHED — 하지만 BATON_HANDOFF_INJECT=off라 넣지 않는다 (맞은 말: {words})",
                         f"handoff   MATCHED — but not injected because BATON_HANDOFF_INJECT=off (matched: {words})"))
     elif h["state"] == "MATCHED" and not h["file"]:

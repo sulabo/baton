@@ -121,8 +121,7 @@ def on(name, repo):
     return config.get(name, repo).strip().lower() in ("on", "1", "true", "yes")
 
 
-def off(name, repo):
-    return config.get(name, repo).strip().lower() in ("off", "0", "false", "no")
+off = config.off
 
 
 def concept_text(num, name, body):

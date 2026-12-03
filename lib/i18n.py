@@ -61,10 +61,6 @@ def _locale():
     return "en", None
 
 
-def from_locale():
-    return _locale()[0]
-
-
 def where(repo=None):
     """(language, source). source: "env" (BATON_LANG environment variable), "config" (BATON_LANG in the config file),
     "LANG=ko_KR.UTF-8"-style locale variable, "AppleLanguages=ko-KR" (macOS, no locale variable), or "default"."""

@@ -153,6 +153,11 @@ def get(name, repo=None, default="", env=True):
     return default
 
 
+def off(name, repo=None):
+    """끄는 값(off·0·false·no, 대소문자·앞뒤 공백 무시)이면 True. 훅·게이지·관찰 로그가 같은 규칙으로 끈다."""
+    return get(name, repo).strip().lower() in ("off", "0", "false", "no")
+
+
 def terms(name, repo=None):
     """목록 설정. BATON_ 환경변수가 있으면 그것(쉼표 구분)만, 없으면 전역 목록 + 저장소 목록. 문자열이 아닌 항목·빈 항목은 버린다."""
     if name.startswith("BATON_") and name in os.environ:

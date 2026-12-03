@@ -12,7 +12,9 @@ ROOT = os.path.dirname(HERE)
 STALE_MAP = "# 개념\n\n## 1. 세이브 — 저장\n- **메타**: 확인 2026-09-01 · 파일 a.txt · 커밋 0000000\n본문\n"
 
 
-class DriftNoticeTest(unittest.TestCase):
+class DriftNoticeBase(unittest.TestCase):
+    """준비·도우미만. 테스트는 언어별 클래스에 — 영어 클래스가 한국어 테스트를 물려받아 두 번 돌지 않게."""
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.repo = os.path.join(self.tmp.name, "repo")
@@ -49,6 +51,16 @@ class DriftNoticeTest(unittest.TestCase):
         self.assertEqual(out["hookEventName"], "SessionStart")
         return out["additionalContext"]
 
+    def age_shown(self, hours=25):
+        """마지막으로 낸 알림의 기억(drift/shown-*)을 hours시간 전으로 돌린다."""
+        drift = os.path.join(self.cache, "baton", "drift")
+        for name in os.listdir(drift):
+            if name.startswith("shown-"):
+                t = os.path.getmtime(os.path.join(drift, name)) - hours * 3600
+                os.utime(os.path.join(drift, name), (t, t))
+
+
+class DriftNoticeTest(DriftNoticeBase):
     def test_silent_without_map(self):
         self.commit({"a.txt": "a\n"})
         self.assertIsNone(self.run_hook())
@@ -110,14 +122,6 @@ class DriftNoticeTest(unittest.TestCase):
         msg = self.run_hook()
         self.assertIn("\n개념 2개 중 1개는 확인 기록(메타 줄)이 없어서 세지 못했어요.", msg)
 
-    def age_shown(self, hours=25):
-        """마지막으로 낸 알림의 기억(drift/shown-*)을 hours시간 전으로 돌린다."""
-        drift = os.path.join(self.cache, "baton", "drift")
-        for name in os.listdir(drift):
-            if name.startswith("shown-"):
-                t = os.path.getmtime(os.path.join(drift, name)) - hours * 3600
-                os.utime(os.path.join(drift, name), (t, t))
-
     def test_same_notice_once_a_day_and_again_when_the_count_changes(self):
         # 11-25 실사용: 같은 숫자를 대화 시작마다(/clear·압축 뒤 포함) 약 111번 알렸다 — 같은 알림은 하루 한 번, 숫자가 바뀌면 바로
         self.commit({"CONCEPTS.md": STALE_MAP, "a.txt": "a\n"})
@@ -153,8 +157,8 @@ class DriftNoticeTest(unittest.TestCase):
         self.assertFalse(os.path.exists(marker))
 
 
-class DriftNoticeEnglishTest(DriftNoticeTest):
-    """BATON_LANG=en: 같은 경우의 영어 알림. 위 한국어 테스트를 물려받아 한국어도 같이 돈다."""
+class DriftNoticeEnglishTest(DriftNoticeBase):
+    """BATON_LANG=en: 같은 경우의 영어 알림."""
 
     def head(self):
         return subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=self.repo, capture_output=True, text=True,

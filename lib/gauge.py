@@ -202,7 +202,7 @@ def line(data, lang):
 def main():
     try:
         import config
-        if config.get("BATON_GAUGE").strip().lower() in ("off", "0", "false", "no"):
+        if config.off("BATON_GAUGE"):
             return
         raw = sys.stdin.read()
         try:

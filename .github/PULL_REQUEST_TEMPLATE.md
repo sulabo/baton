@@ -7,7 +7,7 @@
 <!-- Paste the summary lines from the test run, e.g. "Ran 83 tests ... OK". -->
 
 ```text
-$ for d in lib hooks tools observer/research; do python3 -m unittest discover -s "$d" -p 'test_*.py' || exit 1; done
+$ git ls-files -z 'hooks/test_*.py' 'lib/test_*.py' 'observer/**/test_*.py' 'tools/test_*.py' 'relay/test_*.py' | xargs -0 python3 -m unittest
 
 ```
 

@@ -177,8 +177,7 @@ def split_mod():
     return _split[0]
 
 
-def off(name, repo):
-    return config.get(name, repo).strip().lower() in ("off", "0", "false", "no")
+off = config.off
 
 
 NAMED = re.compile(r"(?i)handoff[_-].+\.md")  # 이름 붙은 인계서(HANDOFF_트랙.md). 주입·검사는 HANDOFF.md만 한다

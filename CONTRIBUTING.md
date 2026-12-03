@@ -38,12 +38,11 @@ Layout:
 
 ## Running the tests
 
-Tests use `unittest` and live next to the code they test. Run every suite from the repository root:
+Tests use `unittest` and live next to the code they test. Run every suite from the repository root, the same way CI does:
 
 ```bash
-for d in lib hooks tools observer/research; do
-  python3 -m unittest discover -s "$d" -p 'test_*.py' || exit 1
-done
+git ls-files -z 'hooks/test_*.py' 'lib/test_*.py' 'observer/**/test_*.py' 'tools/test_*.py' 'relay/test_*.py' \
+  | xargs -0 python3 -m unittest
 ```
 
 Or a single suite, verbosely:
@@ -53,6 +52,22 @@ python3 -m unittest discover -s hooks -p 'test_*.py' -v
 ```
 
 A few tests are **skipped on purpose** in a fresh clone: they need local-only experiment data (`.data/`, `observer/research/cases.json`) that is not published. A skip is reported with its reason; a skip is fine, a failure is not.
+
+## Checklist: everything still works
+
+Run this before a release, and after any cleanup. The first group runs in CI on every pull request; the second needs a person.
+
+| What | How |
+|---|---|
+| Unit tests (hooks, lib, relay, observer/research, tools) | CI `test` (Ubuntu and macOS, Python 3.9 and 3.14), or the command above |
+| Plugin manifests parse and validate | CI `plugin manifests` |
+| Shell scripts | CI `shellcheck` |
+| One version everywhere (manifests, CHANGELOG, README) | CI `versions match CHANGELOG`, or `python3 tools/check_versions.py` |
+| Site links, no line links into `blob/main`, no withdrawn cost figures | `python3 -m unittest tools.test_site` (part of the unit tests) |
+| No `HANDOFF.md` on the public `main` (handoffs stay on local branches) | `git fetch origin && git ls-tree --name-only origin/main HANDOFF.md` prints nothing |
+| Hooks fire in a real install (Claude Code) | `tools/stage-plugin.sh`, install it, open a new session, run `/baton-doctor` and `/baton-explain where were we` |
+| Hooks and skills in a real install (Codex) | Install in Codex, ask it to write a handoff |
+| Release, Pages and traffic workflows | `gh run list --workflow release.yml` (and `pages.yml`, `traffic.yml`) after a tag or a site change |
 
 ## Trying your change as an installed plugin
 
