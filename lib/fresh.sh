@@ -11,14 +11,14 @@ count() { grep -c . || true; }
 # ── 메시지(L은 open_concepts가 정한다). 판정 이름은 lib/test_fresh.py VerdictDocsTest가 이 두 묶음에서 읽어
 # 문서의 판정 표와 대조한다. N_* 는 수가 든 조각의 printf 형식이고, 영어는 '단수|복수'다(fmt)
 if [ "$L" = ko ]; then
-  V_RC="재확인 필요"; V_FRESH="신선"; V_RULE="규칙 개념"; V_TRACK="규칙 개념 — 결정 변동으로만 추적"
+  V_RC="재확인 필요"; V_DOCCHK="문서 확인"; V_FRESH="신선"; V_RULE="규칙 개념"; V_TRACK="규칙 개념 — 결정 변동으로만 추적"
   V_NOBASE="기준 없음"; V_LOST="기준 소실"; V_OUTSIDE="기준이 현재 이력 밖"
   V_UNTR="미추적"; V_GONE="경로 소실"; V_DOCS_UNSEEN="문서 못 봄"
   N_COMMIT="커밋 %s건"; N_DOCC="문서 커밋 %s건"; N_GONE="경로 소실 %s개"; N_DOCGONE="문서 경로 소실 %s개"
   N_UNTR="미추적 %s개 제외"; N_DOCUNTR="문서 미추적 %s개 제외"
   PT_FULL="확인 이후 새 결정이 '관련'으로 가리킴"; PT_SHORT="새 결정이 '관련'으로 가리킴"
 else
-  V_RC="needs a re-check"; V_FRESH="fresh"; V_RULE="rule concept"; V_TRACK="rule concept — tracked only through decision changes"
+  V_RC="needs a re-check"; V_DOCCHK="check the docs"; V_FRESH="fresh"; V_RULE="rule concept"; V_TRACK="rule concept — tracked only through decision changes"
   V_NOBASE="no baseline"; V_LOST="baseline lost"; V_OUTSIDE="baseline outside the current history"
   V_UNTR="not tracked"; V_GONE="path gone"; V_DOCS_UNSEEN="docs not checked"
   N_COMMIT="%s commit|%s commits"; N_DOCC="%s doc commit|%s doc commits"; N_GONE="%s path gone|%s paths gone"
@@ -49,6 +49,7 @@ say() {                     # row와 같되, 가리킴(PT)이면 판정을 재�
   if [ -n "${PT:-}" ]; then
     case "$v" in
       "$V_FRESH"*) v="$V_RC — ${PT_FULL}${v#"$V_FRESH"}";;
+      "$V_DOCCHK"*) v="$V_RC — ${PT_FULL} · ${v#"$V_DOCCHK — "}";;   # 결정이 가리키면 문서만의 일이 아니다
       "$V_RULE"*)  v="$V_RC — ${PT_FULL} ($V_RULE)";;
       *)           v="$v · ${PT_SHORT}";;
     esac
@@ -56,11 +57,12 @@ say() {                     # row와 같되, 가리킴(PT)이면 판정을 재�
   case "$v" in              # 맨 끝 요약 줄용. drift-notice.sh가 표의 글자를 세지 않고 이 줄을 읽는다(개념 이름에 '신선'이 들어가도 안 틀리게)
     "$V_RC"*)    N_STALE=$((N_STALE+1));;
     "$V_FRESH"*) N_FRESH=$((N_FRESH+1));;
+    "$V_DOCCHK"*) N_DOCS=$((N_DOCS+1));;
     *)           N_RULE=$((N_RULE+1));;
   esac
   row "$1" "$2" "$3" "$v"
 }
-N_STALE=0; N_FRESH=0; N_RULE=0
+N_STALE=0; N_FRESH=0; N_RULE=0; N_DOCS=0
 # 경로 목록(`a`,`b c`, `d/*.md`)을 배열 P로 나눈다. 쉼표로만 나누므로 공백이 든 경로가 쪼개지지 않고,
 # 셸 글롭으로 펼치지 않는다 — 글롭은 그대로 git pathspec으로 넘겨 저장소 루트 기준으로 맞춘다(PR #11 리뷰)
 paths_of() {                # $1=목록
@@ -219,18 +221,19 @@ while IFS=$'\t' read -r num name state _date hash files _neighbors docs; do
     say "$num" "$name" "$state" "$V_RC — $CT${dpart}${extra}${DX}"
   elif [ "$gone" -gt 0 ]; then
     say "$num" "$name" "$state" "$V_RC — $GT${dpart}${extra}${DX}"
-  elif [ "$DN" -gt 0 ]; then
-    say "$num" "$name" "$state" "$V_RC — $DCT${extra}${DX}"
   elif [ "$DG" -gt 0 ]; then
-    say "$num" "$name" "$state" "$V_RC — $DGT${extra}"
+    dpart=""; [ "$DN" -gt 0 ] && dpart="$DCT · "
+    say "$num" "$name" "$state" "$V_RC — ${dpart}$DGT${extra}"
+  elif [ "$DN" -gt 0 ]; then   # 코드는 그대로, 문서만 움직였다 — 문서 쪽만 보면 된다. 재확인으로 세지 않아 시작 알림이 울리지 않는다(12-04)
+    say "$num" "$name" "$state" "$V_DOCCHK — $DCT${extra}${DX}"
   else
     say "$num" "$name" "$state" "$V_FRESH${extra}${DX}"
   fi
 done <<< "$META"
 echo
 # 이 줄의 모양은 hooks/drift-notice.sh가 읽는다(두 언어 다)
-if [ "$L" = ko ]; then echo "요약: 재확인 ${N_STALE} · 신선 ${N_FRESH} · 규칙 개념 ${N_RULE}"
-else echo "Summary: re-check ${N_STALE} · fresh ${N_FRESH} · rule concepts ${N_RULE}"; fi
+if [ "$L" = ko ]; then echo "요약: 재확인 ${N_STALE} · 신선 ${N_FRESH} · 규칙 개념 ${N_RULE}$( [ "$N_DOCS" -gt 0 ] && echo " · 문서 확인 ${N_DOCS}")"
+else echo "Summary: re-check ${N_STALE} · fresh ${N_FRESH} · rule concepts ${N_RULE}$( [ "$N_DOCS" -gt 0 ] && echo " · check the docs ${N_DOCS}")"; fi
 
 UNK=$(cat "$POINT_CACHE"/* 2>/dev/null | grep '^?' | cut -f2 | sort -u)
 if [ -n "$UNK" ]; then

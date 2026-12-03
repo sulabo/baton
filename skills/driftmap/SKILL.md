@@ -126,7 +126,7 @@ The same line in a Korean map:
 | `status` · `상태` | Pick only from the closed vocabulary below |
 | `checked` · `확인` | The date this concept was last compared with the code and **the commit hash at that time**. The baseline for mode ④ |
 | `files` · `파일` | **Only the evidence for the actual-behavior face.** Code, tests, the text of outputs. Paths from the repo root |
-| `docs` · `문서` | Where it is described (README, specs, guides). Optional. If only these files moved since the check, the verdict is `needs a re-check — N doc commits` on its own. If the code moved too, `· N doc commits` is added after the code verdict |
+| `docs` · `문서` | Where it is described (README, specs, guides). Optional. If only these files moved since the check, the verdict is `check the docs — N doc commits` on its own (not a re-check). If the code moved too, `· N doc commits` is added after the code verdict |
 | `neighbors` · `이웃` | Only premise and source-of-truth edges. Don't write shared files (they are computed). If none, `neighbors=none` |
 | `aliases` · `별칭` | Optional. Other words people use for this concept (comma-separated). The context compiler (`lib/compiler.py`) picks the concept when a prompt uses one of these words. Add **only what a person picked in mode ⑤** |
 
@@ -411,7 +411,7 @@ Then add **a one-line link** to the doc list in `AGENTS.md` (or `CLAUDE.md`).
 It is found only if a file read in every session points to it.
 
 This is how the map is read. baton's prompt hook adds a **concept index** once to a session's first human prompt (again after a compaction) —
-one line per concept, `N. name — one line · files: first three files (+N)` (`파일:` in Korean output), at most 1,500 characters (`lib/concepts.py index`, turn it off with `BATON_CONCEPT_INDEX=off`).
+one line per concept, `N. name — one line · files: first three files (+N)` (`파일:` in Korean output), at most 1,500 characters (`lib/concepts.py index`, turn it off with `BATON_CONCEPT_INDEX=off`). A concept whose status can mislead (stale doc, two sources of truth, not built yet, undecided) gets a note after its name, such as `(stale doc: the code and concept 9 decide)`; the concept named in `neighbors=…(source of truth)` is the one that decides. In Claude Code, opening one of its files with Read adds one line about it, once per concept per session (`hooks/concept-caution.py`, off with `BATON_CONCEPT_CAUTION=off`). Keep `status` and the source-of-truth neighbor accurate: these notes are only as right as the map.
 The agent picks the concept that fits the task from that index and opens its files first (the index is a navigation anchor — check actual behavior in the code). So make names show what the concept is about,
 and write **the first file of `files=` as the concept's entry point** (the file to open first). The one-line summary is only what follows ` — ` (a dash with spaces on both sides) in the concept heading (if there is none, only the name) — the summary table's `One line` column records how a mismatch went, so it is not read. To say in one line what a concept is about, add `— description` to its heading.
 A concept whose status starts with the word `retired` (or `폐기됨`, `폐기`) is left out of the index, and home-directory absolute paths and `~/` paths are left out of its file list. See the current index with `python3 ${CLAUDE_PLUGIN_ROOT}/lib/concepts.py CONCEPTS.md index`.
@@ -439,7 +439,7 @@ A map goes stale not "because it is old" but **"because the files it depends on 
 ${CLAUDE_PLUGIN_ROOT}/lib/fresh.sh <path to CONCEPTS.md> [repo root]
 ```
 
-It reads the metadata lines and gives a verdict per concept. There are nine verdicts: the six below plus three more — baseline outside the history, rule concept, and the doc verdicts. One line is added at the end of the table: `Summary: re-check N · fresh M · rule concepts K` (Korean output: `요약: 재확인 N · 신선 M · 규칙 개념 K`). The session-start notice reads this line.
+It reads the metadata lines and gives a verdict per concept. There are nine verdicts: the six below plus three more — baseline outside the history, rule concept, and the doc verdicts. One line is added at the end of the table: `Summary: re-check N · fresh M · rule concepts K`, plus ` · check the docs D` when D > 0 (Korean output: `요약: 재확인 N · 신선 M · 규칙 개념 K · 문서 확인 D`). The session-start notice reads this line.
 
 | Verdict | Korean output | Meaning | Next action |
 |---|---|---|---|
@@ -451,7 +451,8 @@ It reads the metadata lines and gives a verdict per concept. There are nine verd
 | `needs a re-check — path gone` | `재확인 필요 — 경로 소실` | A file is missing (even if only some are) | It was moved or deleted. That itself is a mismatch. The commit that deleted or moved it is also counted in the commit count |
 | `needs a re-check — not tracked` | `재확인 필요 — 미추적` | The file exists but this repo doesn't track it | A nested repo. Run it there separately |
 | `rule concept — tracked only through decision changes` | `규칙 개념 — 결정 변동으로만 추적` | `files=none(rule concept)` | Look at it only through the decision-change check below. With no recorded hash, `(no baseline — docs not checked)` is added. A rule concept whose recorded commit is unknown does not trigger the notice — in a newly built map, rule concepts usually start as `checked=unknown`, and a notice would ring the same alert every session until it is ignored. It shows only in the `/drift` table. If the recorded hash is lost or outside the history, decision changes can't be counted either, and it goes up to `needs a re-check — baseline lost (rule concept)` |
-| `needs a re-check — N doc commits` · `needs a re-check — N doc paths gone` | `재확인 필요 — 문서 커밋 N건` · `재확인 필요 — 문서 경로 소실 N개` | The code is the same, but files in the `docs` entry moved or disappeared | Look at the described-in face only (added 2026-11-21) |
+| `check the docs — N doc commits` | `문서 확인 — 문서 커밋 N건` | The code is the same; only files in the `docs` entry moved. Not counted as a re-check, so the session-start notice stays quiet (2026-12-04). A rule concept stays `needs a re-check — N doc commits (rule concept)` | Look at the described-in face only |
+| `needs a re-check — N doc paths gone` | `재확인 필요 — 문서 경로 소실 N개` | A file in the `docs` entry disappeared | Fix the `docs` entry or the doc (added 2026-11-21) |
 
 With a count of 1, the English output uses the singular: `needs a re-check — 1 commit`, `1 doc commit`, `1 path gone`, `1 doc path gone`.
 

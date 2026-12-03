@@ -268,6 +268,30 @@ INDEX_HEAD = ("[baton] 이 저장소 개념 지도({path}) 색인이다. 작업�
 INDEX_HEAD_EN = ("[baton] Index of this repo's concept map ({path}). Open the files of the concept that fits the task first. "
                  "A concept is a navigation anchor — check actual behavior in the code. The evidence is in that section of {path}.")
 RETIRED = ("폐기", "폐기됨", "retired")  # 상태의 첫 낱말이 정확히 이것일 때만(스킬 어휘는 '폐기됨(날짜)')
+# 쓰는 순간 착각을 막는 상태(색인 줄에 붙이고, 줄일 때도 떼지 않는다). 영어 지도 어휘(skills/driftmap 대응표)도 읽는다
+CAUTION = {"낡은 문서": "낡은 문서", "stale doc": "낡은 문서", "중복 정본": "중복 정본", "two sources of truth": "중복 정본",
+           "미구현": "미구현", "not built yet": "미구현", "미결": "미결", "undecided": "미결"}
+CANON = re.compile(REF.pattern + r"\s*\(\s*(?:정본|source of truth)\s*\)", re.I)
+
+
+def caution(state, neighbors, ko=True):
+    """상태가 착각을 부를 때만 ' (…)' 한 토막. 겹치는 사실의 기준은 메타 줄의 정본 이웃(skills/driftmap Edges 절)."""
+    s = state.strip().lower()
+    key = next((v for k, v in CAUTION.items() if s.startswith(k)), None)
+    if not key:
+        return ""
+    canon = "·".join(n for m in CANON.finditer(neighbors or "") for n in re.split(r"\s*[·,]\s*", m.group(1)))
+    if ko:
+        josa = "가" if canon and canon[-1] in "2459" else "이"  # 둘·넷·다섯·아홉 → 가, 나머지 숫자 → 이
+        text = {"낡은 문서": "코드와 개념 %s%s 기준" % (canon, josa) if canon else "코드가 기준",
+                "중복 정본": "개념 %s%s 기준" % (canon, josa) if canon else "어느 쪽이 기준인지 확인",
+                "미구현": "문서에만 있음", "미결": "정해지지 않음"}[key]
+        return " (%s: %s)" % (key, text)
+    word = {"낡은 문서": "stale doc", "중복 정본": "two sources of truth", "미구현": "not built yet", "미결": "undecided"}[key]
+    text = {"낡은 문서": "the code and concept %s decide" % canon if canon else "the code decides",
+            "중복 정본": "concept %s decides" % canon if canon else "check which one decides",
+            "미구현": "only in docs", "미결": "nothing decided yet"}[key]
+    return " (%s: %s)" % (word, text)
 # 색인에 내지 않는 경로: 홈 절대경로(lib/handoff_check.py SECRETS의 '홈 절대경로'와 같은 범위)와 '~/'. 공개 저장소의 지도에
 # 남아 있어도 다른 사람 컴퓨터에서는 열리지 않고 사용자 이름을 드러낸다. 같은 범위인지는 lib/test_concepts_index.py가 묶는다
 HOME_PATH = re.compile(r"^(?:~/|(?:/Users/|/home/)(?!Shared(?:/|$))[^/\s]+|/root/|[A-Za-z]:\\[Uu]sers\\)")
@@ -321,6 +345,19 @@ def table_states(lines):
     return out
 
 
+def cautions(text, ko=True):
+    """[(번호, 제목, ' (…)' 표시, 파일 목록)] — 착각을 부르는 상태(CAUTION)의 개념만. 파일을 열 때 한 줄 알리는 훅이 쓴다."""
+    lines = unicodedata.normalize("NFC", text).splitlines()
+    table = table_states(lines)
+    out = []
+    for num, name, body in walk(lines):
+        meta = next((meta_fields(l) for l in body if META.match(l)), {})
+        mark = caution((meta.get("상태", "") or table.get(num, "")), meta.get("이웃", ""), ko)
+        if mark:
+            out.append((num, name.partition(" — ")[0].strip(), mark, meta_files(meta.get("파일", ""))))
+    return out
+
+
 def clip(text, n):
     text = re.sub(r"\s+", " ", text.replace("**", "")).strip()
     return text if len(text) <= n else text[:n - 1].rstrip() + "…"
@@ -346,7 +383,8 @@ def index(text, max_chars=INDEX_LIMIT_CHARS, path="CONCEPTS.md", lang="ko"):
         title, _, sub = name.partition(" — ")
         if not title.strip():
             continue  # 제목 없는 절('## 3.')은 고를 이름이 없다
-        items.append((num, title.strip(), clip(sub.strip(), INDEX_SUMMARY), meta_files(meta.get("파일", ""))))
+        items.append((num, title.strip() + caution(state, meta.get("이웃", ""), ko), clip(sub.strip(), INDEX_SUMMARY),
+                      meta_files(meta.get("파일", ""))))
     if not items:
         return ""
     head = (INDEX_HEAD if ko else INDEX_HEAD_EN).format(path=path)
