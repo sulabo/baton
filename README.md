@@ -132,7 +132,7 @@ One-screen walk-through, including a hand-over you can trigger without a real li
 - **It stops at a budget.** `--budget` defaults to $10 of Claude cost, as the Claude CLI reports it. `/status` shows what it spent. `/exit` writes a last handoff before it ends.
 - **What it keeps:** your requests word for word and each call's raw output under `<repo>/.baton/` (kept out of git), and Codex's settings and session logs under `~/.cache/baton/relay/codex-home/`.
 
-Limits: the approval check reads command words only, so a script that reaches the network gets through. The Codex sessions it opens run without hooks, so Codex's sandbox (no network) is the only boundary there. The handoff can be committed both by the baton skill inside the session and by the runner. The chat's own messages are in Korean for now. How much it saves in real use has not been measured yet. Details: [guide](docs/GUIDE.md#relay-engine).
+Limits: the approval check reads command words only, so a script that reaches the network gets through. The Codex sessions it opens run without hooks, so Codex's sandbox (no network) is the only boundary there. The handoff can be committed both by the baton skill inside the session and by the runner. Its messages and the lines it sends to the model follow the same language setting as the rest of baton (`BATON_LANG` or your locale). How much it saves in real use has not been measured yet. Details: [guide](docs/GUIDE.md#relay-engine).
 
 ## Cost check: what your last 30 days would have cost
 

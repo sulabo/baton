@@ -36,4 +36,4 @@ Anything that leaves your machine or is hard to undo (push, network, deploys, wr
 
 The last line prints the work branch and the `git merge` line to take it. `python3 ~/baton-relay/relay/baton_run.py status --repo .` shows what the last run did. All options: `~/baton-relay/relay/baton -h`.
 
-In baton 1.1.1 the chat's own lines are in Korean; English is on the way ([#64](https://github.com/sulabo/baton/pull/64)).
+The chat speaks English when baton's language is English (`BATON_LANG`, the settings file, or your locale); set `BATON_LANG=ko` for Korean.
