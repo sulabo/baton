@@ -160,19 +160,24 @@ RESEARCH = sorted(d for d in os.listdir(os.path.join(SITE, "research")) if os.pa
 
 
 class ResearchPagesTest(unittest.TestCase):
-    """research/: 영어로만 둔 연구 보고서. 목록·사이트맵·llms.txt가 보고서를 빠뜨리거나 링크가 끊기면 실패한다."""
+    """research/(영어)와 ko/research/(한국어, 12-03): 같은 보고서 두 판. 목록·사이트맵·llms.txt·hreflang이 보고서를 빠뜨리거나
+    링크가 끊기면 실패한다."""
 
     def pages(self):
-        yield "research/", read("research", "index.html")
-        for d in RESEARCH:
-            yield "research/%s/" % d, read("research", d, "index.html")
+        for lang, pre in (("en", ""), ("ko", "ko/")):
+            yield lang, pre + "research/", read(*(pre.strip("/").split("/") if pre else []), "research", "index.html")
+            for d in RESEARCH:
+                yield lang, "%sresearch/%s/" % (pre, d), read(*(pre.strip("/").split("/") if pre else []), "research", d, "index.html")
 
     def test_reports_found(self):
         self.assertGreaterEqual(len(RESEARCH), 4)  # 0개를 "다 통과"로 읽지 않게
+        ko = sorted(d for d in os.listdir(os.path.join(SITE, "ko", "research")) if os.path.isfile(os.path.join(SITE, "ko", "research", d, "index.html")))
+        self.assertEqual(ko, RESEARCH)  # 영어 보고서마다 한국어판이 있다
 
-    def test_each_page_is_english_with_its_own_canonical_and_json_ld(self):
-        for path, page in self.pages():
-            self.assertIn('<html lang="en">', page, path)
+    def test_each_page_has_its_language_canonical_json_ld_and_hreflang_pair(self):
+        n = 0
+        for lang, path, page in self.pages():
+            self.assertIn('<html lang="%s">' % lang, page, path)
             tags = tags_of(page)
             canon = [a["href"] for t, a in tags if t == "link" and a.get("rel") == "canonical"]
             self.assertEqual(canon, [BASE + path], path)
@@ -183,12 +188,22 @@ class ResearchPagesTest(unittest.TestCase):
             self.assertGreater(len(desc[0] or ""), 50, path)  # content= 빠진 메타가 두 쪽에 있었다(11-30 검수)
             blocks = re.findall(r'<script type="application/ld\+json">(.*?)</script>', page, re.S)
             self.assertEqual(len(blocks), 1, path)
-            self.assertEqual(json.loads(blocks[0])["url"], BASE + path)
+            ld = json.loads(blocks[0])
+            self.assertEqual(ld["url"], BASE + path)
+            self.assertEqual(ld["inLanguage"], lang, path)
             self.assertNotIn("<!--WORDMARK-->", page)
+            self.assertNotIn("@@", page, path)  # 목록 제목 자리 표시가 남지 않게
+            en_path = path[len("ko/"):] if lang == "ko" else path
+            alt = {a.get("hreflang"): a.get("href") for t, a in tags if t == "link" and a.get("rel") == "alternate"}
+            self.assertEqual(alt, {"en": BASE + en_path, "ko": BASE + "ko/" + en_path, "x-default": BASE + en_path}, path)
+            other = [a for t, a in tags if t == "a" and a.get("hreflang") == ("ko" if lang == "en" else "en")]
+            self.assertTrue(other, path)  # 머리 영역의 다른 언어 링크
+            n += 1
+        self.assertEqual(n, 2 * (len(RESEARCH) + 1))
 
     def test_relative_links_resolve(self):
         n = 0
-        for path, page in self.pages():
+        for _, path, page in self.pages():
             for t, a in tags_of(page):
                 ref = a.get("href") if t in ("a", "link") else a.get("src") if t in ("img", "script") else None
                 if not ref or re.match(r"[a-z]+:", ref) or ref.startswith("#"):
@@ -198,17 +213,23 @@ class ResearchPagesTest(unittest.TestCase):
                     target = os.path.join(target, "index.html")
                 self.assertTrue(os.path.isfile(target), (path, ref))
                 n += 1
-        self.assertGreater(n, 10)  # 링크를 실제로 세고 있는지
+        self.assertGreater(n, 20)  # 링크를 실제로 세고 있는지
 
     def test_index_sitemap_llms_and_homepages_list_every_report(self):
-        hub, sitemap, llms = read("research", "index.html"), read("sitemap.xml"), read("llms.txt")
-        self.assertIn("<loc>%sresearch/</loc>" % BASE, sitemap)
+        hub, hub_ko = read("research", "index.html"), read("ko", "research", "index.html")
+        sitemap, llms = read("sitemap.xml"), read("llms.txt")
+        for pre in ("", "ko/"):
+            self.assertIn("<loc>%s%sresearch/</loc>" % (BASE, pre), sitemap)
         for d in RESEARCH:
             self.assertIn('href="%s/"' % d, hub)
-            self.assertIn("<loc>%sresearch/%s/</loc>" % (BASE, d), sitemap)
+            self.assertIn('href="%s/"' % d, hub_ko)
+            for pre in ("", "ko/"):
+                self.assertIn("<loc>%s%sresearch/%s/</loc>" % (BASE, pre, d), sitemap)
             self.assertIn("%sresearch/%s/" % (BASE, d), llms)
+        self.assertIn("%sko/research/" % BASE, llms)
         self.assertEqual(read("index.html").count('href="research/"'), 2)  # 메뉴와 푸터
-        self.assertEqual(read("ko", "index.html").count('href="../research/" hreflang="en"'), 2)
+        self.assertEqual(read("ko", "index.html").count('href="research/"'), 2)  # 한국어 홈은 한국어 연구로
+        self.assertNotIn("../research/", read("ko", "index.html"))
 
 
 ROOT = os.path.dirname(SITE)
