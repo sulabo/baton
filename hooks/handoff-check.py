@@ -810,7 +810,7 @@ def user_line(lang, grown=None, draft=True):
     ko = lang == "ko"
     note = DRAFT_NOTE[0 if ko else 1] if draft else ""
     if grown:
-        base = split_mod().user_line(lang, grown[0], grown[3])
+        base = split_mod().user_line(lang, grown[0], grown[3], grown[2])
         return f"{base} {note}" if note else base
     head, tail = (("인계서를 고쳐 뒀어요.", "이 기능을 끄려면 BATON_HANDOFF_AUTO=off로 설정하세요.") if ko else
                   ("I updated the handoff.", "To turn this off, set BATON_HANDOFF_AUTO=off."))
@@ -828,6 +828,8 @@ def auto_reason(files, cwd, lang, grown=None, draft=True):
     검사기를 돌리라고 하지 않는다 — Claude Code에서는 저장 훅이 같은 검사를 돌리고(자동 쓰기는 Claude Code에서만 나간다),
     따옴표 친 절대 경로 명령은 스킬의 allowed-tools와 맞지 않아 중간에 권한 확인이 뜬다(리뷰 11-23)."""
     split = split_mod()  # grown이 있을 때만 쓴다(그때는 on_stop이 이미 불러 왔다)
+    # 비용 주장은 사용자에게 쓸 한 줄(split.user_line)과 같은 규칙 — 자동 압축 창이 1M보다 작으면 그 판정(split.CLAIM_UNDER_AUTO_COMPACT)도 본다
+    at = split.compact_at(grown[2]) if grown and not grown[3] else None
     skill = os.path.join(PLUGIN, "skills", "baton", "SKILL.md")
     why = []
     if lang == "ko":
@@ -839,7 +841,7 @@ def auto_reason(files, cwd, lang, grown=None, draft=True):
             why.append(f"이 대화의 맥락이 처음보다 {band:g}배 넘게 커졌다({split.man(first)} → {split.man(last)} 토큰)." if by_ratio else
                        f"이 대화의 맥락이 {split.band_label(lang, band)}을 넘었다({split.man(first)} → {split.man(last)} 토큰)."
                        + (" 만든 사람의 기록으로 계산하면, 이 크기부터는 이어 가는 것보다 인계서를 쓰고 새 대화로 넘기는 쪽이 대개 더 싸다."
-                          if split.claims_cheaper(band, by_ratio) else ""))
+                          if split.claims_cheaper(band, by_ratio, at) else ""))
         line = user_line(lang, grown, draft)
         return ("[baton] " + " ".join(why) + " "
                 f"지금 baton 인계서 스킬({skill}의 'When the Stop hook asks' 절)대로 저장소 루트의 HANDOFF.md를 쓰거나 갱신한다 — "
@@ -857,7 +859,7 @@ def auto_reason(files, cwd, lang, grown=None, draft=True):
                    f"({first // 1000}K → {last // 1000}K tokens)." if by_ratio else
                    f"This conversation's context passed {split.band_label(lang, band)} ({first // 1000}K → {last // 1000}K tokens)."
                    + (" By a recount of the author's sessions, from this size on, writing a handoff and moving to a new "
-                      "conversation is usually cheaper than continuing." if split.claims_cheaper(band, by_ratio) else ""))
+                      "conversation is usually cheaper than continuing." if split.claims_cheaper(band, by_ratio, at) else ""))
     line = user_line(lang, grown, draft)
     return ("[baton] " + " ".join(why) + " "
             f"Write or update HANDOFF.md at the repo root now, following the baton handoff skill ({skill}, "

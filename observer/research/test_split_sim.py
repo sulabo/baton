@@ -65,6 +65,11 @@ class DollarSweepTest(unittest.TestCase):
         self.assertEqual(s.until_compaction([100, 200, 300, 150, 400]), [100, 200, 300])
         self.assertEqual(s.until_compaction([100, 200, 130]), [100, 200, 130])  # 60% 이상이면 압축이 아니다
 
+    def test_until_auto_compact_cuts_before_the_first_call_past_it(self):
+        # 2026-12-03: 자동 압축(약 367K)이 일어나는 호출부터는 다른 구간 — 끊은 쪽·안 끊은 쪽 모두 그 전까지만 센다
+        self.assertEqual(s.until_auto_compact([100, 300, 367, 368, 500], 367), [100, 300, 367])
+        self.assertEqual(s.until_auto_compact([100, 200], 367), [100, 200])
+
     def test_sweep_counts_sessions_past_each_threshold(self):
         data = [[50_000, 100_000, 300_000] + [300_000] * 20, [50_000, 120_000], [50_000, 260_000, 270_000]]
         few, = s.sweep(data, [250_000], self.pr)
