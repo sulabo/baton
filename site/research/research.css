@@ -24,9 +24,9 @@
   --accent-soft: oklch(0.5 0.17 262 / 0.1);
   --shadow: 0 1px 2px oklch(0.25 0.025 265 / 0.06), 0 16px 40px -16px oklch(0.25 0.025 265 / 0.22);
 
-  --font-display: "Zilla Slab", "Zilla Slab Fallback", Rockwell, Georgia, serif;
-  --font-ui: "Hanken Grotesk", "Helvetica Neue", Arial, sans-serif;
-  --font-mono: "JetBrains Mono", "JetBrains Mono Fallback", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --font-display: "Zilla Slab", "Zilla Slab Fallback", "Pretendard Variable", Pretendard, Rockwell, Georgia, serif;
+  --font-ui: "Hanken Grotesk", "Pretendard Variable", Pretendard, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "JetBrains Mono", "JetBrains Mono Fallback", "Pretendard Variable", Pretendard, ui-monospace, "SFMono-Regular", Menlo, monospace;
 
   --text-xs: 0.8125rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.125rem;
   --text-h3: clamp(1.25rem, 1.1rem + 0.5vw, 1.5rem);
@@ -59,6 +59,7 @@ p, ul, ol { margin: 0; }
 .wordmark { display: inline-flex; align-items: center; gap: 10px; font: 600 1.125rem/1 var(--font-display); color: var(--ink); text-decoration: none; white-space: nowrap; }
 .wordmark svg { width: 30px; height: 15px; flex: none; overflow: visible; }
 .top-link { font-size: var(--text-sm); font-weight: 500; color: var(--ink-2); text-decoration: none; white-space: nowrap; }
+.top-links { display: flex; align-items: center; gap: var(--space-6); } /* 언어 링크와 GitHub를 한 묶음으로(.top은 양 끝 정렬) */
 
 /* ---------- shared page frame ---------- */
 main { padding-bottom: var(--space-24); }
@@ -240,3 +241,9 @@ details.numbers[open] summary { margin-bottom: var(--space-3); }
 .dg i.down { right: 50%; background: var(--accent); border-radius: 4px 0 0 4px; }
 .dg i.up { left: 50%; background: var(--ink-quiet); border-radius: 0 4px 4px 0; }
 @media (max-width: 640px) { .diverge { grid-template-columns: minmax(0, 7rem) minmax(0, 1fr) 3.25rem; } .ratio { grid-template-columns: minmax(0, 3.75rem) minmax(0, 1fr) 2.75rem; } }
+
+/* 한국어판(site/ko/research/): 한글은 Pretendard(라틴 글자는 영어판 글꼴 그대로), 낱말 중간에서 줄을 바꾸지 않는다.
+   글 폭: ch는 라틴 숫자 0의 폭이라 한글(약 2ch)에는 좁다 — 한글 기준 em으로 다시 잡는다(홈 site/ko/index.html과 같은 규칙). */
+html:lang(ko) body { word-break: keep-all; }
+html:lang(ko) .dek, html:lang(ko) .prose p, html:lang(ko) .prose li, html:lang(ko) .summary li,
+html:lang(ko) .entry p, html:lang(ko) .fig figcaption { max-width: 36em; }
