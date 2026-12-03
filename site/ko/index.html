@@ -200,9 +200,8 @@ html.lenis, html.lenis body { height: auto; }
 .big-num small { font-size: 0.42em; letter-spacing: -0.02em; color: var(--ink-3); }
 /* 비용 그림: 막대 길이는 실제 값에 비례(289K = 트랙 전체). 값은 오른쪽 칸에 따로 둬서 점선과 겹치지 않는다. 점선은 첫 호출의 2배(134K) 자리 */
 .cost { margin: 0; display: grid; gap: var(--space-6); min-width: 0; }
-.cost-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-4); }
-.cost-head b { font: 400 clamp(3.5rem, 2rem + 5vw, 6.5rem)/0.9 var(--font-display); letter-spacing: -0.04em; color: var(--ink); }
-.cost-head span { max-width: 15em; color: var(--ink-2); }
+.cost-head { margin: 0; max-width: 18em; font: 400 clamp(1.75rem, 1.2rem + 1.6vw, 2.5rem)/1.15 var(--font-display); letter-spacing: -0.025em; color: var(--ink); text-wrap: balance; }
+.cost-head b { font-weight: inherit; color: var(--accent); } /* one sentence at one size; only the key word in the accent */
 .cost-title { font: 600 var(--text-sm)/1.4 var(--font-ui); color: var(--ink-2); }
 .cost-plot { --x2: 46.4%; position: relative; display: grid; grid-template-columns: 4.25rem minmax(0, 1fr) 3.75rem; gap: var(--space-6) 12px; align-items: center; padding-top: 30px; }
 .cost-over { position: absolute; left: calc(4.25rem + 12px); right: calc(3.75rem + 12px); top: 0; bottom: -8px; pointer-events: none; }
@@ -348,8 +347,6 @@ body { word-break: keep-all; }
 .tabpanel .note { max-width: 32em; }
 .faq details p { max-width: 36em; }
 .foot-statement { max-width: 15em; }
-.cost-head { flex-wrap: nowrap; column-gap: 0.1em; } /* "대부분의"가 한 덩어리로 읽히게 */
-.cost-head span { min-width: 0; }
 </style>
 <script type="application/ld+json">
 {
@@ -502,7 +499,7 @@ body { word-break: keep-all; }
   <section class="problem gutter" aria-labelledby="problem-title">
     <div class="container problem-inner" data-rise="120">
       <figure class="cost">
-        <p class="cost-head"><b>대부분</b><span>의 비용은 대화가 길어진 뒤에 나가요.</span></p>
+        <p class="cost-head">비용의 <b>대부분</b>은 <span class="nw">대화가 길어진 뒤에 나가요.</span></p>
         <div>
           <p class="cost-title">AI가 매번 다시 읽는 대화 양</p>
           <div class="cost-plot">
