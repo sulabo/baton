@@ -15,8 +15,7 @@ config file.
 baton's thresholds were set on a few of the author's repos. The context thresholds (250K and 450K tokens per call,
 `BATON_SPLIT_TOKENS`) come from the 2026-11-25 recount of 50 of the author's sessions that includes the cost of writing
 the handoff; it is an estimate from one person's sessions. The scanner shows that default and does not propose context
-thresholds from the user's history: the older ratio rule (multiples of the first call, `BATON_SPLIT_RATIOS`) lost money
-in that recount. The handoff nudge at 3 files comes from 94 sessions, where "sessions that edited 1–2 files wrote a
+thresholds from the user's history. The handoff nudge at 3 files comes from 94 sessions, where "sessions that edited 1–2 files wrote a
 handoff 16% of the time, sessions with 3 or more 67%". **Whether other people work the same way is unknown.**
 
 This skill runs the same method on **this user's history** and proposes the nudge threshold. It also picks out candidate words
@@ -77,11 +76,9 @@ When you relay:
   correct injections.
 - When a threshold proposal is "no change", also say the value in effect now. It does not mean that a value already
   set should be removed.
-- Item 1 never proposes a value. If the scanner says the older ratio rule (`BATON_SPLIT_RATIOS`) applies now, tell the
-  user, and offer `apply --unset BATON_SPLIT_RATIOS` to go back to the token default. If they want to keep it, keep it.
-  If it says no session passed the first threshold and some were compacted before it, relay that line: the default
-  comes from sessions with a 1M-token context window, and with a smaller window the conversation is compacted first,
-  so the rule doesn't fire. Say that `BATON_SPLIT_TOKENS` can be lowered with a value the user picks, but whether that
+- Item 1 never proposes a value. If the scanner says no session passed the first threshold and some were compacted
+  before it, relay that line: the default comes from sessions with a 1M-token context window, and with a smaller window
+  the conversation is compacted first, so the rule doesn't fire. Say that `BATON_SPLIT_TOKENS` can be lowered with a value the user picks, but whether that
   is cheaper at that size wasn't measured (in the 1M-window sessions, 150K was usually a loss). Don't recommend
   lowering it and don't suggest a number.
 - Codex sessions are not counted. When the scanner says so, relay it as is.
@@ -97,9 +94,8 @@ Ask with `AskUserQuestion` on Claude Code, in plain text on Codex. **One thing a
 and its reason first.
 
 1. The nudge threshold: the scanner's proposal / keep the default. If the proposal is "keep the default", skip the
-   question. Ask about the context threshold only when the older ratio rule applies (go back to the token default /
-   keep) or when the scanner says the sessions were compacted before the first threshold (set a lower value the user
-   gives / keep).
+   question. Ask about the context threshold only when the scanner says the sessions were compacted before the first
+   threshold (set a lower value the user gives / keep).
 2. Extra trigger phrases: pick from the candidates (several allowed) / add none.
 3. Private-words list: pick from the candidates (several allowed) / type your own / add none.
 4. Output language: the scanner's proposal / keep. If the proposal is "no change", skip the question.
@@ -126,8 +122,7 @@ python3 ${CLAUDE_PLUGIN_ROOT}/lib/setup_scan.py apply --global --set BATON_LANG=
   stripped when read).
 - To write to the global section, add `--global`. `BATON_OBSERVE` and `BATON_LOG` go only in the global section.
 - The keys are the existing environment variable names, and each value is checked per key: `BATON_SPLIT_TOKENS` is
-  whole numbers of 1000 or more separated by commas, `BATON_SPLIT_RATIOS` (the older rule, still accepted) is numbers of
-  1 or more separated by commas, the file count is a whole number of 1 or more, switches are on/off
+  whole numbers of 1000 or more separated by commas, the file count is a whole number of 1 or more, switches are on/off
   (1/0, true/false, yes/no), `BATON_LANG` is ko, en or auto (auto follows the locale), trigger phrases and private
   words are at least two characters. A value that breaks a rule is not written, and apply stops.
 - If the config file is broken, apply stops without overwriting it. Tell the user, and have them fix or delete it.

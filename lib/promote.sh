@@ -22,19 +22,11 @@ WIDTH=55             # 문구가 조금씩 다듬어진 같은 항목을 묶기 
 die() { printf '%s\n' "$@"; exit 2; }
 
 # 메시지 언어(ko/en, lib/i18n.py). 인계서 절 제목은 언어와 무관하게 한국어·영어 둘 다 읽는다.
-# python3이 없거나 실패하면 셸에서 같은 순서로 본다(shell_ui): BATON_LANG 환경변수(ko/en) > LC_ALL·LC_MESSAGES·LANG 중 처음 비지 않은 값.
-# 로캘이 "ko" 뒤에 끝·_·.·@·- 가 오면 한국어("kok" 같은 다른 언어는 아니다). 설정 파일의 BATON_LANG은 python 없이는 못 읽는다.
+# python3이 없거나 실패하면 lib/lib.sh의 baton_lang_sh(BATON_LANG 환경변수 > 로캘). 설정 파일의 BATON_LANG은 python 없이는 못 읽는다.
 # 이 스크립트는 그 밖에는 python이 필요 없어서다(main은 python 없이 한국어로 돌았다 — 리뷰 11-23)
-shell_ui() {
-  case "$(printf '%s' "${BATON_LANG:-}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')" in
-    ko) UI=ko ;;
-    en) UI=en ;;
-    *) case "$(printf '%s' "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" | tr '[:upper:]' '[:lower:]')" in
-         ko|ko_*|ko.*|ko@*|ko-*) UI=ko ;;
-         *) UI=en ;;
-       esac ;;
-  esac
-}
+# shellcheck source=lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+shell_ui() { UI=$(baton_lang_sh); }
 t() { if [ "$UI" = ko ]; then printf '%s' "$1"; else printf '%s' "$2"; fi; }   # $1=한국어 $2=영어
 
 # --brief는 본문을 자식으로 다시 돌려 LIMIT초(BATON_PROMOTE_TIMEOUT, 기본 10)가 넘으면 끊고, 어느 길로든 0으로 끝낸다.

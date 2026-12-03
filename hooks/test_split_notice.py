@@ -32,7 +32,6 @@ def prompt(text):
 
 
 WORK = edit("/repo/a.py")  # 마지막 인계서 뒤에 고친 파일 하나 — 맥락 까닭은 이것이 있어야 나온다(11-25)
-RATIOS = {"BATON_SPLIT_RATIOS": "2,3"}  # 예전 배수 규칙을 직접 정해 둔 사용자
 # 자동 쓰기 뒤 한 줄 끝에 붙는 초안 안내(hooks/handoff-check.py DRAFT_NOTE, BATON_HANDOFF_DRAFT 기본 켬)
 DRAFT_KO = '아직 커밋하지 않은 초안이에요. HANDOFF.md를 열어 줄을 고치거나 지운 뒤 "인계서 확정"이라고 하면 그대로 커밋해요.'
 DRAFT_EN = ('It\'s a draft, saved but not committed: open HANDOFF.md to edit or delete lines, then say "confirm the handoff" to '
@@ -57,7 +56,7 @@ class SplitNoticeTest(unittest.TestCase):
         env["XDG_CACHE_HOME"] = os.path.join(self.root, "cache")  # 실제 캐시에 쓰지 않는다
         env["XDG_CONFIG_HOME"] = os.path.join(self.root, "config")  # 실제 설정 파일을 읽지 않는다
         env["BATON_LOG"] = os.path.join(self.root, "runs.jsonl")
-        for k in ("BATON_SPLIT_NOTICE", "BATON_SPLIT_TOKENS", "BATON_SPLIT_RATIOS", "BATON_HANDOFF_NUDGE", "BATON_HANDOFF_NUDGE_FILES",
+        for k in ("BATON_SPLIT_NOTICE", "BATON_SPLIT_TOKENS", "BATON_HANDOFF_NUDGE", "BATON_HANDOFF_NUDGE_FILES",
                   "BATON_HANDOFF_DRAFT"):
             env.pop(k, None)
         env["BATON_HANDOFF_AUTO"] = "off"  # 알림 문장을 보는 테스트 — 자동 쓰기(묻기)는 AutoSplitTest
@@ -120,31 +119,23 @@ class SplitNoticeTest(unittest.TestCase):
                     call(262000)])
         self.assertIn("대화가 25만 토큰을 넘었어요(4만 → 26만 2천 토큰)", self.message(self.run_hook()))
 
-    def test_explicit_ratios_keep_the_old_rule_and_wording(self):
-        self.write([call(200000), WORK, call(300000)])
-        self.assertIsNone(self.message(self.run_hook(extra_env=RATIOS)))  # 1.5배 — 30만이어도 배수 규칙이면 안 울린다
-        self.write([call(40000), WORK, call(85000)])
-        self.assertEqual(self.message(self.run_hook(extra_env=RATIOS)), "[baton] 대화가 처음보다 2배 넘게 길어졌어요(4만 → 8만 5천 토큰).\n"
-                                                                       "하던 일이 끝났다면 새 대화로 넘어가 보세요.\n"
-                                                                       "넘어가는 법: \"인계서 써 줘\" → /clear → \"이어서\"\n"
-                                                                       "이 알림은 한 번만 나와요.")
-        self.write([call(40000), WORK, call(85000), call(130000)])
-        self.assertTrue(self.message(self.run_hook(extra_env=RATIOS)).startswith(
-            "[baton] 대화가 처음보다 3배 넘게 길어졌어요(4만 → 13만 토큰).\n"))
-        self.assertEqual([e["band"] for e in self.events()], [2.0, 3.0])
-        en = self.message(self.run_hook(sid="e", extra_env=dict(RATIOS, BATON_LANG="en")))
-        self.assertEqual(en, "[baton] This conversation is now more than 3× as long as at the start (40K → 130K tokens).\n"
-                             "If you're done with the current task, try moving to a new conversation.\n"
-                             "To move: \"write a handoff\" → /clear → \"where were we\"\n"
-                             "You'll see this notice only once.")
-        self.write([call(40000), WORK, call(90000)])
-        self.assertIsNone(self.message(self.run_hook(sid="r4", extra_env={"BATON_SPLIT_RATIOS": "4"})))
-        msg = self.message(self.run_hook(sid="r15", extra_env={"BATON_SPLIT_RATIOS": "1.5,4"}))
-        self.assertTrue(msg.startswith("[baton] 대화가 처음보다 1.5배 넘게 길어졌어요(4만 → 9만 토큰).\n"), msg)
-        self.assertNotIn("아낄 수 있어요", msg)  # 절감 추정은 어느 문턱에서도 말하지 않는다(11-24)
-        # 둘 다 정했으면 새 키(토큰)가 이긴다
-        self.assertIn("8만 토큰을 넘었어요", self.message(self.run_hook(sid="both", extra_env={"BATON_SPLIT_RATIOS": "4",
-                                                                                          "BATON_SPLIT_TOKENS": "80000"})))
+    def test_leftover_ratio_setting_is_ignored(self):
+        # 예전 배수 규칙(BATON_SPLIT_RATIOS)은 12-03에 뺐다 — 환경변수나 설정 파일에 남아 있어도 토큰 기본값(25만·45만)으로 돈다
+        self.write([call(40000), WORK, call(85000)])  # 예전 규칙이면 2배라 울렸다
+        self.assertIsNone(self.message(self.run_hook(extra_env={"BATON_SPLIT_RATIOS": "2,3"})))
+        self.write([call(40000), WORK, call(260000)])
+        self.assertTrue(self.message(self.run_hook(extra_env={"BATON_SPLIT_RATIOS": "2,3"})).startswith(
+            "[baton] 대화가 25만 토큰을 넘었어요(4만 → 26만 토큰).\n"))
+        self.write([call(40000), WORK, call(460000)])
+        self.assertTrue(self.message(self.run_hook(sid="e45", extra_env={"BATON_SPLIT_RATIOS": "abc"})).startswith(
+            "[baton] 대화가 45만 토큰을 넘었어요(4만 → 46만 토큰).\n"))
+        os.makedirs(os.path.join(self.root, "config", "baton"))
+        with open(os.path.join(self.root, "config", "baton", "config.json"), "w", encoding="utf-8") as f:
+            json.dump({"version": 1, "global": {"BATON_SPLIT_RATIOS": "1.5"}}, f)
+        self.write([call(40000), WORK, call(260000)])
+        result = self.run_hook(sid="cfg")
+        self.assertEqual(result.stderr, "")
+        self.assertTrue(self.message(result).startswith("[baton] 대화가 25만 토큰을 넘었어요(4만 → 26만 토큰).\n"))
 
     def test_state_is_per_session(self):
         self.write([call(40000), WORK, call(260000)])
@@ -204,9 +195,8 @@ class SplitNoticeTest(unittest.TestCase):
         msg = self.message(self.run_hook(extra_env={"BATON_SPLIT_TOKENS": "100000,300000"}))
         self.assertTrue(msg.startswith("[baton] 대화가 10만 토큰을 넘었어요(4만 → 26만 토큰).\n"), msg)
         for i, bad in enumerate(({"BATON_SPLIT_TOKENS": "x"}, {"BATON_SPLIT_TOKENS": "0"}, {"BATON_SPLIT_TOKENS": "-250000"},
-                                 {"BATON_SPLIT_TOKENS": "250_000"}, {"BATON_SPLIT_TOKENS": ""}, {"BATON_SPLIT_RATIOS": "abc"},
-                                 {"BATON_SPLIT_RATIOS": "0.5"})):
-            with self.subTest(bad=bad):  # /baton-setup apply가 받지 않는 값은 새 토큰 기본값으로(배수의 abc도 예전 배수가 아니라)
+                                 {"BATON_SPLIT_TOKENS": "250_000"}, {"BATON_SPLIT_TOKENS": ""})):
+            with self.subTest(bad=bad):  # /baton-setup apply가 받지 않는 값은 토큰 기본값으로
                 self.assertTrue(self.message(self.run_hook(sid=f"bad{i}", extra_env=bad)).startswith(
                     "[baton] 대화가 25만 토큰을 넘었어요(4만 → 26만 토큰).\n"))
 
@@ -461,19 +451,6 @@ class AutoSplitTest(unittest.TestCase):
                       '"where were we" is usually cheaper. ' + DRAFT_EN + '"', reason)
         self.assertTrue(reason.endswith("baton asks for this once per context threshold."), reason)
 
-    def test_explicit_ratios_ask_keeps_old_wording(self):
-        self.write([call(40000), WORK, call(85000)])
-        reason = self.run_auto(extra_env=RATIOS)["reason"]
-        self.assertTrue(reason.startswith("[baton] 이 대화의 맥락이 처음보다 2배 넘게 커졌다(4만 → 8만 5천 토큰). 지금 baton 인계서 스킬("),
-                        reason)
-        self.assertIn('그다음 사용자에게 이 한 줄만 쓰고 턴을 끝낸다: "대화가 처음보다 2배 넘게 길어져서 인계서를 남겨 뒀어요. '
-                      '하던 일이 끝났다면 새 대화에서 "이어서"라고 하면 이어 갈 수 있어요. ' + DRAFT_KO + '"', reason)
-        en = self.run_auto(sid="e", extra_env=dict(RATIOS, BATON_LANG="en"))["reason"]
-        self.assertTrue(en.startswith("[baton] This conversation's context is now more than 2× its size at the start "
-                                      "(40K → 85K tokens). Write or update HANDOFF.md"), en)
-        self.assertIn('"This conversation is now more than 2× as long as at the start, so I saved a handoff. If you\'re done '
-                      'with the current task, start a new conversation and say "where were we". ' + DRAFT_EN + '"', en)
-
     def test_never_blocks_while_stop_hook_active_and_retries_later(self):
         self.write([call(40000), WORK, call(260000)])
         self.assertIsNone(self.run_auto(stop_hook_active=True))
@@ -491,8 +468,6 @@ class AutoSplitTest(unittest.TestCase):
         out = self.run_auto()
         self.assertEqual(out["decision"], "block")
         self.assertIn("25만 토큰을 넘었다(4만 → 26만 2천 토큰)", out["reason"])
-        self.write([call(40000), prompt("x"), edit(h), WORK, call(85000)])  # 배수 규칙도 같다 — 알리기만 하던 길은 없다
-        self.assertEqual(self.run_auto(sid="r", extra_env=RATIOS)["decision"], "block")
 
     def test_stop_hook_continuation_never_blocks_and_keeps_the_band(self):
         # 자동 쓰기로 이어 간 턴(stop_hook_active)은 막지도 알리지도 않는다 — 문턱을 남기지 않아 다음 턴 끝에 묻는다
@@ -628,10 +603,6 @@ class AutoSplitTest(unittest.TestCase):
         self.assertIsNone(self.run_auto())
         self.write([call(240000), WORK, call(264000), call(265000)])
         self.assertIn("25만 토큰을 넘었다(24만 → 26만 5천 토큰)", self.run_auto()["reason"])
-        self.write([call(40000), WORK, call(64000)])  # 배수 규칙에도 같다(1.6배지만 첫 + 2만 4천 이하)
-        self.assertIsNone(self.run_auto(sid="r", extra_env={"BATON_SPLIT_RATIOS": "1.2"}))
-        self.write([call(40000), WORK, call(64000), call(65000)])
-        self.assertIn("1.2배 넘게 커졌다", self.run_auto(sid="r", extra_env={"BATON_SPLIT_RATIOS": "1.2"})["reason"])
 
     def test_delegation_and_bash_writes_count_as_work(self):
         # 리뷰 11-25: 편집 도구만 세면 위임(Agent·Task)이나 Bash로 한 일 뒤에도 묻지 않았다. Bash로 쓴 인계서는 인계서 쓰기다
@@ -786,14 +757,14 @@ class AutoCompactTest(unittest.TestCase):
         spec = importlib.util.spec_from_file_location("handoff_check_ac", HOOK)
         hook = importlib.util.module_from_spec(spec); spec.loader.exec_module(hook)
         split = hook.split_mod()
-        grown = (250000, 76000, 260000, False)
+        grown = (250000, 76000, 260000)
         with mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": os.path.join(self.root, "claude")}), \
                 mock.patch.object(split, "CLAIM_UNDER_AUTO_COMPACT", False):
             os.environ.pop("CLAUDE_CODE_AUTO_COMPACT_WINDOW", None)
-            self.assertEqual(split.user_line("ko", 250000, False, 260000),
+            self.assertEqual(split.user_line("ko", 250000, 260000),
                              '대화가 25만 토큰을 넘어서 인계서를 남겨 뒀어요. 기본 설정이면 36만 7천 토큰쯤에서 대화가 자동으로 요약돼요. '
                              '하던 일이 끝났다면 새 대화에서 "이어서"라고 해 보세요.')
-            self.assertEqual(split.user_line("en", 250000, False, 260000),
+            self.assertEqual(split.user_line("en", 250000, 260000),
                              "The conversation passed 250K tokens, so I saved a handoff. With default settings, the conversation is "
                              "summarized automatically at about 367K tokens. If you're done with the current task, start a new "
                              "conversation and say \"where were we\".")
@@ -803,7 +774,7 @@ class AutoCompactTest(unittest.TestCase):
                 self.assertNotIn("싸", reason)
                 self.assertNotIn("cheaper", reason)
             os.environ["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] = "1000000"
-            self.assertIn("대개 더 싸요", split.user_line("ko", 250000, False, 260000))
+            self.assertIn("대개 더 싸요", split.user_line("ko", 250000, 260000))
             self.assertIn("usually cheaper", hook.auto_reason([], self.root, "en", grown))
 
 

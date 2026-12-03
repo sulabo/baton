@@ -215,13 +215,13 @@ notification opens, or in a running turn it is queued into if a notification or 
 the turn did work itself. Queued into a turn a person opened, it does not make that turn work; it counts in the next
 turn a notification or another session opens. It also
 doesn't ask when the new conversation would start almost as large (the context is not yet 24K tokens past the first
-call; also under the ratio rule). Then the line tells the user the handoff was saved; from 250K up it adds that, by a
+call). Then the line tells the user the handoff was saved; from 250K up it adds that, by a
 recount of the author's sessions, a new conversation is usually cheaper from this size on (below 250K it makes no cost
 claim). The 250K and 450K defaults come from sessions with a 1M-token context window; with a 200K window the
 conversation is compacted before 250K and the rule doesn't fire; `BATON_SPLIT_TOKENS` can be lowered, but whether that
-is cheaper at that size wasn't measured (in the 1M-window sessions, 150K was usually a loss). A user who set only
-`BATON_SPLIT_RATIOS` keeps the older rule (multiples of the first call's context) and its wording. Never suggest
-`/compact`. One Stop asks at most once, for both reasons together.
+is cheaper at that size wasn't measured (in the 1M-window sessions, 150K was usually a loss). The older ratio rule
+(`BATON_SPLIT_RATIOS`) was removed on 2026-12-03; a value left in the config file or environment is ignored. Never
+suggest `/compact`. One Stop asks at most once, for both reasons together.
 
 **The line after an automatic write calls it a draft** (`BATON_HANDOFF_DRAFT`, on by default; owner decision
 2026-12-01). After the threshold sentences above, it adds that the handoff is saved but not committed, that the user

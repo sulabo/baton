@@ -15,7 +15,7 @@ sys.path.insert(0, HERE)
 import config
 import i18n
 
-KEYS = ("BATON_HANDOFF_NUDGE_FILES", "BATON_SPLIT_RATIOS", "BATON_SPLIT_TOKENS", "BATON_HANDOFF_TRIGGERS_EXTRA", "BATON_OBSERVE", "BATON_LOG",
+KEYS = ("BATON_HANDOFF_NUDGE_FILES", "BATON_SPLIT_TOKENS", "BATON_HANDOFF_TRIGGERS_EXTRA", "BATON_OBSERVE", "BATON_LOG",
         "BATON_HANDOFF_NUDGE", "BATON_HANDOFF_CHECK", "BATON_SPLIT_NOTICE", "BATON_HANDOFF_INJECT", "BATON_DRIFT_NOTICE",
         "CLAUDE_PROJECT_DIR")
 
@@ -56,9 +56,9 @@ class ConfigTest(ConfigFixture):
         import unicodedata
         link = os.path.join(self.tmp.name, "link")
         os.symlink(self.repo, link)
-        self.write({"repos": {config.repo_key(self.repo): {"BATON_SPLIT_RATIOS": "4"}}})
-        self.assertEqual(config.get("BATON_SPLIT_RATIOS", link), "4")
-        self.assertEqual(config.get("BATON_SPLIT_RATIOS", unicodedata.normalize("NFD", self.repo)), "4")
+        self.write({"repos": {config.repo_key(self.repo): {"BATON_SPLIT_TOKENS": "300000"}}})
+        self.assertEqual(config.get("BATON_SPLIT_TOKENS", link), "300000")
+        self.assertEqual(config.get("BATON_SPLIT_TOKENS", unicodedata.normalize("NFD", self.repo)), "300000")
 
     def test_bom_stripped_from_terms(self):
         self.write({"global": {"private_terms": ["\ufeff홍길동", "\ufeff"]}})
@@ -76,10 +76,10 @@ class ConfigTest(ConfigFixture):
 
     def test_missing_malformed_and_wrong_types_act_as_absent(self):
         for bad in ("{", "[]", '"x"', json.dumps({"global": [], "repos": "x"}),
-                    json.dumps({"global": {"BATON_SPLIT_RATIOS": True, "private_terms": "Kim"},
+                    json.dumps({"global": {"BATON_SPLIT_TOKENS": True, "private_terms": "Kim"},
                                 "repos": {config.repo_key(self.repo): ["x"]}})):
             self.write(bad)
-            self.assertEqual(config.get("BATON_SPLIT_RATIOS", self.repo, "2,3"), "2,3", bad)
+            self.assertEqual(config.get("BATON_SPLIT_TOKENS", self.repo, "250000,450000"), "250000,450000", bad)
             self.assertEqual(config.terms("private_terms", self.repo), [], bad)
         os.remove(config.path())
         self.assertIsNone(config.load())
@@ -87,18 +87,18 @@ class ConfigTest(ConfigFixture):
     def test_deep_nesting_and_oversize_act_as_absent(self):
         self.write("[" * 200000)  # json이 RecursionError를 낸다
         self.assertIsNone(config.load())
-        self.write(json.dumps({"global": {"BATON_SPLIT_RATIOS": "4"}, "pad": "x" * config.MAX_BYTES}))
+        self.write(json.dumps({"global": {"BATON_SPLIT_TOKENS": "300000"}, "pad": "x" * config.MAX_BYTES}))
         self.assertIsNone(config.load())
-        self.assertEqual(config.get("BATON_SPLIT_RATIOS", None, "2,3"), "2,3")
+        self.assertEqual(config.get("BATON_SPLIT_TOKENS", None, "250000,450000"), "250000,450000")
 
     def test_load_parsed_once_until_file_changes(self):
-        self.write({"global": {"BATON_SPLIT_RATIOS": "4"}})
+        self.write({"global": {"BATON_SPLIT_TOKENS": "300000"}})
         with mock.patch("json.load", wraps=json.load) as jl:
             for _ in range(5):
-                config.get("BATON_SPLIT_RATIOS", self.repo)
+                config.get("BATON_SPLIT_TOKENS", self.repo)
             self.assertEqual(jl.call_count, 1)
-            config.update(None, {"BATON_SPLIT_RATIOS": "5"})
-            self.assertEqual(config.get("BATON_SPLIT_RATIOS"), "5")
+            config.update(None, {"BATON_SPLIT_TOKENS": "350000"})
+            self.assertEqual(config.get("BATON_SPLIT_TOKENS"), "350000")
 
     def test_repo_key_is_git_toplevel(self):
         subprocess.run(["git", "-C", self.repo, "init", "-q"], check=True)
@@ -116,34 +116,34 @@ class ConfigTest(ConfigFixture):
             f.write("{}")
         os.makedirs(os.path.dirname(config.path()))
         os.symlink(real, config.path())
-        config.update(None, {"BATON_SPLIT_RATIOS": "4"})
+        config.update(None, {"BATON_SPLIT_TOKENS": "300000"})
         self.assertTrue(os.path.islink(config.path()))
         with open(real, encoding="utf-8") as f:
-            self.assertEqual(json.load(f)["global"], {"BATON_SPLIT_RATIOS": "4"})
+            self.assertEqual(json.load(f)["global"], {"BATON_SPLIT_TOKENS": "300000"})
 
     def test_unreadable_file_acts_as_absent(self):
-        self.write({"global": {"BATON_SPLIT_RATIOS": "4"}})
+        self.write({"global": {"BATON_SPLIT_TOKENS": "300000"}})
         with mock.patch("builtins.open", side_effect=PermissionError("권한")):
-            self.assertEqual(config.get("BATON_SPLIT_RATIOS", None, "2,3"), "2,3")
+            self.assertEqual(config.get("BATON_SPLIT_TOKENS", None, "250000,450000"), "250000,450000")
 
     def test_home_unset(self):
         del os.environ["XDG_CONFIG_HOME"]
         os.environ.pop("HOME", None)
         self.assertIsNone(config.path())
-        self.assertEqual(config.get("BATON_SPLIT_RATIOS", self.repo, "2,3"), "2,3")
+        self.assertEqual(config.get("BATON_SPLIT_TOKENS", self.repo, "250000,450000"), "250000,450000")
         with self.assertRaises(ValueError):
-            config.update(None, {"BATON_SPLIT_RATIOS": "4"})
+            config.update(None, {"BATON_SPLIT_TOKENS": "300000"})
 
     def test_write_permissions_and_preserves_other_repos(self):
         other = config.repo_key(os.path.join(self.tmp.name, "다른"))
-        p = config.update(other, {"BATON_SPLIT_RATIOS": "4,5"})
+        p = config.update(other, {"BATON_SPLIT_TOKENS": "300000,400000"})
         self.assertEqual(oct(os.stat(p).st_mode & 0o777), "0o600")
         self.assertEqual(oct(os.stat(os.path.dirname(p)).st_mode & 0o777), "0o700")
         config.update(self.repo, {"BATON_HANDOFF_NUDGE_FILES": "4"}, add={"private_terms": ["Kim"]})
         config.update(self.repo, add={"private_terms": ["Kim", "Lee"]})
         config.update(None, {"BATON_OBSERVE": "off"})
         data = config.load()
-        self.assertEqual(data["repos"][other], {"BATON_SPLIT_RATIOS": "4,5"})
+        self.assertEqual(data["repos"][other], {"BATON_SPLIT_TOKENS": "300000,400000"})
         self.assertEqual(data["repos"][config.repo_key(self.repo)], {"BATON_HANDOFF_NUDGE_FILES": "4", "private_terms": ["Kim", "Lee"]})
         self.assertEqual(data["global"], {"BATON_OBSERVE": "off"})
         self.assertEqual(data["version"], 1)
@@ -154,16 +154,16 @@ class ConfigTest(ConfigFixture):
     def test_malformed_file_not_overwritten(self):
         self.write("{깨진")
         with self.assertRaises(ValueError):
-            config.update(self.repo, {"BATON_SPLIT_RATIOS": "4"})
+            config.update(self.repo, {"BATON_SPLIT_TOKENS": "300000"})
         with open(config.path(), encoding="utf-8") as f:
             self.assertEqual(f.read(), "{깨진")
 
     def test_failed_write_leaves_old_file(self):
-        config.update(None, {"BATON_SPLIT_RATIOS": "4"})
+        config.update(None, {"BATON_SPLIT_TOKENS": "300000"})
         with mock.patch("json.dump", side_effect=RuntimeError("디스크")):
             with self.assertRaises(RuntimeError):
-                config.update(None, {"BATON_SPLIT_RATIOS": "9"})
-        self.assertEqual(config.load()["global"], {"BATON_SPLIT_RATIOS": "4"})
+                config.update(None, {"BATON_SPLIT_TOKENS": "900000"})
+        self.assertEqual(config.load()["global"], {"BATON_SPLIT_TOKENS": "300000"})
         self.assertEqual(os.listdir(os.path.dirname(config.path())), ["config.json"])
 
     def test_global_only_keys_ignore_repo_section(self):
@@ -171,9 +171,9 @@ class ConfigTest(ConfigFixture):
         self.assertEqual(config.get("BATON_OBSERVE", self.repo), "")
 
     def test_status_does_not_echo_private_terms(self):
-        config.update(self.repo, {"BATON_SPLIT_RATIOS": "4"}, add={"private_terms": ["비밀이름"]})
+        config.update(self.repo, {"BATON_SPLIT_TOKENS": "300000"}, add={"private_terms": ["비밀이름"]})
         out = "\n".join(config.status(self.repo))
-        self.assertIn("BATON_SPLIT_RATIOS=4", out)
+        self.assertIn("BATON_SPLIT_TOKENS=300000", out)
         self.assertIn("private_terms: 1개", out)
         self.assertNotIn("비밀이름", out)
 
@@ -197,9 +197,9 @@ class EnglishConfigTest(ConfigFixture):
         self.assertEqual(config.status(self.repo), [
             f"Config file: none ({config.path()}). /baton-setup has not been run. Only code defaults and environment variables apply",
             "Output language: en (source: the BATON_LANG environment variable)"])
-        config.update(self.repo, {"BATON_SPLIT_RATIOS": "4"}, add={"private_terms": ["secret name"]})
+        config.update(self.repo, {"BATON_SPLIT_TOKENS": "300000"}, add={"private_terms": ["secret name"]})
         out = "\n".join(config.status(self.repo))
-        for want in (f"Config file: read ({config.path()}, mode 600)", "Section for this repo: yes", "  BATON_SPLIT_RATIOS=4",
+        for want in (f"Config file: read ({config.path()}, mode 600)", "Section for this repo: yes", "  BATON_SPLIT_TOKENS=300000",
                      "  BATON_LANG=en (environment variable)", "  private_terms: 1 entry"):
             self.assertIn(want, out)
         self.assertNotIn("secret name", out)
@@ -232,8 +232,7 @@ class EnglishConfigTest(ConfigFixture):
                          "Output language: en (source: the macOS language list, AppleLanguages=en-US)")
 
     def test_invalid_reasons_english(self):
-        cases = {("BATON_SPLIT_RATIOS", "0"): "must be numbers of 1 or more, separated by commas (for example 2,3)",
-                 ("BATON_SPLIT_TOKENS", "999"): "must be whole numbers of 1000 or more, separated by commas "
+        cases = {("BATON_SPLIT_TOKENS", "999"): "must be whole numbers of 1000 or more, separated by commas "
                                                 "(for example 250000,450000)",
                  ("BATON_HANDOFF_NUDGE_FILES", "0"): "must be a whole number of 1 or more",
                  ("BATON_SPLIT_NOTICE", "of"): "must be one of on/off/1/0/true/false/yes/no",
@@ -262,11 +261,11 @@ class EnglishConfigTest(ConfigFixture):
     def test_write_errors_english(self):
         self.write("{broken")
         with self.assertRaises(ValueError) as e:
-            config.update(self.repo, {"BATON_SPLIT_RATIOS": "4"})
+            config.update(self.repo, {"BATON_SPLIT_TOKENS": "300000"})
         self.assertIn("Not overwriting it", str(e.exception))
         self.write({"global": [], "repos": {}})
         with self.assertRaises(ValueError) as e:
-            config.update(self.repo, {"BATON_SPLIT_RATIOS": "4"})
+            config.update(self.repo, {"BATON_SPLIT_TOKENS": "300000"})
         self.assertIn("global or repos in", str(e.exception))
 
     def test_cli_follows_locale(self):
@@ -320,18 +319,14 @@ class HooksReadConfigTest(unittest.TestCase):
                                 "cwd": self.repo}, **env)
 
     def test_nudge_threshold_from_repo_section_and_env_wins(self):
-        # 이 기록은 맥락이 4.5배라 배수 규칙이면 같은 Stop에 맥락 문턱 요청이 겹친다 — 파일 문턱만 보려고 맥락 알림을 끈다(11-24 Stop 결정 한 곳)
+        # 파일 문턱만 보려고 맥락 알림을 끈다(11-24 Stop 결정 한 곳)
         self.assertIsNone(self.stop("handoff-check.py", "s1", BATON_SPLIT_NOTICE="off"))  # 기본 3 — 2개로는 안 뜬다
         self.config({"BATON_HANDOFF_NUDGE_FILES": "2"})
         self.assertIsNotNone(self.stop("handoff-check.py", "s2", BATON_SPLIT_NOTICE="off"))
         self.assertIsNone(self.stop("handoff-check.py", "s3", BATON_HANDOFF_NUDGE_FILES="5", BATON_SPLIT_NOTICE="off"))
 
-    def test_split_ratio_and_switch_from_config(self):
-        self.calls(10000, 45000)  # 4.5배. 마지막 맥락이 첫 + 2만 4천을 넘어야 묻는다(split-notice.py MIN_GAIN)
-        self.config({"BATON_SPLIT_RATIOS": "5"})
-        self.assertIsNone(self.stop("handoff-check.py", "s1", BATON_HANDOFF_AUTO="off"))  # 4.5배 < 5
-        self.config({"BATON_SPLIT_RATIOS": "4"})
-        self.assertIn("대화가 처음보다 4배 넘게 길어졌어요", self.stop("handoff-check.py", "s2", BATON_HANDOFF_AUTO="off")["systemMessage"])
+    def test_split_switch_from_config(self):
+        self.calls(76000, 260000)
         self.config({"BATON_SPLIT_NOTICE": "off"})
         self.assertIsNone(self.stop("handoff-check.py", "s3", BATON_HANDOFF_AUTO="off"))
 
@@ -340,10 +335,10 @@ class HooksReadConfigTest(unittest.TestCase):
         self.assertIn("대화가 25만 토큰을 넘었어요", self.stop("handoff-check.py", "t1", BATON_HANDOFF_AUTO="off")["systemMessage"])
         self.config({"BATON_SPLIT_TOKENS": "300000"})
         self.assertIsNone(self.stop("handoff-check.py", "t2", BATON_HANDOFF_AUTO="off"))
-        self.config({"BATON_SPLIT_TOKENS": "200000,300000", "BATON_SPLIT_RATIOS": "2,3"})  # 둘 다 있으면 토큰
+        self.config({"BATON_SPLIT_TOKENS": "200000,300000"})
         self.assertIn("대화가 20만 토큰을 넘었어요", self.stop("handoff-check.py", "t3", BATON_HANDOFF_AUTO="off")["systemMessage"])
-        self.config({"BATON_SPLIT_RATIOS": "2,3"})  # 배수만 직접 정한 사람은 예전 규칙(26만 ÷ 7만 6천 = 3.4배)
-        self.assertIn("대화가 처음보다 3배 넘게 길어졌어요", self.stop("handoff-check.py", "t4", BATON_HANDOFF_AUTO="off")["systemMessage"])
+        self.config({"BATON_SPLIT_RATIOS": "2,3"})  # 12-03에 뺀 예전 배수 규칙이 남아 있어도 토큰 기본값
+        self.assertIn("대화가 25만 토큰을 넘었어요", self.stop("handoff-check.py", "t4", BATON_HANDOFF_AUTO="off")["systemMessage"])
 
     def test_private_terms_block_without_echo(self):
         self.config({"private_terms": ["홍길동"]})

@@ -5,18 +5,11 @@
 import json, glob, os, sys
 from datetime import datetime
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "lib"))
+from candidates import human_text  # noqa: E402 — 사람 프롬프트 판정은 한 곳(lib/candidates.py)
+
 GAP_SEC = 30 * 60
 
-def human_text(content):
-    """content가 문자열이거나 text 블록만이면 사람 프롬프트. tool_result가 섞이면 아니다."""
-    if isinstance(content, str):
-        return content.strip()
-    if isinstance(content, list):
-        if any(isinstance(x, dict) and x.get("type") == "tool_result" for x in content):
-            return None
-        return " ".join(x.get("text", "") for x in content
-                        if isinstance(x, dict) and x.get("type") == "text").strip()
-    return None
 
 def main():
     pat = sys.argv[1] if len(sys.argv) > 1 else "*"
