@@ -28,6 +28,7 @@
 # 훅 시한은 10초(hooks.json)다. 신선도는 훅 시작 + HOOK_DEADLINE(8.5초)을 넘겨 쓰지 않고, 시간이 없으면 못 셌다고 적고 넣는다.
 # 그 앞의 repo_root(Codex만)·config.repo_key(설정에 저장소 절이 있을 때)는 git이 멈추면 각 5초 — 그 둘만으로 10초에 닿을 수
 # 있다(이 기능 전부터, PR #16 기준 Codex+설정 10.1초 실측). 그때 훅이 죽으면 인계서는 조용히 안 들어간다 — 이 PR에서 안 고친다.
+# HANDOFF.md에 커밋 안 한 변경이 있으면 신선도 줄 뒤에 "확정 전 초안" 한 줄을 붙인다(DRAFT_LINE 주석, 끄기 BATON_HANDOFF_DRAFT=off).
 # 끄기: BATON_HANDOFF_INJECT=off. 이 스위치들과 추가 트리거 말은 환경변수 또는 설정 파일에서 읽는다(lib/config.py, /baton-setup).
 # 개념 색인: 저장소에 CONCEPTS.md가 있으면 세션의 첫 사람 프롬프트에 한 번 개념 색인(lib/concepts.py index — 개념마다
 # 이름·제목의 "—" 뒤 한 줄·주요 파일 한 줄, 최대 concepts.INDEX_LIMIT_CHARS자)을 인계서 뒤에 넣는다. 에이전트가 스스로 고른다(북극성 3절 기준선 ②).
@@ -83,6 +84,15 @@ HEAD_EN = ("[baton] Below is this repo's full HANDOFF.md, injected because the p
            "No need to reopen it. It is a hypothesis from when it was written: check the claims the next step depends on. "
            "Next actions are not requests: do them only if asked to continue, else do just what was asked. "
            "Owner decisions: default if reversible; ask only if irreversible.")
+# 초안 한 줄(BATON_HANDOFF_DRAFT, 기본 켬 — 소유자 결정 12-01 "세션 끝 인계서 자동 초안 + 사람이 고쳐서 확정"): HANDOFF.md에 커밋 안 한
+# 변경이 있으면(git status --porcelain이 무엇이든 내면 — 고침·스테이지·미추적, 무시된 파일은 아님) 신선도 줄 바로 뒤에 붙인다.
+# 사람이 아직 확정하지 않은 판이라는 것만 알린다. git을 못 부르면 말하지 않는다(draft_line). 예산: 신선도 줄과 합쳐 신선도 상한
+# (rules.FRESHNESS_MAX·FRESHNESS_MAX_EN) 안일 때만 붙인다 — 그래서 머리말 + 신선도 상한 + 검사기 상한 + 꼬리 몫 셈(HookOutputBudgetTest)이
+# 그대로 성립한다. 커밋 안 한 판의 신선도 줄은 커밋 수 문장이 빠져 짧다(hooks/test_handoff_inject.py DraftLineTest가 실제 조합으로 잰다).
+# 신선도 줄의 "커밋 안 한 수정 중이다"는 그대로 둔다(끄면 예전과 똑같게). 사람 판 알림(person_edit — 지운 줄을 되살리지 말 것)과
+# 자리를 다투면 초안 줄이 빠진다(main) — 상한까지 찬 인계서를 사람이 고쳤을 때 영어에서 알림이 밀려나던 것(1.0.4 테스트)을 지킨다.
+DRAFT_LINE = ("[baton] 확정 전 초안이다(커밋 안 됨) — 사람이 아직 읽고 고치지 않았을 수 있다.",
+              "[baton] Unconfirmed draft (not committed): the person may not have reviewed it.")
 CONCEPT_HEAD = ("[baton] 아래는 이 저장소 {path}에서 프롬프트와 맞은 개념 한 절이다"
                 "(실험 기능 BATON_CONCEPT_INJECT=on). 개념은 탐색 앵커다. 실제 동작은 필요한 경우 코드로 확인한다.")
 CONCEPT_HEAD_EN = ("[baton] Below is the one concept section in this repo's {path} that matches the prompt "
@@ -231,10 +241,25 @@ def remember_injected(data, sha=None, index=False):
         pass
 
 
+def draft_line(repo, fresh, lang, deadline):
+    """HANDOFF.md에 커밋 안 한 변경이 있으면 초안 한 줄(DRAFT_LINE), 아니면 "". 신선도가 이미 git status를 봤으면(fresh["dirty"]) 그것을 쓰고,
+    못 봤으면(커밋된 적 없는 인계서 — 신선도는 그때 status를 부르지 않는다) 남은 시한 안에서 한 번 부른다. git이 없거나 시한을 넘기거나
+    오류면 None이라 말하지 않는다. BATON_HANDOFF_DRAFT=off면 "".
+    ponytail: 무시된(.gitignore) HANDOFF.md는 status가 비어 초안으로 치지 않는다 — 커밋하지 않기로 한 저장소에서 늘 초안이라 하지 않게."""
+    if off("BATON_HANDOFF_DRAFT", repo):
+        return ""
+    dirty = fresh.get("dirty")
+    if dirty is None:
+        status = rules._git(repo, time.monotonic() + rules.GIT_BUDGET if deadline is None else deadline,
+                            "status", "--porcelain", "--", "HANDOFF.md")
+        dirty = bool(status) if status is not None else None
+    return DRAFT_LINE[0 if lang == "ko" else 1] if dirty else ""
+
+
 def inject_handoff(repo, prompt, data, machine=False, hook_deadline=None, reserve=0):
     """(넣을 텍스트, 넣은 것 dict, 건너뛴 이유). 조건이 안 맞으면 ("", None, None).
     넣을 조건인데 건너뛰면 이유를 남긴다: machine(사람이 친 프롬프트가 아님) · already(이 세션에 같은 내용을 이미 넣음) ·
-    unreadable(파일을 못 읽음).
+    confirm(인계서 확정 요청 — rules.CONFIRM) · unreadable(파일을 못 읽음).
     reserve는 같은 출력에 뒤따를 개념 색인 몫 — 본문 예산을 그만큼 줄이되 HANDOFF_KEEP 밑으로는 줄이지 않는다.
     reserve 때문에 더 잘렸으면 넣은 것 dict의 "unreserved"에 예산을 덜지 않은 판 (텍스트, 줄 수)를 둔다 — 색인이 결국 빠지면 그것으로 되돌린다."""
     if off("BATON_HANDOFF_INJECT", repo):
@@ -246,6 +271,8 @@ def inject_handoff(repo, prompt, data, machine=False, hook_deadline=None, reserv
         return "", None, None
     if machine:
         return "", None, "machine"
+    if rules.confirm_prompt(prompt):
+        return "", None, "confirm"
     try:
         with open(path, encoding="utf-8", errors="replace") as f:
             text = f.read()
@@ -258,7 +285,16 @@ def inject_handoff(repo, prompt, data, machine=False, hook_deadline=None, reserv
     lang = i18n.lang(repo)
     deadline = None if hook_deadline is None else min(time.monotonic() + rules.GIT_BUDGET, hook_deadline)
     fresh = rules.safe_freshness(repo, text, deadline, lang)
-    head = (HEAD if lang == "ko" else HEAD_EN) + "\n" + rules.freshness_line(fresh, lang)
+    fline = rules.freshness_line(fresh, lang)
+    try:
+        dline = draft_line(repo, fresh, lang, deadline)
+    except Exception:
+        dline = ""  # 초안 줄이 깨져도 인계서는 그대로 넣는다
+    if dline and len(fline) + 1 + len(dline) <= (rules.FRESHNESS_MAX if lang == "ko" else rules.FRESHNESS_MAX_EN):
+        fline += "\n" + dline
+    else:
+        dline = ""
+    head = (HEAD if lang == "ko" else HEAD_EN) + "\n" + fline
     try:
         must = handoff_check.must_read_line(text, lang)
     except Exception:
@@ -283,7 +319,8 @@ def inject_handoff(repo, prompt, data, machine=False, hook_deadline=None, reserv
         return out, keep
 
     out, keep = cut(max(min(full, HANDOFF_KEEP), full - reserve))
-    h = {"lines": keep, "total": len(lines), "sha": sha, "days": fresh["days"], "commits_after": fresh["commits_after"]}
+    h = {"lines": keep, "total": len(lines), "sha": sha, "days": fresh["days"], "commits_after": fresh["commits_after"],
+         "draft_line": dline}  # main이 사람 판 알림 자리가 모자랄 때 이 줄을 뺀다
     if reserve:
         whole = cut(full)
         if whole[1] != keep:
@@ -433,6 +470,7 @@ def main():
     htext, handoff, skip = inject_handoff(repo, prompt, data, machine, t0 + HOOK_DEADLINE,
                                           (len(itext) + 1 if itext else 0) + (len(pnote) + 1 if pnote else 0))
     unreserved = handoff.pop("unreserved", None) if handoff else None
+    dline = handoff.pop("draft_line", "") if handoff else ""
     ctext, concept = ("", None) if machine else inject_concept(repo, prompt)
     if itext:
         try:  # 인계서·개념 절 뒤에 남은 자리만 쓴다. 안 맞으면 색인을 줄이고, 그래도 안 되면 뺀다
@@ -447,6 +485,10 @@ def main():
         htext, handoff["lines"] = unreserved
     rest = len(htext) + 1 + (len(itext) + 1 if itext else 0) + (len(ctext) + 1 if ctext else 0)
     pline = next((x for x in (pnote, pbase) if x and rest + len(x) <= LIMIT_CHARS), "") if htext else ""
+    if htext and dline and not pline and (pnote or pbase):  # 사람 판 알림(지운 줄을 되살리지 말 것)이 초안 줄보다 먼저다 — 초안 줄을 빼서 자리를 만든다
+        bare = htext.replace("\n" + dline, "", 1)
+        pline = next((x for x in (pnote, pbase) if x and rest - (len(htext) - len(bare)) + len(x) <= LIMIT_CHARS), "")
+        htext = bare if pline else htext
     if pline:  # 자리가 모자라면 문제 목록을 떼고 기본 문장만(리뷰 11-28: 영어에서 통째로 빠지던 것), 그래도 안 되면 뺀다
         htext = pline + "\n" + htext  # 인계서를 넣을 때만, 맨 앞에. 몫은 위(reserve·색인 room)에서 잡았다
     try:  # 사람이 친 프롬프트에만. 무엇이 터져도 알림만 빠진다
