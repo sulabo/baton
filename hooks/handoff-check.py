@@ -814,6 +814,9 @@ def user_line(lang, grown=None, draft=True):
         return f"{base} {note}" if note else base
     head, tail = (("인계서를 고쳐 뒀어요.", "이 기능을 끄려면 BATON_HANDOFF_AUTO=off로 설정하세요.") if ko else
                   ("I updated the handoff.", "To turn this off, set BATON_HANDOFF_AUTO=off."))
+    if note:  # 초안 안내 바로 뒤의 "이 기능"은 확정으로 읽힌다(PR #71 검토) — 끄는 것이 자동 갱신이라고 적는다
+        tail = ("인계서 자동 갱신을 끄려면 BATON_HANDOFF_AUTO=off로 설정하세요." if ko else
+                "To turn off automatic handoff updates, set BATON_HANDOFF_AUTO=off.")
     return " ".join(x for x in (head, note, tail) if x)
 
 

@@ -29,6 +29,16 @@ TRIGGER = re.compile(
     r"|\bfrom (?:the |our )?(?:last|previous) session\b",
     re.I)
 
+# 인계서 확정 요청 — 스킬 description·확정 절과 자동 쓰기 안내(hooks/handoff-check.py DRAFT_NOTE)의 "인계서 확정"·"confirm the handoff".
+# TRIGGER에도 걸리지만 훅은 이때 인계서 전문을 넣지 않는다(handoff_skip "confirm"). 확정은 파일을 그대로 커밋만 하는데, 전문과
+# "이어서 진행" 머리말·초안 줄이 같이 들어가면 다시 쓰거나 이어서 하라는 말로 읽힌다(PR #71 검토).
+# ponytail: "인계서 확정하고 이어서 해줘"처럼 둘 다 원해도 넣지 않는다 — 그때 에이전트는 파일을 직접 읽는다(baton 전 동작)
+CONFIRM = re.compile(r"(?:인계서?|핸드오프|hand-?off)\s*(?:을|를)?\s*확정|\bconfirm (?:the |my |this )?hand-?off\b", re.I)
+
+
+def confirm_prompt(prompt):
+    return bool(CONFIRM.search(prompt))
+
 # 사람이 친 프롬프트가 아닌 것 — 다른 세션·서브에이전트가 보낸 메시지, 백그라운드 작업 알림. 본문에 "handoff"·"인계"·"이어서"가
 # 흔해 트리거에 걸리지만 사람이 인계서를 부른 것이 아니다. 11-18 runs.jsonl·세션 기록 대조: 주입 247번 중 최소 152번이 이것이었다.
 # 훅이 받는 프롬프트는 `<agent-message from=…>`로 시작한다(세션 기록의 queue-operation·lastPrompt와 prompt_sha1 대조).
@@ -203,6 +213,9 @@ def explain(repo, prompt):
         lines.append(tr(f"인계서   MATCHED — 하지만 사람이 아니라 다른 세션·작업 알림이 보낸 메시지라 넣지 않는다 (맞은 말: {words})",
                         f"handoff   MATCHED — but not injected: the message came from another session or a task notification, "
                         f"not a person (matched: {words})"))
+    elif h["state"] == "MATCHED" and confirm_prompt(prompt):
+        lines.append(tr(f"인계서   MATCHED — 하지만 인계서 확정 요청이라 넣지 않는다 (맞은 말: {words})",
+                        f"handoff   MATCHED — but not injected: the prompt asks to confirm the handoff (matched: {words})"))
     elif h["state"] == "MATCHED":
         lines.append(tr(f"인계서   MATCHED — 넣는다 (맞은 말: {words})", f"handoff   MATCHED — injected (matched: {words})"))
         try:  # 넣을 때만 신선도를 센다(git 최대 GIT_BUDGET초) — 훅도 같다

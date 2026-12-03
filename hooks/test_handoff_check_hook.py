@@ -195,8 +195,9 @@ class HandoffCheckHookTest(unittest.TestCase):
         reason = out["reason"]
         self.assertIn("파일 3개를 고쳤다: a.py, b.py, sub/c.py.", reason)  # cwd(/r) 기준 상대 경로
         self.assertIn('그다음 사용자에게 이 한 줄만 쓰고 턴을 끝낸다: "인계서를 고쳐 뒀어요. 아직 커밋하지 않은 초안이에요. '
-                      'HANDOFF.md를 열어 줄을 고치거나 지운 뒤 "인계서 확정"이라고 하면 그대로 커밋해요. 이 기능을 끄려면 '
+                      'HANDOFF.md를 열어 줄을 고치거나 지운 뒤 "인계서 확정"이라고 하면 그대로 커밋해요. 인계서 자동 갱신을 끄려면 '
                       'BATON_HANDOFF_AUTO=off로 설정하세요."', reason)  # 사용자가 보는 한 줄도 해요체. 초안·확정 안내(BATON_HANDOFF_DRAFT)
+        # 끄는 것은 확정이 아니라 자동 갱신이다 — 초안 안내 뒤의 "이 기능"은 확정으로 읽혔다(PR #71 검토)
         self.assertIn("기억으로 새로 쓰지 말고 지금 HANDOFF.md에서 시작해 아직 참인 줄은 그대로 옮긴다.", reason)
         self.assertIn("마지막 커밋판에서 빠진 줄을 알려 준다.", reason)
         self.assertNotIn("python3", reason)  # 검사기를 손으로 돌리라고 하지 않는다 — 저장 훅이 돌린다(권한 확인이 끼어들지 않게, 리뷰 11-23)
@@ -288,7 +289,7 @@ class HandoffCheckHookTest(unittest.TestCase):
         self.assertNotIn("python3", reason)
         self.assertIn('Then end your turn with exactly this one line to the user: "I updated the handoff. It\'s a draft, saved '
                       'but not committed: open HANDOFF.md to edit or delete lines, then say "confirm the handoff" to commit it '
-                      'as it is. To turn this off, set BATON_HANDOFF_AUTO=off."', reason)
+                      'as it is. To turn off automatic handoff updates, set BATON_HANDOFF_AUTO=off."', reason)
         msg = self.stop(sid="s2", extra_env=en)
         self.assertEqual(msg, "[baton] You changed 3 files, but the handoff hasn't changed.\n"
                               "If you're done with the current task, try saying \"write a handoff\". "

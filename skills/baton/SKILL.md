@@ -98,8 +98,8 @@ edits, or when the context has grown large; the rules are in `REFERENCE.md`). Th
 ## When the user confirms the handoff
 
 "Confirm the handoff" (Korean: "인계서 확정"): commit `HANDOFF.md` as it is; the person's edits and deletions win. Do
-not rewrite it. Run only step 2's gated command, with `-m "handoff: confirm"`. Fix only reported problems, run it
-again, and tell the user what you changed. Change nothing for warnings, dropped lines included. End with one line:
+not rewrite it. Run only step 2's gated command, with `-m "handoff: confirm"`. Fix only reported problems except
+size, run it again, and tell the user what you changed. Change nothing for warnings, dropped lines included. End with one line:
 committed (or nothing to commit), or what still blocks it.
 
 ## Templates

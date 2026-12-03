@@ -80,6 +80,18 @@ class HandoffInjectTest(unittest.TestCase):
             self.assertIn("다음 행동", r.stdout)  # 사람이 그 태그를 말한 것은 막지 않는다
             self.assertIsNone(self.last_acted(root)["handoff_skip"])
 
+    def test_confirm_prompt_gets_no_handoff(self):
+        # PR #71 검토: "인계서 확정"은 트리거에 걸려 전문·"이어서 진행" 머리말·초안 줄이 같이 들어갔다 — 확정은 그대로 커밋만 한다
+        with tempfile.TemporaryDirectory() as root:
+            self.write(root, "HANDOFF.md", "다음 행동\n")
+            for i, p in enumerate(["인계서 확정", "handoff 확정해줘", "인계서를 확정해 줘"]):
+                r = self.run_hook(root, p, session_id=f"c{i}")
+                self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", ""), p)
+                self.assertEqual(self.last_acted(root)["handoff_skip"], "confirm")
+            r = self.run_hook(root, "이어서", session_id="c9")  # 평범한 "이어서"는 그대로 넣는다
+            self.assertIn("다음 행동", r.stdout)
+            self.assertIsNone(self.last_acted(root)["handoff_skip"])
+
     def test_unreadable_handoff_is_skipped_without_traceback(self):
         # 11-25 실사용: macOS ~/Documents 접근이 잠깐 막혀 open이 PermissionError — traceback, exit 1이었다
         import importlib.util
@@ -772,6 +784,16 @@ class EnglishInjectTest(unittest.TestCase):
                 os.environ.pop(k, None)
             self.assertTrue(self.run_hook(root, "이어서", LANG="ko_KR.UTF-8").startswith("[baton] 아래는 이 저장소 HANDOFF.md의 전문이다"))
             self.assertTrue(self.run_hook(root, "이어서", LANG="C.UTF-8").startswith("[baton] Below is this repo's full HANDOFF.md"))
+
+    def test_confirm_prompt_gets_no_handoff(self):
+        with tempfile.TemporaryDirectory() as root:
+            with open(os.path.join(root, "HANDOFF.md"), "w", encoding="utf-8") as f:
+                f.write("- Next action: x\n")
+            for p in ("confirm the handoff", "Confirm the handoff, please."):
+                self.assertEqual(self.run_hook(root, p, BATON_LANG="en"), "", p)
+                with open(os.path.join(root, "runs.jsonl"), encoding="utf-8") as f:
+                    self.assertEqual(json.loads(f.read().splitlines()[-1])["acted"]["handoff_skip"], "confirm")
+            self.assertIn("- Next action: x", self.run_hook(root, "where were we?", BATON_LANG="en"))
 
 
 class DraftLineTest(unittest.TestCase):

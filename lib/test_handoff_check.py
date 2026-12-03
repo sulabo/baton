@@ -780,8 +780,14 @@ class SkillConfirmTest(unittest.TestCase):
         self.assertIn('"인계서 확정"', front)
         section = " ".join(body.split("## When the user confirms the handoff", 1)[1].split("\n## ", 1)[0].split())
         for rule in ("the person's edits and deletions win", "Do not rewrite it.", "Run only step 2's gated command, with "
-                     '`-m "handoff: confirm"`', "tell the user what you changed", "Change nothing for warnings, dropped lines included."):
+                     '`-m "handoff: confirm"`', "tell the user what you changed", "Change nothing for warnings, dropped lines included.",
+                     "Fix only reported problems except size,", "or what still blocks it"):
             self.assertIn(rule, section)
+        # 크기로 막혀도 줄을 잘라 내지 않는다 — 잘릴 줄이 사람이 쓴 줄일 수 있다(PR #71 검토). 까닭은 REFERENCE.md 확정 절에
+        with open(os.path.join(os.path.dirname(HERE), "skills", "baton", "REFERENCE.md"), encoding="utf-8") as f:
+            ref = " ".join(f.read().split("## Confirming a draft", 1)[1].split("\n## ", 1)[0].split())
+        self.assertIn("A size block (over 8,700 characters or 200 lines) is the exception: the skill does not cut lines to fit", ref)
+        self.assertIn("It tells the person the handoff is too long and leaves what to cut to them", ref)
         self.assertIn('python3 "${CLAUDE_PLUGIN_ROOT}/lib/handoff_check.py" HANDOFF.md && git add HANDOFF.md && git commit -m', body)
 
 

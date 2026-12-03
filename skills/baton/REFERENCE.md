@@ -243,7 +243,10 @@ sentences word for word. So an automatic write is a draft, and the person confir
 
 "Confirm the handoff" commits the file as it is now. The skill does not rewrite or update it, because that would
 replace the person's edits with the agent's. It runs only the gated commit (`handoff: confirm`), so the checker still
-blocks secrets, home paths and size problems; it fixes only those and says what it changed. It does not restore
+blocks secrets, home paths and size problems; it fixes only those and says what it changed. A size block (over 8,700
+characters or 200 lines) is the exception: the skill does not cut lines to fit, because the lines it would cut may be
+the person's own, and the person's edits win. It tells the person the handoff is too long and leaves what to cut to
+them; the closing line says what still blocks the commit. It does not restore
 dropped lines on this path. Deleted lines are already handled by the person-edit memory (`lib/person.py`): when the
 person types a prompt, the injection hook compares `HANDOFF.md` with the last AI-saved version and records the lines
 the person removed, and the dropped-lines warning (save-time check and the gate's checker) leaves those out. That
