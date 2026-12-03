@@ -9,7 +9,7 @@ the plugin path when it loads this file; don't replace it with a shell variable.
 
 Reply in the user's language. The script prints in English or Korean (`BATON_LANG`, then the system locale).
 
-1. Pass the result on as it is, **with the assumptions block, the line saying the records never leave this
+1. Pass the result on as it is, **with the one line to share (공유용 한 줄 / To share) word for word, the assumptions block, the line saying the records never leave this
    computer, and the next-step line after it** (install, or the team-version issue). Don't drop the assumptions to make
    it shorter, and don't add to the next-step line.
 2. Call it what the script calls it: a calculation, not a measurement. Keep the script's direction: "less on paper" or

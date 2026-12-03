@@ -2240,10 +2240,6 @@ class Design1129(Base):
         self.assertIn(baton_run.CONCEPTS_HINT, baton_run.TAKEOVER_CODEX)
         self.assertIn("docs/", baton_run.CONCEPTS_HINT, "the stage finds docs/CONCEPTS.md too")
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 HANGUL = __import__("re").compile("[가-힣]")
 
 
@@ -2333,6 +2329,12 @@ class English(Base):
             for part in (sw[0], sw[2], sw[5]):
                 self.assertIn(part, baton_run.SHADOW_CONFIRM, (lang, part))
             self.assertTrue(sw[5].startswith(sw[6]))
-            self.assertTrue(baton_run.VERIFY_FAILED.startswith(baton_run.VERIFY_FAILED[:12]))
+            vf = baton_run.VERIFY_FAILED
+            self.assertNotIn("{", vf[:12], "the 12-char marker the runner skips on must be fixed text")
+            self.assertTrue(vf.format(cmd="c", rc=1, out="o").startswith(vf[:12]), lang)
             self.assertEqual(baton_run.LEFT.findall(baton_run.PROTOCOL.replace("N)", "4)"))[-1:], [("4", "")] if lang == "ko" else [("", "4")],
                              "the protocol's format is what LEFT reads")
+
+
+if __name__ == "__main__":
+    unittest.main()
