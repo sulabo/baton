@@ -48,12 +48,15 @@ class GaugeTest(unittest.TestCase):
         with open(path or self.transcript, "w", encoding="utf-8") as f:
             f.write("\n".join([json.dumps({"type": "user", "message": {"content": "시작"}})] + lines) + "\n")
 
-    def run_gauge(self, data, lang="ko", env=None, raw=None):
+    def run_gauge(self, data, lang="ko", env=None, raw=None, window="1000000"):
+        """window: CLAUDE_CODE_AUTO_COMPACT_WINDOW. 기본은 1M으로 되돌린 사용자(% 표시), None이면 정하지 않음(2.1.334 기본 40만)."""
         e = os.environ.copy()
-        for k in ("BATON_GAUGE", "BATON_LANG", "LC_ALL", "LC_MESSAGES", "LANG"):
+        for k in ("BATON_GAUGE", "BATON_LANG", "LC_ALL", "LC_MESSAGES", "LANG", "CLAUDE_CODE_AUTO_COMPACT_WINDOW"):
             e.pop(k, None)
         e.update({"XDG_CACHE_HOME": os.path.join(self.root, "cache"), "XDG_CONFIG_HOME": os.path.join(self.root, "config"),
-                  "BATON_LANG": lang})
+                  "BATON_LANG": lang, "CLAUDE_CONFIG_DIR": os.path.join(self.root, "claude")})  # 실제 ~/.claude/settings.json을 읽지 않게
+        if window:
+            e["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] = window
         e.update(env or {})
         r = subprocess.run([sys.executable, GAUGE], input=raw if raw is not None else json.dumps(data),
                            capture_output=True, text=True, env=e, timeout=30)
@@ -64,7 +67,7 @@ class GaugeTest(unittest.TestCase):
 
     def test_normal_1m_window_korean(self):
         out = self.run_gauge(status(310_000, transcript=self.transcript))
-        self.assertTrue(out.startswith("[baton] 맥락 31% (31만/100만 토큰)"), out)
+        self.assertTrue(out.startswith("[baton] 대화 31% (31만/100만 토큰)"), out)
         self.assertIn("지금 넘기면 호출마다 약 23만 6천 덜 읽음 (추정)", out)  # 310,000 − (70,000 + 4,000)
         self.assertIn("대개 더 쌈", out)  # 25만 이상 — 비용 문장
         self.assertNotRegex(out, r"\$|달러|원 ")  # 돈으로 말하지 않는다
@@ -83,6 +86,59 @@ class GaugeTest(unittest.TestCase):
         self.assertIn("~76K fewer tokens per call (est.)", out)
         self.assertNotIn("cheaper", out)
 
+    def settings(self, data):
+        d = os.path.join(self.root, "claude")
+        os.makedirs(d, exist_ok=True)
+        with open(os.path.join(d, "settings.json"), "w") as f:
+            f.write(data if isinstance(data, str) else json.dumps(data))
+
+    def test_1m_default_window_shows_tokens_and_room_until_compact(self):
+        # 2.1.334: 1M 창도 기본 40만 창에서 약 36만 7천에 요약 — 1M 기준 %는 빼고 남은 양을 보인다
+        out = self.run_gauge(status(310_000, transcript=self.transcript), window=None)
+        self.assertEqual(out, "[baton] 대화 31만 토큰 · 요약까지 약 5만 7천 · 지금 넘기면 호출마다 약 23만 6천 덜 읽음 (추정)")
+        out = self.run_gauge(status(310_000, transcript=self.transcript), lang="en", window=None)
+        self.assertEqual(out, "[baton] context 310K tokens · ~57K until auto-compact · hand off now: ~236K fewer tokens per call (est.)")
+        self.assertNotIn("%", out)
+
+    def test_compact_window_from_env_first_then_settings(self):
+        self.settings({"autoCompactWindow": 500_000})
+        out = self.run_gauge(status(310_000, transcript=self.transcript), lang="en", window=None)
+        self.assertIn("~157K until auto-compact", out)  # 설정 키: 500K − 33K − 310K
+        out = self.run_gauge(status(310_000, transcript=self.transcript), lang="en", window="600000")
+        self.assertIn("~257K until auto-compact", out)  # 환경변수가 설정보다 먼저
+        out = self.run_gauge(status(310_000, transcript=self.transcript), lang="en", window="50000")
+        self.assertIn("~157K until auto-compact", out)  # 10만 아래 환경변수는 무시하고 설정으로
+        for bad in ("{ not json", "[1]", json.dumps({"autoCompactWindow": "500000"}), json.dumps({"autoCompactWindow": True})):
+            self.settings(bad)
+            out = self.run_gauge(status(310_000, transcript=self.transcript), lang="en", window=None)
+            self.assertIn("~57K until auto-compact", out, bad)  # 못 읽으면 조용히 기본 40만
+
+    def test_compact_window_is_capped_by_the_model_window(self):
+        out = self.run_gauge(status(310_000, transcript=self.transcript), lang="en", window="2000000")
+        self.assertTrue(out.startswith("[baton] context 31% (310K/1M tokens)"), out)  # 1M으로 상한 — 되돌린 사용자와 같다
+        self.assertIn("usually cheaper", out)
+        out = self.run_gauge(status(150_000, size=200_000, transcript=self.transcript), lang="en", window="400000")
+        self.assertTrue(out.startswith("[baton] context 75% (150K/200K tokens)"), out)  # 200K 창은 200K가 상한
+
+    def test_200k_window_keeps_percent_by_default(self):
+        out = self.run_gauge(status(150_000, size=200_000, transcript=self.transcript), window=None)
+        self.assertTrue(out.startswith("[baton] 대화 75% (15만/20만 토큰)"), out)
+        self.assertNotIn("요약까지", out)
+
+    def test_no_room_left_drops_the_piece(self):
+        out = self.run_gauge(status(367_000, transcript=self.transcript), lang="en", window=None)
+        self.assertEqual(out, "[baton] context 367K tokens · hand off now: ~293K fewer tokens per call (est.)")
+        out = self.run_gauge(status(380_000, transcript=self.transcript), window=None)
+        self.assertNotIn("요약까지", out)
+        self.assertTrue(out.startswith("[baton] 대화 38만 토큰 · 지금 넘기면"), out)
+
+    def test_cost_claim_needs_a_1m_compact_window(self):
+        # 비용 문장의 근거는 1M 창에서 97만 근처까지 간 세션 — 약 37만에 요약되는 환경에서는 확인되지 않았다
+        for w in (None, "800000"):
+            self.assertNotIn("cheaper", self.run_gauge(status(330_000, transcript=self.transcript), lang="en", window=w))
+        self.settings({"autoCompactWindow": 1_000_000})
+        self.assertIn("cheaper", self.run_gauge(status(330_000, transcript=self.transcript), lang="en", window=None))
+
     def test_null_used_percentage_is_computed_from_usage(self):
         out = self.run_gauge(status(120_000, pct=None, transcript=self.transcript), lang="en")
         self.assertTrue(out.startswith("[baton] context 12% (120K/1M tokens)"), out)
@@ -90,7 +146,7 @@ class GaugeTest(unittest.TestCase):
     def test_before_the_first_reply(self):
         out = self.run_gauge(status(None, pct=None, transcript=self.transcript), lang="en")
         self.assertEqual(out, "[baton] context: before the first reply")
-        self.assertEqual(self.run_gauge(status(None, pct=None)), "[baton] 맥락: 첫 응답 전")
+        self.assertEqual(self.run_gauge(status(None, pct=None)), "[baton] 대화: 첫 응답 전")
 
     def test_zero_usage_after_compact_is_not_zero_percent(self):
         zeros = {"input_tokens": 0, "output_tokens": 0, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0}

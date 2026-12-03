@@ -145,9 +145,10 @@ New in 1.1.1. `/cost-check` reads your Claude Code session logs from the last 30
 
 | It shows | Example | How |
 |---|---|---|
-| Context, as a share of this session's window | `context 31% (310K/1M tokens)` | Claude Code's own count. On a 200K window the 250K notice never fires (the conversation is compacted first), so this is the signal there |
+| Context, and the room left before auto-compact | `context 310K tokens · ~57K until auto-compact` | Since Claude Code 2.1.334, 1M-window models compact at about 367K tokens by default, so the gauge shows tokens and the room left (estimated as the compact window − 33K) instead of a % of 1M. It reads `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, then `autoCompactWindow` in your settings, not `/autocompact` |
+| Context, as a share of this session's window | `context 31% (310K/1M tokens)` | When the compact window is the model's own (200K windows, or 1M set back to 1M). On a 200K window the 250K notice never fires (the conversation is compacted first), so this is the signal there |
 | Tokens each call would read less after a handoff now | `~236K fewer tokens per call (est.)` | Context now minus (the first call's context + 4K for the handoff). Until the context is 24K past the first call, it says there is nothing to gain yet |
-| The cost line | `a new conversation is usually cheaper from this size` | Only from 250K up, by the same recount of the author's sessions as the notice |
+| The cost line | `a new conversation is usually cheaper from this size` | Only from 250K up and only with a 1M compact window, by the same recount of the author's sessions as the notice (those sessions ran close to 970K, not compacting at 367K) |
 
 It is an estimate of tokens re-read per call, not money saved: writing the handoff and the new session's first calls are not subtracted. Turn it off with `BATON_GAUGE=off`. Details: [guide](docs/GUIDE.md#context-gauge-how-full-this-conversation-is).
 

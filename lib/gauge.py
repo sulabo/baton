@@ -14,6 +14,8 @@
    observer/research/split_sim.py split_dollars의 끊기 조건(cur > first + handoff + 20_000, handoff=4000)과 같은 수다.
    호출마다 다시 읽는 토큰의 추정일 뿐 돈이 아니다 — 새 대화로 넘기는 데 드는 몫(인계서 쓰기·새 세션 캐시 쓰기)은 빼지 않았다.
  - 비용 문장: 지금 맥락이 CLAIM_MIN(25만) 이상일 때만 "만든 사람의 기록으로는 대개 더 싸다"(split-notice claims_cheaper). 그 아래는 비용을 말하지 않는다.
+ - 자동 압축(Claude Code 2.1.334부터): 1M 창 모델도 기본은 약 40만 창에서 약 36만 7천에 요약한다. 그 창(compact_window)이 모델 창보다 작으면
+   used_percentage(1M 기준, 압축 직전에도 약 37%)가 사람을 속이므로 %를 빼고 토큰 수와 "요약까지 남은 양"을 보인다.
 빠르게: git을 부르지 않는다(언어·끄기는 환경변수와 설정 파일 전역 절만). 기록은 첫 assistant 줄까지만 읽고(HEAD_BYTES 상한),
   첫 호출 맥락은 대화마다 <캐시>/baton/gauge/<sid>/first에 남겨 다음부터 기록을 열지 않는다. 30일 지난 것은 Stop이 지운다(handoff-check prune_seen).
 죽지 않는다: 깨진 입력·빠진 값·못 읽는 기록이면 짧은 줄을 내거나 아무것도 내지 않는다. 오류 추적을 내지 않는다.
@@ -25,6 +27,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 HANDOFF_TOKENS = 4000  # 인계서 몫 — split_sim.py handoff 기본값, split-notice MIN_GAIN(4천 + 여유 2만)의 앞부분
+COMPACT_MIN = 100_000  # CLAUDE_CODE_AUTO_COMPACT_WINDOW가 받는 가장 작은 값(공식 문서)
+DEFAULT_1M_WINDOW = 400_000  # 2.1.334부터 1M 창 모델의 자동 압축 창 기본값
+# ponytail: 압축 지점 = 창 − 3만 3천은 공식 문서의 두 예(창 40만 → 약 36만 7천, 100만 → 약 96만 7천)에서 본 차이일 뿐, 문서에 공식은 없다.
+#   문서가 공식을 내거나 상태 줄 입력에 압축 지점이 오면 그 값으로 바꾼다.
+COMPACT_GAP = 33_000
 HEAD_BYTES = 4 * 1024 * 1024  # 첫 assistant 줄을 찾을 때 읽는 상한. 넘도록 못 찾으면 "모름"으로 남겨 다시 읽지 않는다
 _split = []
 
@@ -68,6 +75,33 @@ def current(cw):
     if tokens is None and pct is not None and size:
         tokens = int(round(pct * size / 100)) or None  # %만 있고 창 크기도 모르면 %만 보인다
     return tokens, pct, size
+
+
+def compact_window(size):
+    """자동 압축 창(토큰). 환경변수 → 사용자 설정 autoCompactWindow → 1M 이상 창은 40만(2.1.334 기본) → 모델 창. 모델 창으로 상한.
+    창 크기를 모르면 None. 못 읽는 값은 조용히 다음 단계로.
+    ponytail: /autocompact로 정한 값은 모델 버전별로 로컬에 저장되지만 그 위치가 공식 문서에 없어 못 읽는다. --autocompact 플래그·저장소
+    설정(.claude/settings*.json)·관리 설정도 안 본다 — 그렇게 정한 사용자에게는 기본값(40만)으로 셈해 남은 양이 틀릴 수 있다."""
+    if not size:
+        return None
+    w = None
+    try:
+        v = int(os.environ.get("CLAUDE_CODE_AUTO_COMPACT_WINDOW", ""))
+        w = v if v >= COMPACT_MIN else None
+    except ValueError:
+        pass
+    if w is None:
+        try:
+            from gauge_setup import settings_path
+            with open(settings_path(), encoding="utf-8") as f:
+                v = json.load(f).get("autoCompactWindow")  # 상태 줄은 자주 돈다 — 파일 하나만 읽는다
+            if isinstance(v, int) and not isinstance(v, bool) and v >= COMPACT_MIN:
+                w = v
+        except Exception:
+            pass
+    if w is None:
+        w = DEFAULT_1M_WINDOW if size >= 1_000_000 else size
+    return min(w, size)
 
 
 def cache_file(sid):
@@ -131,12 +165,19 @@ def line(data, lang):
     tokens, pct, size = current(data.get("context_window"))
     if tokens is None:
         if pct is not None:
-            return f"[baton] {'맥락' if ko else 'context'} {pct:.0f}%"
-        return "[baton] 맥락: 첫 응답 전" if ko else "[baton] context: before the first reply"
+            return f"[baton] {'대화' if ko else 'context'} {pct:.0f}%"
+        return "[baton] 대화: 첫 응답 전" if ko else "[baton] context: before the first reply"
     split = split_mod()
     unit = "토큰" if ko else "tokens"
-    head = f"[baton] {'맥락' if ko else 'context'} "
-    if pct is not None and size:
+    head = f"[baton] {'대화' if ko else 'context'} "
+    window = compact_window(size)
+    if window and window < size:
+        # 모델 창보다 일찍 압축된다 — %(모델 창 기준)는 빼고 토큰과 요약까지 남은 양을 보인다
+        head += f"{tok(lang, tokens, split)} {unit}"
+        left = window - COMPACT_GAP - tokens
+        if left > 0:
+            head += f" · 요약까지 약 {tok(lang, left, split)}" if ko else f" · ~{tok(lang, left, split)} until auto-compact"
+    elif pct is not None and size:
         head += f"{pct:.0f}% ({tok(lang, tokens, split)}/{tok(lang, size, split)} {unit})"
     elif pct is not None:
         head += f"{pct:.0f}% ({tok(lang, tokens, split)} {unit})"
@@ -151,7 +192,8 @@ def line(data, lang):
     gain = tokens - (first + HANDOFF_TOKENS)
     out = head + (f" · 지금 넘기면 호출마다 약 {tok(lang, gain, split)} 덜 읽음 (추정)" if ko else
                   f" · hand off now: ~{tok(lang, gain, split)} fewer tokens per call (est.)")
-    if split.claims_cheaper(tokens):
+    # 비용 문장의 근거는 1M 창에서 97만 근처까지 간 세션이다. 압축 창이 그보다 작으면(기본 40만에서 약 37만에 요약) 확인되지 않았다
+    if (window is None or window >= 1_000_000) and split.claims_cheaper(tokens):
         out += (" · 만든 사람의 기록으론 이 크기부터 새 대화가 대개 더 쌈" if ko else
                 " · by a recount of the author's sessions, a new conversation is usually cheaper from this size")
     return out

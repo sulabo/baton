@@ -13,7 +13,9 @@ Reply in the user's language. The script prints in English or Korean (`BATON_LAN
    If it says the gauge is already on, or that the current status line can't be wrapped, stop there (for the latter,
    give the command it printed so the user can combine it by hand).
 3. Ask with `AskUserQuestion` whether to write it into the settings file it printed (`~/.claude/settings.json`, or the one in `CLAUDE_CONFIG_DIR`): "Write it" or "Not now". Say what
-   the gauge shows: the context as a % of this conversation's window and in tokens, and, once the conversation has
+   the gauge shows: the context in tokens and, when Claude Code compacts before the model's window is full (1M models
+   compact at about 367K by default since 2.1.334), about how much room is left before that; otherwise the context as a
+   % of the window; and, once the conversation has
    grown 24K tokens past its first call, about how many fewer tokens each call would read after a handoff now. It is an
    estimate per call, not money saved.
 4. Only if the user picked "Write it", run `python3 ${CLAUDE_PLUGIN_ROOT}/lib/gauge_setup.py apply` (not pre-approved:
