@@ -117,7 +117,7 @@ def when(ts):
 
 
 def human_text(content):
-    """문자열이거나 text 블록만이면 사람 프롬프트. tool_result가 섞이면 아니다(observer/measure/extract_prompts.py와 같은 규칙)."""
+    """문자열이거나 text 블록만이면 사람 프롬프트. tool_result가 섞이면 아니다(hooks/handoff-check.py, observer/measure/extract_prompts.py, observer/research/usage_week.py도 이 함수를 쓴다)."""
     if isinstance(content, str):
         return content.strip()
     if isinstance(content, list) and not any(isinstance(x, dict) and x.get("type") == "tool_result" for x in content):

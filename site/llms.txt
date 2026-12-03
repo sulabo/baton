@@ -103,7 +103,7 @@ Each report gives the question, the method, the numbers with their conditions, a
 - README: https://github.com/sulabo/baton/blob/main/README.md
 - Korean README: https://github.com/sulabo/baton/blob/main/README.ko.md
 - Guide with the full details and limitations: https://github.com/sulabo/baton/blob/main/docs/GUIDE.md
-- Changelog (all measured results and their conditions): https://github.com/sulabo/baton/blob/main/CHANGELOG.md
+- Changelog (Korean; release notes, with the conditions behind each number): https://github.com/sulabo/baton/blob/main/CHANGELOG.md
 - Releases: https://github.com/sulabo/baton/releases
 - Reproduction repository for the measurements: https://github.com/sulabo/baton-demo
 - Issues and requests: https://github.com/sulabo/baton/issues

@@ -9,7 +9,7 @@
   ·
   <a href="README.ko.md">한국어</a>
   ·
-  <a href="CHANGELOG.md">Changelog</a>
+  <a href="CHANGELOG.md">Changelog (Korean)</a>
 </p>
 
 <p align="center">

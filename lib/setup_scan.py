@@ -73,13 +73,11 @@ def load_sessions(root):
 def window(sessions, root, lang=None):
     """첫 맥락 문턱(토큰 규칙일 때)을 넘은 대화 수와, 넘지 못한 채 압축된 대화 수(맥락이 앞 호출의 60% 아래로 떨어짐 —
     split_sim.until_compaction). 기본 문턱은 맥락 창 100만 토큰인 대화에서 나왔다 — 20만 창은 25만 전에 압축된다(리뷰 11-25).
-    배수 규칙이거나 훅 모듈을 못 불러왔으면 None."""
+    훅 모듈을 못 불러왔으면 None."""
     split = hc.split_mod()
     if split is None:
         return None
-    bs, by_ratio = split.bands(root)
-    if by_ratio:
-        return None
+    bs = split.bands(root)
     rows = [c for c in (split_sim.call_contexts(x["file"]) for x in sessions) if c]
     passed = [max(c) > bs[0] for c in rows]
     return {"band": bs[0], "label": split.band_label(lang or i18n.lang(root), bs[0]), "counted": len(rows),
@@ -345,9 +343,6 @@ def scan(root):
                    "current": {k: v for k, v in current.items() if v is not None}},
         "sessions": {"files": nfiles, "usable": len(sessions), "excluded": skipped},
         "codex": t(CODEX_NOTE, CODEX_NOTE_EN),
-        # 배수 규칙인지는 훅과 같은 함수로 정한다(못 쓰는 배수 값은 토큰 기본값 — split-notice.py bands)
-        "ratio_rule": (hc.split_mod().bands(root)[1] if hc.split_mod()
-                       else current["BATON_SPLIT_RATIOS"] is not None and current["BATON_SPLIT_TOKENS"] is None),
         "window": window(sessions, root, lang),
         "nudge": nudge(sessions, lang),
         "triggers": triggers(sessions, root),
@@ -384,15 +379,14 @@ def render(r):
         L.append(t(f"  표본 {s['usable']}개 — {r['min_sessions']}개 미만이라 문턱은 기본값을 권한다(몇 세션의 우연에 흔들린다)",
                    f"  Sample of {s['usable']}: fewer than {r['min_sessions']}, so the defaults are recommended for the thresholds "
                    f"(a few sessions can swing them by chance)"))
-    ratio_rule = r.get("ratio_rule")
     L += ["", t(f"1) 맥락 문턱 BATON_SPLIT_TOKENS (기본 {DEFAULT_TOKENS} — 호출 맥락 토큰)",
                 f"1) Context thresholds BATON_SPLIT_TOKENS (default {DEFAULT_TOKENS}, context tokens per call)"),
           t("  2026-11-25 재계산에서 정한 값이다 — 만든 사람 한 명의 대화 50개를 인계서 쓰는 비용까지 넣어 다시 센 추정. "
             "이 사용자 기록으로 따로 제안하지 않는다",
             "  Set by the 2026-11-25 recount: an estimate from one person's 50 sessions that includes the cost of writing the "
             "handoff. No proposal is made from this user's history"),
-          t(f"  제안 없음{now('BATON_SPLIT_RATIOS' if ratio_rule else 'BATON_SPLIT_TOKENS', DEFAULT_TOKENS)}",
-            f"  No proposal{now('BATON_SPLIT_RATIOS' if ratio_rule else 'BATON_SPLIT_TOKENS', DEFAULT_TOKENS)}")]
+          t(f"  제안 없음{now('BATON_SPLIT_TOKENS', DEFAULT_TOKENS)}",
+            f"  No proposal{now('BATON_SPLIT_TOKENS', DEFAULT_TOKENS)}")]
     w = r.get("window")
     if w and w["counted"] and not w["passed"] and w["compacted"]:  # 숫자를 권하지는 않는다 — 뒷받침할 계산이 없다
         L.append(t(f"  이 저장소 대화 {w['counted']}개 중 {w['label']}을 넘은 대화가 없고 {w['compacted']}개는 그 전에 압축됐다"
@@ -403,11 +397,6 @@ def render(r):
                    f"before that (context dropped by more than 40%), so with a small context window (such as 200K) this rule "
                    f"doesn't fire. You can lower it with apply --set BATON_SPLIT_TOKENS=<value>, but whether starting fresh is "
                    f"cheaper at that size wasn't measured (in the 1M-window sessions, 150K was usually a loss)"))
-    if ratio_rule:
-        L.append(t("  지금은 예전 배수 규칙(BATON_SPLIT_RATIOS, 첫 호출의 몇 배)이 적용된다. 토큰 기본값으로 돌아가려면 "
-                   "apply --unset BATON_SPLIT_RATIOS",
-                   "  The older ratio rule (BATON_SPLIT_RATIOS, multiples of the first call) applies now. To go back to the "
-                   "token default: apply --unset BATON_SPLIT_RATIOS"))
     L += ["", t(f"2) 인계서 제안 문턱 BATON_HANDOFF_NUDGE_FILES (기본 {DEFAULT_NUDGE})",
                 f"2) Handoff nudge threshold BATON_HANDOFF_NUDGE_FILES (default {DEFAULT_NUDGE})"),
           t(f"  센 세션 {n['counted']}개 / 제외 {n['excluded']}개({n['excluded_reason']})",

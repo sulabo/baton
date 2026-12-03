@@ -13,11 +13,11 @@
 
   config.py [저장소 루트]   설정 파일 위치와 읽히는지, 이 저장소에 적용되는 값을 보여 준다(바꾸는 것 없음)
 """
-import copy, json, math, os, subprocess, sys, tempfile, unicodedata
+import copy, json, os, subprocess, sys, tempfile, unicodedata
 
 VERSION = 1
 LIST_KEYS = ("private_terms", "BATON_HANDOFF_TRIGGERS_EXTRA")
-SCALAR_KEYS = ("BATON_SPLIT_NOTICE", "BATON_SPLIT_TOKENS", "BATON_SPLIT_RATIOS", "BATON_HANDOFF_INJECT", "BATON_HANDOFF_POINTER",
+SCALAR_KEYS = ("BATON_SPLIT_NOTICE", "BATON_SPLIT_TOKENS", "BATON_HANDOFF_INJECT", "BATON_HANDOFF_POINTER",
                "BATON_CONCEPT_INJECT", "BATON_CONCEPT_INDEX",
                "BATON_HANDOFF_CHECK", "BATON_HANDOFF_NUDGE", "BATON_HANDOFF_NUDGE_FILES", "BATON_OBSERVE", "BATON_LOG",
                "BATON_LANG", "BATON_HANDOFF_AUTO", "BATON_HANDOFF_DRAFT", "BATON_DRIFT_NOTICE")
@@ -91,14 +91,7 @@ def invalid(key, value, lang=None):
     lang: 이유의 언어("ko"/"en"). 없으면 lib/i18n.py로 정한다."""
     v = value.strip()
     why = None
-    if key == "BATON_SPLIT_RATIOS":
-        try:
-            xs = [float(x) for x in v.split(",")]
-        except ValueError:
-            xs = []
-        if not xs or not all(math.isfinite(x) and x >= 1 for x in xs):
-            why = ("쉼표로 나눈 1 이상 숫자여야 한다(예: 2,3)", "must be numbers of 1 or more, separated by commas (for example 2,3)")
-    elif key == "BATON_SPLIT_TOKENS":
+    if key == "BATON_SPLIT_TOKENS":
         if not all(x.strip().isdecimal() and int(x) >= 1000 for x in v.split(",")):
             why = ("쉼표로 나눈 1000 이상 정수여야 한다(예: 250000,450000)",
                    "must be whole numbers of 1000 or more, separated by commas (for example 250000,450000)")
@@ -151,6 +144,11 @@ def get(name, repo=None, default="", env=True):
         if isinstance(x, (str, int, float)) and not isinstance(x, bool):
             return str(x)
     return default
+
+
+def off(name, repo=None):
+    """끄는 값(off·0·false·no, 대소문자·앞뒤 공백 무시)이면 True. 훅·게이지·관찰 로그가 같은 규칙으로 끈다."""
+    return get(name, repo).strip().lower() in ("off", "0", "false", "no")
 
 
 def terms(name, repo=None):

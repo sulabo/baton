@@ -32,7 +32,7 @@
 #   저장소 루트의 HANDOFF.md가 baton 형식이 아니면(handoff_check.looks_ours) 자동 쓰기 대신 제안만 한다 — 남의 형식 파일을
 #   모델이 우리 템플릿으로 다시 쓰게 하지 않으려고(리뷰 11-23). HANDOFF.md가 없거나 baton 형식이면 자동 쓰기.
 #   문턱 3은 로컬 세션 94개 실측(2026-10-01): 1~2개 고친 세션은 인계서를 16% 썼고 3개 이상은 67% 썼다.
-#   호출 맥락이 25만·45만 토큰(BATON_SPLIT_TOKENS — 문턱과 그 근거·예전 배수 규칙 BATON_SPLIT_RATIOS는 hooks/split-notice.py)을 넘을 때도
+#   호출 맥락이 25만·45만 토큰(BATON_SPLIT_TOKENS — 문턱과 그 근거는 hooks/split-notice.py)을 넘을 때도
 #   같은 방식으로 문턱마다 한 번 쓰게 한다(소유자 결정 11-24). 단 마지막 인계서 쓰기 뒤에 넘길 일(work_since_handoff: 편집 도구로 고친
 #   파일, 서브에이전트가 실제로 고친 Agent·Task 위임, 파일을 쓰는 Bash 명령)이 하나라도 있을 때만 — 없으면 묻지도 알리지도 않고 문턱도 남기지 않아, 나중에 일한
 #   Stop에서 한 번 묻는다(11-25 실사용: 질문만 한 턴 뒤에 인계서를 다시 쓰게 했다). 이번 턴에 인계서를 썼어도 그 뒤에 일했으면 낡았으니
@@ -177,8 +177,7 @@ def split_mod():
     return _split[0]
 
 
-def off(name, repo):
-    return config.get(name, repo).strip().lower() in ("off", "0", "false", "no")
+off = config.off
 
 
 NAMED = re.compile(r"(?i)handoff[_-].+\.md")  # 이름 붙은 인계서(HANDOFF_트랙.md). 주입·검사는 HANDOFF.md만 한다
@@ -810,7 +809,7 @@ def user_line(lang, grown=None, draft=True):
     ko = lang == "ko"
     note = DRAFT_NOTE[0 if ko else 1] if draft else ""
     if grown:
-        base = split_mod().user_line(lang, grown[0], grown[3], grown[2])
+        base = split_mod().user_line(lang, grown[0], grown[2])
         return f"{base} {note}" if note else base
     head, tail = (("인계서를 고쳐 뒀어요.", "이 기능을 끄려면 BATON_HANDOFF_AUTO=off로 설정하세요.") if ko else
                   ("I updated the handoff.", "To turn this off, set BATON_HANDOFF_AUTO=off."))
@@ -822,14 +821,14 @@ def user_line(lang, grown=None, draft=True):
 
 def auto_reason(files, cwd, lang, grown=None, draft=True):
     """모델에게 돌려줄 자동 쓰기 요청. files: 인계서 뒤에 고친 파일(없으면 빈 목록),
-    grown: 맥락이 넘은 문턱 (문턱, 첫, 마지막, 배수 규칙인가 — split.crossed_band) 또는 None.
+    grown: 맥락이 넘은 문턱 (문턱, 첫, 마지막 — split.crossed_band) 또는 None.
     draft: 사용자에게 쓸 한 줄에 초안 안내를 붙이나(user_line, BATON_HANDOFF_DRAFT).
     두 까닭이 겹치면 한 요청에 같이 적는다. 스킬 경로는 플러그인 위치로 적는다.
     검사기를 돌리라고 하지 않는다 — Claude Code에서는 저장 훅이 같은 검사를 돌리고(자동 쓰기는 Claude Code에서만 나간다),
     따옴표 친 절대 경로 명령은 스킬의 allowed-tools와 맞지 않아 중간에 권한 확인이 뜬다(리뷰 11-23)."""
     split = split_mod()  # grown이 있을 때만 쓴다(그때는 on_stop이 이미 불러 왔다)
     # 비용 주장은 사용자에게 쓸 한 줄(split.user_line)과 같은 규칙 — 자동 압축 창이 1M보다 작으면 그 판정(split.CLAIM_UNDER_AUTO_COMPACT)도 본다
-    at = split.compact_at(grown[2]) if grown and not grown[3] else None
+    at = split.compact_at(grown[2]) if grown else None
     skill = os.path.join(PLUGIN, "skills", "baton", "SKILL.md")
     why = []
     if lang == "ko":
@@ -837,11 +836,10 @@ def auto_reason(files, cwd, lang, grown=None, draft=True):
             why.append(f"이 세션에서 인계서(HANDOFF.md·HANDOFF_*.md)를 마지막으로 쓴 뒤 파일 {len(files)}개를 고쳤다: "
                        f"{file_list(files, cwd, lang)}.")
         if grown:
-            band, first, last, by_ratio = grown
-            why.append(f"이 대화의 맥락이 처음보다 {band:g}배 넘게 커졌다({split.man(first)} → {split.man(last)} 토큰)." if by_ratio else
-                       f"이 대화의 맥락이 {split.band_label(lang, band)}을 넘었다({split.man(first)} → {split.man(last)} 토큰)."
+            band, first, last = grown
+            why.append(f"이 대화의 맥락이 {split.band_label(lang, band)}을 넘었다({split.man(first)} → {split.man(last)} 토큰)."
                        + (" 만든 사람의 기록으로 계산하면, 이 크기부터는 이어 가는 것보다 인계서를 쓰고 새 대화로 넘기는 쪽이 대개 더 싸다."
-                          if split.claims_cheaper(band, by_ratio, at) else ""))
+                          if split.claims_cheaper(band, at) else ""))
         line = user_line(lang, grown, draft)
         return ("[baton] " + " ".join(why) + " "
                 f"지금 baton 인계서 스킬({skill}의 'When the Stop hook asks' 절)대로 저장소 루트의 HANDOFF.md를 쓰거나 갱신한다 — "
@@ -854,12 +852,10 @@ def auto_reason(files, cwd, lang, grown=None, draft=True):
         why.append(f"You edited {len(files)} files in this session since the handoff (HANDOFF.md or HANDOFF_*.md) was last "
                    f"written: {file_list(files, cwd, lang)}.")
     if grown:
-        band, first, last, by_ratio = grown
-        why.append(f"This conversation's context is now more than {band:g}× its size at the start "
-                   f"({first // 1000}K → {last // 1000}K tokens)." if by_ratio else
-                   f"This conversation's context passed {split.band_label(lang, band)} ({first // 1000}K → {last // 1000}K tokens)."
+        band, first, last = grown
+        why.append(f"This conversation's context passed {split.band_label(lang, band)} ({first // 1000}K → {last // 1000}K tokens)."
                    + (" By a recount of the author's sessions, from this size on, writing a handoff and moving to a new "
-                      "conversation is usually cheaper than continuing." if split.claims_cheaper(band, by_ratio, at) else ""))
+                      "conversation is usually cheaper than continuing." if split.claims_cheaper(band, at) else ""))
     line = user_line(lang, grown, draft)
     return ("[baton] " + " ".join(why) + " "
             f"Write or update HANDOFF.md at the repo root now, following the baton handoff skill ({skill}, "

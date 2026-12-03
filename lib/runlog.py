@@ -25,7 +25,7 @@ def session_dir(kind, sid):
 def append(rec):
     try:
         import config  # 여기서만 부른다 — Bash 뒤마다 도는 훅의 빠른 길(hooks/handoff-check.py)이 설정 모듈을 불러오지 않게
-        if config.get("BATON_OBSERVE").strip().lower() in ("off", "0", "false", "no"):
+        if config.off("BATON_OBSERVE"):
             return
         path = os.path.expanduser(config.get("BATON_LOG")) or os.path.join(cache_dir(), "runs.jsonl")  # "~/…"가 지금 폴더 안 ~/에 생기지 않게
         os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)

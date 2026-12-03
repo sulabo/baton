@@ -51,7 +51,6 @@ QUOTED = re.compile(r"[\"“'‘]([^\"”'’]{2,40})[\"”'’]")
 TABLE_ROW = re.compile(r"^\|\s*\*{0,2}(\d{1,2})\*{0,2}\s*\|")
 TABLE_SEP = re.compile(r"^\|[\s:-]+\|")
 META_KEY = re.compile(r"^[가-힣A-Za-z_]+$")
-TICKED = re.compile(r"`([^`]+)`")
 
 
 def field(line, key):

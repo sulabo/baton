@@ -28,7 +28,7 @@
 #
 # 문턱마다 한 번. 자동 쓰기를 못 할 때(BATON_HANDOFF_AUTO=off, 남의 형식 HANDOFF.md)는 사용자에게만 알린다. 다른 Stop 훅이 턴을 잇는 중이면 말하지 않고 다음 턴 끝에 다시 본다.
 # 끄기: BATON_SPLIT_NOTICE=off · 문턱: BATON_SPLIT_TOKENS="250000,450000"(호출 맥락 토큰)
-#   BATON_SPLIT_RATIOS(첫 호출의 몇 배)를 직접 정해 두고 BATON_SPLIT_TOKENS는 안 정한 사용자는 예전 배수 규칙과 문장 그대로.
+#   예전 배수 규칙(BATON_SPLIT_RATIOS, 첫 호출의 몇 배)은 2026-12-03에 뺐다 — 설정에 남아 있어도 읽지 않는다.
 #   환경변수 또는 설정 파일(lib/config.py, /baton-setup이 쓴다)에서 읽는다.
 import json, os, sys
 
@@ -40,9 +40,8 @@ TAIL_BYTES = 512 * 1024
 DEFAULT_TOKENS = "250000,450000"
 # 새 대화가 거의 같은 크기로 시작하면 넘겨 봐야 줄지 않는다 — 마지막 맥락이 첫 호출 + 인계서(4천) + 여유(2만)를 넘을 때만 묻는다.
 # observer/research/split_sim.py split_dollars의 끊기 조건(cur > first + handoff + 20_000)과 같은 수다
-# 배수 규칙(BATON_SPLIT_RATIOS)에도 같이 쓴다
 MIN_GAIN = 24000
-CLAIM_MIN = 250000  # 재계산이 "끊는 쪽이 대개 싸다"를 뒷받침하는 가장 낮은 문턱. 이 아래 토큰 문턱과 배수 규칙은 비용을 말하지 않는다
+CLAIM_MIN = 250000  # 재계산이 "끊는 쪽이 대개 싸다"를 뒷받침하는 가장 낮은 문턱. 이 아래 토큰 문턱은 비용을 말하지 않는다
 # 자동 압축 창이 1M보다 작을 때(2.1.334 기본)도 비용 문장을 말하나 — 12-03 재계산의 판정(유지). 판정이 바뀌면 False로
 CLAIM_UNDER_AUTO_COMPACT = True
 WINDOW_200K = 200_000  # 맥락이 이보다 크면 1M 창 모델이다(Claude Code의 창은 20만과 100만 두 가지)
@@ -59,9 +58,9 @@ def compact_at(last):
     return w - gauge.COMPACT_GAP if w < 1_000_000 else None
 
 
-def claims_cheaper(band, by_ratio=False, at=None):
+def claims_cheaper(band, at=None):
     """이 문턱에서 "만든 사람의 기록으로 계산하면 … 대개 더 싸다"를 말해도 되나. at: compact_at 값(자동 압축 창이 1M보다 작으면 수)."""
-    return not by_ratio and band >= CLAIM_MIN and (at is None or CLAIM_UNDER_AUTO_COMPACT)
+    return band >= CLAIM_MIN and (at is None or CLAIM_UNDER_AUTO_COMPACT)
 
 
 def compact_line(lang, at):
@@ -116,15 +115,12 @@ def first_and_last(path):
 
 
 def bands(repo):
-    """(문턱 목록, 배수 규칙인가). 기본은 호출 맥락 토큰(BATON_SPLIT_TOKENS). BATON_SPLIT_TOKENS는 안 정하고 BATON_SPLIT_RATIOS만
-    직접 정했으면 예전 배수 규칙. 값 검사는 /baton-setup apply와 같은 config.invalid — 못 쓰는 값(0·음수·250_000·빈 값, 배수의 abc)은
-    새 토큰 기본값으로 돌아간다."""
-    tokens, ratios = config.get("BATON_SPLIT_TOKENS", repo, None), config.get("BATON_SPLIT_RATIOS", repo, None)
-    if tokens is None and ratios is not None and not config.invalid("BATON_SPLIT_RATIOS", ratios, "en"):
-        return sorted(float(x) for x in ratios.split(",")), True
+    """호출 맥락 토큰 문턱 목록(BATON_SPLIT_TOKENS). 값 검사는 /baton-setup apply와 같은 config.invalid — 못 쓰는 값
+    (0·음수·250_000·빈 값)은 기본값으로 돌아간다."""
+    tokens = config.get("BATON_SPLIT_TOKENS", repo, None)
     if tokens is None or config.invalid("BATON_SPLIT_TOKENS", tokens, "en"):
         tokens = DEFAULT_TOKENS
-    return sorted(int(x) for x in tokens.split(",")), False
+    return sorted(int(x) for x in tokens.split(","))
 
 
 def man(n):
@@ -141,18 +137,13 @@ def band_label(lang, band):
     return f"{man(band)} 토큰" if lang == "ko" else f"{band // 1000}K tokens"
 
 
-def notice(lang, band, first, last, by_ratio=False):
-    """사용자에게 보이는 알림(systemMessage) — 자동 쓰기를 못 할 때. by_ratio면 예전 배수 규칙의 머리 줄.
-    비용 문장은 claims_cheaper일 때만, 아니면 중립 문장."""
+def notice(lang, band, first, last):
+    """사용자에게 보이는 알림(systemMessage) — 자동 쓰기를 못 할 때. 비용 문장은 claims_cheaper일 때만, 아니면 중립 문장."""
     ko = lang == "ko"
-    if by_ratio:
-        head = (f"[baton] 대화가 처음보다 {band:g}배 넘게 길어졌어요({man(first)} → {man(last)} 토큰)." if ko else
-                f"[baton] This conversation is now more than {band:g}× as long as at the start ({first // 1000}K → {last // 1000}K tokens).")
-    else:
-        head = (f"[baton] 대화가 {band_label(lang, band)}을 넘었어요({man(first)} → {man(last)} 토큰)." if ko else
-                f"[baton] The conversation passed {band_label(lang, band)} ({first // 1000}K → {last // 1000}K tokens).")
-    at = None if by_ratio else compact_at(last)
-    if claims_cheaper(band, by_ratio, at):
+    head = (f"[baton] 대화가 {band_label(lang, band)}을 넘었어요({man(first)} → {man(last)} 토큰)." if ko else
+            f"[baton] The conversation passed {band_label(lang, band)} ({first // 1000}K → {last // 1000}K tokens).")
+    at = compact_at(last)
+    if claims_cheaper(band, at):
         why = ("만든 사람의 기록으로 계산하면, 이 크기부터는 새 대화로 넘어가는 쪽이 대개 더 싸요." if ko else
                "By a recount of the author's sessions, from this size on, moving to a new conversation is usually cheaper.")
     else:
@@ -163,15 +154,9 @@ def notice(lang, band, first, last, by_ratio=False):
     return "\n".join(lines + ['To move: "write a handoff" → /clear → "where were we"', "You'll see this notice only once."])
 
 
-def user_line(lang, band, by_ratio=False, last=None):
-    """자동 쓰기 뒤 모델이 사용자에게 그대로 쓸 한 줄. by_ratio면 예전 배수 규칙의 문장. 비용 문장은 claims_cheaper일 때만.
+def user_line(lang, band, last=None):
+    """자동 쓰기 뒤 모델이 사용자에게 그대로 쓸 한 줄. 비용 문장은 claims_cheaper일 때만.
     last(마지막 호출 맥락)로 자동 요약 지점(compact_at)을 알면 그 문장을 넣는다 — 압축 창을 1M으로 되돌린 사용자는 예전 문장 그대로."""
-    if by_ratio:
-        if lang == "ko":
-            return (f"대화가 처음보다 {band:g}배 넘게 길어져서 인계서를 남겨 뒀어요. "
-                    f"하던 일이 끝났다면 새 대화에서 \"이어서\"라고 하면 이어 갈 수 있어요.")
-        return (f"This conversation is now more than {band:g}× as long as at the start, so I saved a handoff. "
-                f"If you're done with the current task, start a new conversation and say \"where were we\".")
     label = band_label(lang, band)
     at = compact_at(last)
     if at and last < at:
@@ -197,19 +182,18 @@ def user_line(lang, band, by_ratio=False, last=None):
 
 
 def crossed_band(path, repo, sid):
-    """(새로 넘은 문턱, 첫 맥락, 마지막 맥락, 배수 규칙인가) 또는 None. 토큰 문턱은 마지막 호출 맥락이 그 값을 넘을 때,
-    배수 문턱은 마지막 ÷ 첫 호출 맥락이 그 값 이상일 때. 마지막이 첫 + MIN_GAIN 이하이거나 그 문턱 또는 더 높은 문턱을 이미 알렸으면
-    (상태 파일) None — 한 번에 25만·45만을 넘어 45만만 알렸으면 압축 뒤 25만~45만에서 25만을 다시 묻지 않는다(11-25 노트).
+    """(새로 넘은 문턱, 첫 맥락, 마지막 맥락) 또는 None. 문턱은 마지막 호출 맥락이 그 값을 넘을 때.
+    마지막이 첫 + MIN_GAIN 이하이거나 그 문턱 또는 더 높은 문턱을 이미 알렸으면 (상태 파일) None — 한 번에 25만·45만을 넘어 45만만 알렸으면 압축 뒤 25만~45만에서 25만을 다시 묻지 않는다(11-25 노트).
     상태는 쓰지 않는다 — 부르는 쪽(mark)."""
     first, last = first_and_last(path)
     if not first or not last or last <= first + MIN_GAIN:
         return None
-    bs, by_ratio = bands(repo)
-    crossed = [b for b in bs if (last / first >= b if by_ratio else last > b)]
+    bs = bands(repo)
+    crossed = [b for b in bs if last > b]
     done = done_bands(sid)
     if not crossed or any(b in done for b in bs if b >= crossed[-1]):
         return None
-    return crossed[-1], first, last, by_ratio
+    return crossed[-1], first, last
 
 
 def state_path(sid):

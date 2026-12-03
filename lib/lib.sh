@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# 공통 헬퍼. check.sh · fresh.sh 가 source 한다.
+# 공통 헬퍼. check.sh · fresh.sh · promote.sh 가 source 한다.
 # 이 파일은 단독 실행하지 않는다.
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -78,7 +78,8 @@ baton_lang() { python3 "$HERE/i18n.py" "${ROOT:-.}" 2>/dev/null || baton_lang_sh
 # python3 없이 정하는 언어: BATON_LANG 환경변수(ko/en) > 로캘(LC_ALL·LC_MESSAGES·LANG 중 처음 비지 않은 것) > en.
 # 설정 파일과 macOS 언어 목록은 못 읽는다. 한국어 규칙은 lib/i18n.py와 같다: ko 뒤가 끝이거나 _ . @ - (kok_IN은 아니다)
 baton_lang_sh() {
-  case "${BATON_LANG:-}" in
+  local v="${BATON_LANG:-}"
+  case "${v//[[:space:]]/}" in   # 공백은 i18n.py처럼 무시한다(외부 명령 없이 — PATH가 비어도 돈다)
     [Kk][Oo]) echo ko; return ;;
     [Ee][Nn]) echo en; return ;;
   esac

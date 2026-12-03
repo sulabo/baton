@@ -103,7 +103,8 @@ class PageParseTest(unittest.TestCase):
         for root, _, files in os.walk(SITE):
             for f in files:
                 if f.endswith((".html", ".xml", ".txt")):
-                    text = open(os.path.join(root, f), encoding="utf-8").read()
+                    with open(os.path.join(root, f), encoding="utf-8") as fh:
+                        text = fh.read()
                     self.assertNotIn("zh" + "-Hans", text, f)  # 리터럴을 쪼개 쓴 건 이 파일이 grep에 걸리지 않게 하려는 것
                     self.assertNotRegex(text, r'(?:href|loc)="?[^"\s<]*z' + 'h/', f)
         self.assertFalse(os.path.exists(os.path.join(SITE, "zh")))
@@ -283,6 +284,34 @@ class ContextRuleDocsTest(unittest.TestCase):
         entry = doc("CHANGELOG.md").split("## [1.0.1]", 1)[1].split("\n## [", 1)[0]
         self.assertIn("그 크기에 닿은 대화 중 열에 여섯쯤", entry)
         self.assertNotIn("대부분의 대화에서", entry)
+
+
+class PublicDocsHygieneTest(unittest.TestCase):
+    """정리 체크리스트(CONTRIBUTING.md)의 자동 항목. 공개 문서가 움직이는 줄 번호를 가리키거나 철회한 비용 수치를 다시 쓰지 않게 본다."""
+
+    def public_docs(self):
+        for name in ("README.md", "README.ko.md", os.path.join("docs", "GUIDE.md"), os.path.join("docs", "GUIDE.ko.md")):
+            yield name, doc(name)
+        for root, _, files in os.walk(SITE):
+            for f in files:
+                if f.endswith((".html", ".txt", ".xml")):
+                    path = os.path.join(root, f)
+                    with open(path, encoding="utf-8") as fh:
+                        yield os.path.relpath(path, ROOT), fh.read()
+
+    def test_no_line_links_into_main(self):
+        # blob/main/...#L<n>은 그 위 한 줄만 고쳐도 엉뚱한 곳을 가리킨다 — 커밋 해시로 고정한다
+        line_link = r"blob/main/[^\"\s)]*#L\d"
+        self.assertRegex('href="https://github.com/sulabo/baton/blob/main/docs/x.md#L9"', line_link)  # 양성 대조
+        for name, text in self.public_docs():
+            self.assertNotRegex(text, line_link, name)
+
+    def test_no_withdrawn_cost_figures(self):
+        # 11-30 정정: /cost-check 예시는 계산상 약 15%, 이론상 최대 약 25%. 옛 18–34%·$459–712는 CHANGELOG의 정정 기록에만 남긴다
+        withdrawn = r"18(?:\.5)?\s*[–-]\s*34|459\s*[–-]\s*\$?712"
+        self.assertRegex(doc("CHANGELOG.md"), withdrawn)  # 양성 대조: 정정 기록에는 남아 있다
+        for name, text in self.public_docs():
+            self.assertNotRegex(text, withdrawn, name)
 
 
 if __name__ == "__main__":

@@ -19,8 +19,8 @@ from datetime import datetime
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
-sys.path.insert(0, os.path.join(os.path.dirname(HERE), "measure"))
-from extract_prompts import human_text
+sys.path.insert(0, os.path.join(REPO, "lib"))
+from candidates import human_text  # 사람 프롬프트 판정은 한 곳(lib/candidates.py)
 
 _spec = importlib.util.spec_from_file_location("handoff_inject", os.path.join(REPO, "hooks", "handoff-inject.py"))
 _hook = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(_hook)

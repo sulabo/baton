@@ -15,7 +15,7 @@ import config
 import setup_scan
 
 SCRIPT = os.path.join(HERE, "setup_scan.py")
-CLEAN = ("CLAUDE_PROJECT_DIR", "BATON_HANDOFF_TRIGGERS_EXTRA", "BATON_SPLIT_RATIOS", "BATON_SPLIT_TOKENS", "BATON_HANDOFF_NUDGE_FILES")
+CLEAN = ("CLAUDE_PROJECT_DIR", "BATON_HANDOFF_TRIGGERS_EXTRA", "BATON_SPLIT_TOKENS", "BATON_HANDOFF_NUDGE_FILES")
 LOCALE = ("BATON_LANG", "LC_ALL", "LC_MESSAGES", "LANG")
 HANGUL = re.compile("[\uac00-\ud7a3]")
 
@@ -111,27 +111,20 @@ class ScanTest(ScanFixture):
                       "(100만 토큰 창 기록에서 15만은 대개 손해였다)", setup_scan.render(r))  # 낮추라고 권하지 않는다(리뷰 11-25)
         with mock.patch.dict(os.environ, {"BATON_SPLIT_TOKENS": "150000"}):  # 이미 낮췄으면(첫 문턱을 넘은 대화가 있으면) 말하지 않는다
             self.assertNotIn("압축됐다", setup_scan.render(self.scan()))
-        with mock.patch.dict(os.environ, {"BATON_SPLIT_RATIOS": "2,3"}):  # 배수 규칙이면 이 줄은 없다
-            self.assertIsNone(self.scan()["window"])
         self.add(session(self.repo, "작업", [100000, 260000]))  # 한 번이라도 넘었으면 창이 작다고 하지 않는다
         self.assertNotIn("압축됐다", setup_scan.render(self.scan()))
 
-    def test_split_value_in_effect_names_the_rule_that_applies(self):
-        # 기본은 토큰 문턱(11-25). 배수만 직접 정한 사람은 배수 값이, 둘 다 정했으면 토큰 값이 지금 적용 값이다
+    def test_split_value_in_effect(self):
+        # 기본은 토큰 문턱(11-25). 12-03에 뺀 예전 배수 규칙(BATON_SPLIT_RATIOS)이 남아 있어도 토큰 기본값이고 오류 없이 돈다
         self.assertIn("(지금 적용 값 250000,450000 — 코드 기본값)", setup_scan.render(self.scan()))
+        with mock.patch.dict(os.environ, {"BATON_SPLIT_TOKENS": "300000"}):
+            self.assertIn("(지금 적용 값 300000 — 설정 파일·환경변수에서. 그대로 둔다)", setup_scan.render(self.scan()))
         with mock.patch.dict(os.environ, {"BATON_SPLIT_RATIOS": "2.5,3.5"}):
-            out = setup_scan.render(self.scan())
-            self.assertIn("(지금 적용 값 2.5,3.5 — 설정 파일·환경변수에서. 그대로 둔다)", out)
-            self.assertIn("예전 배수 규칙(BATON_SPLIT_RATIOS, 첫 호출의 몇 배)이 적용된다. 토큰 기본값으로 돌아가려면 "
-                          "apply --unset BATON_SPLIT_RATIOS", out)
-            with mock.patch.dict(os.environ, {"BATON_SPLIT_TOKENS": "300000"}):
-                out = setup_scan.render(self.scan())
-                self.assertIn("(지금 적용 값 300000 — 설정 파일·환경변수에서. 그대로 둔다)", out)
-                self.assertNotIn("예전 배수 규칙", out)
-        with mock.patch.dict(os.environ, {"BATON_SPLIT_RATIOS": "abc"}):  # 훅이 받지 않는 배수 값 — 훅처럼 토큰 기본값으로 본다(리뷰 11-25)
-            out = setup_scan.render(self.scan())
+            r = self.scan()
+            self.assertEqual(r["window"]["band"], 250000)
+            out = setup_scan.render(r)
             self.assertIn("  제안 없음 (지금 적용 값 250000,450000 — 코드 기본값)", out)
-            self.assertNotIn("예전 배수 규칙", out)
+            self.assertNotIn("BATON_SPLIT_RATIOS", out)
 
     def test_nudge_boundary_and_handoff_names(self):
         for _ in range(4):
@@ -270,9 +263,10 @@ class ApplyTest(ApplyFixture):
     def test_global_and_rejections(self):
         self.assertEqual(self.apply("--global", "--set", "BATON_OBSERVE=off").returncode, 0)
         self.assertEqual(self.data()["global"], {"BATON_OBSERVE": "off"})
-        bad = [("--set", "BATON_NOPE=1"), ("--set", "BATON_SPLIT_RATIOS"), ("--set", "BATON_LOG=/x"), (),
-               ("--set", "BATON_SPLIT_RATIOS="), ("--set", "BATON_SPLIT_RATIOS=0"), ("--set", "BATON_SPLIT_RATIOS=2,nan"),
-               ("--set", "BATON_SPLIT_RATIOS=2,inf"), ("--set", "BATON_HANDOFF_NUDGE_FILES=0"), ("--set", "BATON_HANDOFF_NUDGE_FILES=2.5"),
+        bad = [("--set", "BATON_NOPE=1"), ("--set", "BATON_SPLIT_TOKENS"), ("--set", "BATON_LOG=/x"), (),
+               ("--set", "BATON_SPLIT_TOKENS="), ("--set", "BATON_SPLIT_TOKENS=0"), ("--set", "BATON_SPLIT_TOKENS=250000,nan"),
+               ("--set", "BATON_SPLIT_TOKENS=250000,inf"), ("--set", "BATON_SPLIT_RATIOS=2,3"),  # 12-03에 뺀 키는 모르는 키
+               ("--set", "BATON_HANDOFF_NUDGE_FILES=0"), ("--set", "BATON_HANDOFF_NUDGE_FILES=2.5"),
                ("--set", "BATON_HANDOFF_INJECT=of"), ("--trigger", "가"), ("--private-term", "x")]
         for args in bad:
             r = self.apply(self.repo, *args)
@@ -280,7 +274,7 @@ class ApplyTest(ApplyFixture):
         self.assertNotIn("repos", {k: v for k, v in self.data().items() if v})
         self.assertEqual(self.apply("--global", "--set", "BATON_LOG=~/l.jsonl", "--set", "BATON_OBSERVE=ON").returncode, 0)
         self.assertEqual(self.data()["global"]["BATON_LOG"], os.path.join(self.env["HOME"], "l.jsonl"))  # "~"를 펼쳐 저장한다
-        self.assertEqual(self.apply(self.repo, "--set", "BATON_SPLIT_RATIOS=2.5, 3.5").returncode, 0)
+        self.assertEqual(self.apply(self.repo, "--set", "BATON_SPLIT_TOKENS=250000, 450000").returncode, 0)
 
     def test_terms_from_file_or_stdin_and_removal(self):
         f = os.path.join(self.tmp.name, "terms.txt")
@@ -353,7 +347,7 @@ class ApplyTest(ApplyFixture):
         os.makedirs(os.path.dirname(self.cfg))
         with open(self.cfg, "w", encoding="utf-8") as f:
             f.write("{깨진")
-        r = self.apply(self.repo, "--set", "BATON_SPLIT_RATIOS=3,4")
+        r = self.apply(self.repo, "--set", "BATON_SPLIT_TOKENS=300000,400000")
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("덮어쓰지 않는다", r.stderr)
         with open(self.cfg, encoding="utf-8") as f:
@@ -535,7 +529,7 @@ class EnglishApplyTest(ApplyFixture):
         self.assertIn("The rest were not in this section", r.stdout)
         r = self.apply(self.repo, "--unset", "BATON_HANDOFF_NUDGE_FILES")
         self.assertIn("BATON_HANDOFF_NUDGE_FILES removed", r.stdout)
-        for args, msg in ((("--set", "BATON_SPLIT_RATIOS=0"), "must be numbers of 1 or more"),
+        for args, msg in ((("--set", "BATON_SPLIT_TOKENS=0"), "must be whole numbers of 1000 or more"),
                           (("--set", "BATON_NOPE=1"), "unknown setting: BATON_NOPE. Keys you can set:"),
                           (("--set", "BATON_LANG=kr"), "BATON_LANG: must be one of ko, en, auto"),
                           (("--trigger", "a"), "trigger phrase: must be at least two characters long"),
@@ -553,7 +547,7 @@ class EnglishApplyTest(ApplyFixture):
         os.makedirs(os.path.dirname(self.cfg))
         with open(self.cfg, "w", encoding="utf-8") as f:
             f.write("{broken")
-        r = self.apply(self.repo, "--set", "BATON_SPLIT_RATIOS=3,4")
+        r = self.apply(self.repo, "--set", "BATON_SPLIT_TOKENS=300000,400000")
         self.assertIn("[baton-setup] Could not write:", r.stderr)
         self.assertIn("Not overwriting it", r.stderr)
 
