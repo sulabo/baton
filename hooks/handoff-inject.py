@@ -72,16 +72,18 @@ HOOK_DEADLINE = 8.5  # 훅 시작부터 이 초 뒤에는 신선도 git을 부�
 # 그때는 에이전트가 파일을 직접 읽는다(baton 전 동작). 넣은 줄(hook_additional_context)이 실제로 기록됐는지 보는 쪽으로 올릴 수 있다
 COMPACT_MARKS = (b'"subtype":"compact_boundary"', b'"type":"compacted"')
 HEAD = ("[baton] 아래는 이 저장소 HANDOFF.md의 전문이다(프롬프트가 인계·진행 상황을 가리켜 자동 주입). "
-        "파일을 다시 열 필요 없다. 다만 인계서는 작성 시점의 기록이다 — 사실이 아니라 가설로 읽고, "
-        "다음 행동이 기대는 주장 한두 개만 git·파일로 확인한 뒤 이어서 진행한다. "
-        "'소유자 확인' 항목은 되돌릴 수 있으면 권장 기본값대로 진행하고, 되돌릴 수 없는 것만 묻는다.")
+        "파일을 다시 열 필요 없다. 인계서는 작성 시점의 가설이다 — 다음 행동이 기대는 주장 한두 개만 git·파일로 확인한다. "
+        "다음 행동은 요청이 아니다: 이어서 하라면 진행하고, 다른 일을 시키면 그 일만 한다. "
+        "'소유자 확인'은 되돌릴 수 있으면 권장 기본값대로, 되돌릴 수 없는 것만 묻는다.")
 # 마지막 문장(소유자 결정 11-24): compact 맞대기 실험에서 인계서 갈래에서 실패한 경우가 모두 "사용자에게 확인할 것"을 묻고 멈춘 새 대화였다.
+# "요청이 아니다" 문장(11-30): 7세션 장기 시험(L2)에서 다른 일을 시킨 세션이 인계서의 다음 행동(빌드·릴리스)을 요청 전에 해 버렸다
+# — 3체인 중 빌드 2, 릴리스 3. 이어서 하라는 요청에서는 그대로 묻지 않고 진행하므로 11-24 문장과 부딪히지 않는다.
 # 영어판은 한국어보다 길어 신선도 한 줄 상한을 rules.FRESHNESS_MAX_EN으로 줄인다 — 두 언어 모두 머리말 + 신선도 상한 + 검사기 상한
 # + 꼬리 몫이 LIMIT_CHARS 안이다(HookOutputBudgetTest). 문장을 더하면서 영어 머리말을 줄여 썼다(docs/GUIDE.md 예시도 바꿔야 한다)
 HEAD_EN = ("[baton] Below is this repo's full HANDOFF.md, injected because the prompt asks about handoff or progress. "
-           "No need to reopen it. It was written earlier: treat it as a hypothesis, check the one or two claims the next step "
-           "depends on, then continue with the next action. For Owner decisions, use the recommended default if reversible; "
-           "ask only about irreversible ones.")
+           "No need to reopen it. It is a hypothesis from when it was written: check the claims the next step depends on. "
+           "Next actions are not requests: do them only if asked to continue, else do just what was asked. "
+           "Owner decisions: default if reversible; ask only if irreversible.")
 # 초안 한 줄(BATON_HANDOFF_DRAFT, 기본 켬 — 소유자 결정 12-01 "세션 끝 인계서 자동 초안 + 사람이 고쳐서 확정"): HANDOFF.md에 커밋 안 한
 # 변경이 있으면(git status --porcelain이 무엇이든 내면 — 고침·스테이지·미추적, 무시된 파일은 아님) 신선도 줄 바로 뒤에 붙인다.
 # 사람이 아직 확정하지 않은 판이라는 것만 알린다. git을 못 부르면 말하지 않는다(draft_line). 예산: 신선도 줄과 합쳐 신선도 상한

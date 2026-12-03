@@ -95,6 +95,25 @@ class CostCheckTest(unittest.TestCase):
         empty = cost_check.report(cost_check.check(min_calls=10_000, today=TODAY), 30, 250_000, 10_000, ko=False)
         self.assertNotIn("issues/52", empty)  # 셀 게 없을 때는 붙이지 않는다
 
+    def test_share_line_has_counts_and_ratio_but_no_money(self):
+        self.session(LONG); self.session(SHORT_PAST[:20])
+        r = cost_check.check(today=TODAY)
+        ko = cost_check.report(r, 30, 250_000, 20, ko=True)
+        line = next(l for l in ko.splitlines() if l.startswith("공유용 한 줄"))
+        self.assertIn("세션 2개 중 1개가 맥락 25만 토큰을 넘었다", line)
+        self.assertIn("계산상", line); self.assertIn("측정 아님", line); self.assertIn("github.com/sulabo/baton", line)
+        self.assertNotIn("$", line)
+        en = cost_check.report(r, 30, 250_000, 20, ko=False)
+        line = next(l for l in en.splitlines() if l.startswith("To share:"))
+        self.assertIn("1 of 2 Claude Code sessions in the last 30 days went past 250K", line)
+        self.assertIn("on paper", line); self.assertNotIn("$", line)
+
+    def test_no_share_line_when_nothing_crossed(self):
+        self.session([30_000] * 25)
+        r = cost_check.check(today=TODAY)
+        self.assertNotIn("공유용 한 줄", cost_check.report(r, 30, 250_000, 20, ko=True))
+        self.assertNotIn("To share:", cost_check.report(r, 30, 250_000, 20, ko=False))
+
     def test_window_is_the_last_n_days_including_today(self):
         for back in (0, 29, 30):  # 30일 창 = 오늘과 앞 29일
             self.session(LONG, on=TODAY - timedelta(days=back))
