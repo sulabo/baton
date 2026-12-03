@@ -115,7 +115,7 @@ class FreshDocsTest(RepoCase):
     def test_readme_rewrite_marks_concept_for_recheck(self):
         self.map_with_docs(self.base); self.commit("map")
         self.write("README.md", "# rewritten\n"); self.commit("readme rewrite")
-        self.assertIn("재확인 필요 — 문서 커밋 1건", self.line(self.fresh(), "1"))
+        self.assertIn("문서 확인 — 문서 커밋 1건", self.line(self.fresh(), "1"))  # 코드가 그대로면 문서만 본다 — 재확인으로 세지 않는다
 
     def test_untouched_docs_stay_fresh(self):
         self.map_with_docs(self.base); self.commit("map")
@@ -143,10 +143,22 @@ class FreshDocsTest(RepoCase):
         self.commit("rule map")
         self.assertEqual(self.line(self.fresh(), "1").split(None, 3)[3], "규칙 개념 — 결정 변동으로만 추적")  # '문서 못 봄'도 안 붙는다
 
+    def test_docs_only_but_pointed_by_a_decision_is_recheck(self):  # 결정이 가리키면 문서만의 일이 아니다
+        self.map_with_docs(self.base); self.commit("map")
+        self.write("README.md", "# b\n"); self.commit("readme")
+        self.write("DECISIONS.md", "## 2026-12-04 x\n- 관련: 개념 1\n"); self.commit("dec")
+        l = self.line(self.fresh(), "1")
+        self.assertIn("재확인 필요 — 확인 이후 새 결정이 '관련'으로 가리킴 · 문서 커밋 1건", l)
+
+    def test_gone_doc_stays_recheck_with_doc_commits(self):
+        self.map_with_docs(self.base, docs="`README.md`,`docs/x.md`"); self.write("docs/x.md", "a\n"); self.commit("map")
+        self.write("README.md", "# b\n"); os.remove(os.path.join(self.root, "docs/x.md")); self.commit("both")
+        self.assertIn("재확인 필요 — 문서 커밋 2건 · 문서 경로 소실 1개", self.line(self.fresh(), "1"))
+
     def test_summary_line(self):
         self.map_with_docs(self.base); self.commit("map")
         self.write("README.md", "# b\n"); self.commit("readme")
-        self.assertIn("요약: 재확인 1 · 신선 0", self.fresh())
+        self.assertIn("요약: 재확인 0 · 신선 0 · 규칙 개념 0 · 문서 확인 1", self.fresh())  # 시작 알림은 재확인만 센다
 
 
 class ParserTrailingSectionTest(unittest.TestCase):
@@ -327,7 +339,7 @@ class FreshEnglishTest(RepoCase):
         self.assertEqual(verdict(self.line(self.out(), "1")), "needs a re-check — 1 doc path gone")
         self.en_map(base, docs="`README.md`")
         self.write("README.md", "s\n"); self.commit("readme 2")
-        self.assertEqual(verdict(self.line(self.out(), "1")), "needs a re-check — 1 doc commit")
+        self.assertEqual(verdict(self.line(self.out(), "1")), "check the docs — 1 doc commit")
         self.write("src/a.ts", "b\n"); self.write("README.md", "t\n"); self.commit("both")
         self.assertEqual(verdict(self.line(self.out(), "1")), "needs a re-check — 1 commit · 2 doc commits")
 
@@ -636,7 +648,7 @@ class VerdictDocsTest(unittest.TestCase):
         n = lambda f: f.split("|")[-1].replace("%s", "N")  # 영어는 '단수|복수' — 문서는 복수 꼴로 적는다
         rc = t["V_RC"] + " — "
         out = {t["V_FRESH"], t["V_TRACK"], rc + t["V_NOBASE"], rc + t["V_LOST"], rc + t["V_OUTSIDE"], rc + t["V_GONE"],
-               rc + t["V_UNTR"], rc + n(t["N_COMMIT"]), rc + n(t["N_DOCC"])}
+               rc + t["V_UNTR"], rc + n(t["N_COMMIT"]), t["V_DOCCHK"] + " — " + n(t["N_DOCC"])}
         return out, n(t["N_DOCGONE"])
 
     def test_every_verdict_name_is_in_the_docs(self):

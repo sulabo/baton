@@ -174,7 +174,8 @@ There are nine verdicts, and five of them are kinds of "can't tell".
 | needs a re-check — baseline outside the current history | The commit exists but is not an ancestor of HEAD (the old commit of a squashed or rebased branch, another branch, a cherry-pick source) |
 | needs a re-check — path gone | A file is missing (even one of several) |
 | needs a re-check — not tracked | The file is in a nested repo |
-| needs a re-check — N doc commits · needs a re-check — N doc paths gone | The code is unchanged, but files listed in `docs=` changed or disappeared |
+| check the docs — N doc commits | The code is unchanged and only files listed in `docs=` changed. Only the docs need a look, so it doesn't count as a re-check and doesn't trigger the session-start notice. A rule concept stays a re-check, because its docs are the rule |
+| needs a re-check — N doc paths gone | A file listed in `docs=` is gone |
 | rule concept — tracked only through decision changes | A concept with no files. If its recorded commit is lost or outside the history, decision changes can't be counted, so it becomes a re-check. A rule concept whose commit is unknown does not trigger the notice: new maps usually start that way, and an alert on every session would be ignored. `/drift` still shows it as "no baseline, docs not checked" |
 
 A concept that a newer decision points to (through a `Related:` line, `관련:` in Korean) is marked for a re-check as well.
