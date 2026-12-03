@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>인계서와 /compact, 세 차례 비교 — baton 연구</title>
+<meta name="description" content="Claude Code에서 작업 하나를 끝낸 지점에, 인계서를 쓰고 새 대화를 여는 쪽과 /compact를 실행하는 쪽을 미리 정한 규칙으로 비교했어요. 저장소 하나가 오염돼 첫 판정은 거둬들였어요. 다음 날 아침에 /compact하는 경우와는 차이를 찾지 못했고, 그날 저녁에 /compact하는 경우에는 /compact가 더 쌌어요.">
+<link rel="canonical" href="https://sulabo.github.io/baton/ko/research/handoff-vs-compact/">
+<link rel="alternate" hreflang="en" href="https://sulabo.github.io/baton/research/handoff-vs-compact/">
+<link rel="alternate" hreflang="ko" href="https://sulabo.github.io/baton/ko/research/handoff-vs-compact/">
+<link rel="alternate" hreflang="x-default" href="https://sulabo.github.io/baton/research/handoff-vs-compact/">
+<link rel="icon" href="../../../favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="baton">
+<meta property="og:url" content="https://sulabo.github.io/baton/ko/research/handoff-vs-compact/">
+<meta property="og:title" content="인계서와 /compact, 세 차례 비교">
+<meta property="og:description" content="미리 정한 규칙으로 비교하다 저장소 하나에서 어긋났고, 바로잡아 다시 돌렸어요. 찾은 것과 이 결과로 말할 수 없는 것을 정리했어요.">
+<meta property="og:image" content="https://sulabo.github.io/baton/og-ko.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zilla+Slab:wght@400;600&family=Hanken+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="../../../research/research.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "인계서와 /compact, 세 차례 비교",
+  "description": "Claude Code에서 작업 하나를 끝낸 지점에, 인계서를 쓰고 새로 시작하는 쪽과 /compact를 실행하는 쪽을 미리 정한 규칙으로 비교했어요. 세 차례 돌렸고 한 번 바로잡았어요.",
+  "datePublished": "2026-11-30",
+  "dateModified": "2026-11-30",
+  "inLanguage": "ko",
+  "url": "https://sulabo.github.io/baton/ko/research/handoff-vs-compact/",
+  "author": { "@type": "Person", "name": "sulabo", "url": "https://github.com/sulabo" },
+  "publisher": { "@type": "Organization", "name": "baton", "url": "https://sulabo.github.io/baton/" },
+  "isPartOf": { "@type": "CollectionPage", "name": "baton 연구", "url": "https://sulabo.github.io/baton/ko/research/" },
+  "isBasedOn": ["https://github.com/sulabo/baton/blob/main/docs/research/compact-vs-handoff.md", "https://github.com/sulabo/baton/blob/main/docs/research/compact-vs-handoff-r3.md"],
+  "about": ["Claude Code", "/compact", "세션 인계서", "사전 등록", "토큰 비용"]
+}
+</script>
+</head>
+<body>
+
+<header class="gutter">
+  <div class="top">
+    <a class="wordmark" href="../../" aria-label="baton 홈"><svg viewBox="0 0 100 50" aria-hidden="true"><path d="M66.87 12.32 C67.41 12.12 67.95 11.93 68.51 11.77 C69.07 11.60 69.64 11.45 70.21 11.33 C70.79 11.20 71.38 11.10 71.98 11.02 C72.58 10.95 73.18 10.89 73.80 10.87 C74.41 10.85 75.03 10.85 75.66 10.89 C76.28 10.93 76.91 11.00 77.54 11.11 C78.16 11.22 78.80 11.36 79.42 11.55 C80.04 11.73 80.66 11.95 81.27 12.21 C81.87 12.47 82.47 12.77 83.05 13.11 C83.63 13.46 84.19 13.84 84.72 14.27 C85.25 14.69 85.77 15.16 86.24 15.66 C86.71 16.16 87.16 16.70 87.56 17.28 C87.95 17.85 88.32 18.46 88.63 19.09 C88.93 19.72 89.20 20.39 89.41 21.07" fill="none" stroke="var(--accent)" stroke-width="8" stroke-linecap="round"/><path d="M89.41 28.93 C89.09 29.98 88.62 31.01 88.06 31.94 C87.51 32.87 86.82 33.74 86.08 34.51 C85.34 35.27 84.49 35.95 83.62 36.53 C82.75 37.10 81.81 37.58 80.86 37.96 C79.92 38.34 78.93 38.61 77.96 38.81 C76.99 39.01 76.00 39.10 75.03 39.13 C74.07 39.17 73.11 39.11 72.18 39.00 C71.25 38.90 70.33 38.71 69.45 38.49 C68.57 38.27 67.71 37.99 66.88 37.68 C66.04 37.37 65.24 37.01 64.47 36.62 C63.69 36.24 62.94 35.82 62.22 35.39 C61.49 34.95 60.79 34.49 60.11 34.01 C59.43 33.54 58.78 33.04 58.14 32.54 C57.50 32.03 56.88 31.51 56.27 30.98 C55.66 30.46 55.07 29.92 54.49 29.38 C53.90 28.84 53.33 28.29 52.77 27.74 C52.20 27.19 51.64 26.64 51.08 26.08 C50.53 25.53 49.97 24.97 49.42 24.42 C48.86 23.86 48.30 23.31 47.74 22.75 C47.18 22.20 46.61 21.65 46.03 21.11 C45.46 20.57 44.87 20.02 44.27 19.49 C43.67 18.96 43.06 18.44 42.43 17.92 C41.80 17.41 41.16 16.91 40.49 16.42 C39.83 15.94 39.14 15.46 38.43 15.01 C37.72 14.56 36.99 14.13 36.23 13.73 C35.46 13.33 34.68 12.95 33.86 12.62 C33.05 12.28 32.21 11.97 31.34 11.72 C30.47 11.47 29.57 11.26 28.66 11.11 C27.74 10.97 26.79 10.87 25.83 10.86 C24.88 10.85 23.90 10.90 22.92 11.04 C21.95 11.18 20.96 11.40 20.00 11.73 C19.04 12.05 18.08 12.46 17.18 12.98 C16.28 13.50 15.40 14.12 14.62 14.83 C13.83 15.53 13.09 16.35 12.47 17.24 C11.85 18.12 11.31 19.11 10.92 20.13 C10.53 21.14 10.24 22.25 10.10 23.34 C9.97 24.43 9.97 25.57 10.10 26.66 C10.24 27.75 10.52 28.86 10.92 29.87 C11.31 30.89 11.85 31.88 12.47 32.76 C13.09 33.65 13.83 34.46 14.61 35.17 C15.40 35.88 16.28 36.50 17.18 37.02 C18.08 37.54 19.04 37.95 20.00 38.27 C20.96 38.60 21.95 38.82 22.92 38.96 C23.89 39.10 24.88 39.15 25.83 39.14 C26.79 39.13 27.74 39.03 28.65 38.89 C29.57 38.74 30.47 38.53 31.34 38.28 C32.21 38.03 33.05 37.72 33.86 37.38 C34.68 37.05 35.46 36.67 36.23 36.27 C36.99 35.87 37.72 35.44 38.43 34.99 C39.14 34.54 39.82 34.06 40.49 33.58 C41.16 33.09 41.80 32.59 42.43 32.08 C43.06 31.56 43.67 31.04 44.27 30.51 C44.87 29.98 45.45 29.43 46.03 28.89 C46.61 28.35 47.18 27.80 47.74 27.25 C48.30 26.69 48.86 26.14 49.42 25.58 C49.97 25.03 50.53 24.47 51.08 23.92 C51.64 23.36 52.20 22.81 52.77 22.26 C53.33 21.71 53.90 21.16 54.49 20.62 C55.07 20.08 55.66 19.54 56.27 19.02 C56.88 18.49 57.50 17.97 58.14 17.47 C58.78 16.96 59.43 16.46 60.11 15.99 C60.79 15.51 61.49 15.05 62.22 14.61 C62.94 14.18 63.69 13.76 64.47 13.38 C65.24 12.99 66.04 12.63 66.87 12.32" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>baton</a>
+    <span class="top-links"><a class="top-link" href="../../../research/handoff-vs-compact/" hreflang="en" lang="en">English</a><a class="top-link" href="https://github.com/sulabo/baton">GitHub</a></span>
+  </div>
+</header>
+
+<main class="gutter">
+  <article>
+    <div class="col report-head">
+      <p class="crumb"><a href="../">연구</a> · 인계서</p>
+      <h1>인계서와 <code>/compact</code>, 세 차례 비교</h1>
+      <p class="dek">긴 대화에서 작업 하나를 끝냈어요. 인계서를 쓰고 새 대화를 열 수도 있고, <code>/compact</code>로 지금까지의 대화를 요약해 줄이고(압축) 이어 갈 수도 있죠. 무엇이든 돌리기 전에 판정 규칙부터 정했어요. 돌려 보니 저장소 하나가 오염돼 있었어요(비교할 두 조건이 섞였다는 뜻이에요). 그래서 판정을 거둬들이고, baton이 원래 겨냥한 조건에서 3차를 돌렸어요.</p>
+      <p class="meta"><span><b>발행</b> <time datetime="2026-11-30">2026-11-30</time></span><span><b>실행</b> <span class="nw">2026-11-23~11-25</span></span><span><b>쓴 비용</b> 보고된 비용으로 약 $137</span></p>
+    </div>
+
+    <div class="col">
+      <section class="summary" aria-labelledby="sum-title">
+        <h2 id="sum-title">요약</h2>
+        <ul>
+          <li><strong>1·2차는 판정이 없어요.</strong> 두 번째 저장소에서는 <code>/compact</code> 쪽도 인계서를 받았어요. 그래서 그 저장소를 뺐는데, 사전 등록한 규칙(실행 전에 적어 커밋해 둔 판정 규칙)은 저장소가 두 개 있어야 판정을 내려요.</li>
+          <li>baton 저장소만 보면, 1차에서 인계서 쪽은 5회 중 2회 맞았고 <code>/compact</code> 쪽은 5회 중 5회 맞았어요. 새 대화가 인계서에 적힌 질문을 묻느라 멈췄거든요. 고친 뒤 2차에서는 인계서 쪽도 5회 중 5회 맞았고, 비용은 <code>/compact</code>의 <strong>1.7배</strong>였어요(보고된 비용 그대로 계산하면 1.2배).</li>
+          <li><strong>3차</strong>(다음 날, 다른 작업, 저장소 두 개): 다음 날 아침에 <code>/compact</code>하는 경우와 비교하면 <strong>차이를 찾지 못했어요</strong>. 인계서 쪽 비용은 <code>/compact</code>의 0.86배로, 규칙이 요구한 15% 차이에 못 미쳤어요. 그날 저녁에 <code>/compact</code>하는 경우와 비교하면 <strong><code>/compact</code>가 더 쌌어요</strong>. 인계서 쪽 비용이 <code>/compact</code>의 1.32배였어요.</li>
+          <li>3차에서 맞게 끝난 실행은 <code>/compact</code> 6회 중 5회, 인계서 6회 중 4회예요. 인계서 쪽이 틀린 두 번은 모두 인계서에 심어 둔 날짜 규칙이 들어 있었는데도 프롬프트의 지시를 따랐어요.</li>
+        </ul>
+      </section>
+
+      <div class="prose">
+        <h2>질문</h2>
+        <p>긴 Claude Code 대화에서 작업 하나가 끝났고, 일은 계속돼요. 인계서를 쓰고 <strong>새</strong> 대화를 여는 게 나을까요, <code>/compact</code>를 실행하고 <strong>같은</strong> 대화에서 이어 가는 게 나을까요? 여기서 낫다는 건, 다음 작업을 적어도 똑같이 정확하게 해내면서 비용이 적거나, 입력 토큰(AI가 읽는 글의 단위)이나 턴(주고받은 횟수)이 적다는 뜻이에요. 결과는 인계서가 낫다, <code>/compact</code>가 낫다, 장단이 갈린다, 차이를 찾지 못했다, 결론 없음 가운데 하나로 나오게 설계했어요.</p>
+
+        <h2>설계</h2>
+        <p>아래 내용은 판정 규칙까지 모두 첫 실제 실행 전에 적어서 커밋해 두었어요.</p>
+        <ul>
+          <li><strong>저장소마다 긴 대화 하나를 스크립트로 만들었어요.</strong> 커밋을 남기며 네 단계짜리 기능을 만들어 가요. 실패한 접근 하나와 그 되돌리기, 긴 테스트 출력, 둘러보는 파일 읽기를 거쳐 맥락(AI가 한 번에 읽는 대화 전체)이 200K 토큰을 넘을 때까지 이어 가요. 다음 작업인 4단계에 합의한 직후에 멈춰요. 실제 지난 대화는 쓰지 않았어요. 정답이 없고, 똑같이 다시 만들 수 없거든요.</li>
+          <li><strong>심어 둔 사실 여섯 개.</strong> 저장소마다 같은 틀이에요. 입력 형식, 이름 짓기 결정, 건드리면 안 되는 경로, 이미 제외한 접근, 작업 절차 규칙, 그리고 마지막 프롬프트에서만 말한 기준이에요. 다음 작업이 이 사실들을 지켰는지 숨겨 둔 검사로 채점해요.</li>
+          <li><strong>두 방식</strong>은 같은 대화에서 갈라져 나와요. <code>/compact</code> 뒤에 "continue"라고 하거나, baton의 인계서 스킬을 쓴 뒤 새 대화에서 "continue"라고 해요.</li>
+          <li><strong>저장소 두 개</strong>: baton 자체(Python)와 비공개 TypeScript 게임이에요. 저장소마다 방식별로 다섯 번씩, 순서를 번갈아 돌렸어요.</li>
+          <li><strong>규칙.</strong> 저장소마다 인계서 비용 중앙값을 <code>/compact</code> 비용 중앙값으로 나누고, 그 값들의 중앙값을 r이라고 해요. 정확도가 비슷할 때 r ≤ 0.85일 때만 인계서가, 1/r ≤ 0.85일 때만 <code>/compact</code>가 낫다고 판정해요. 판정하려면 유효한 쌍이 세 개 이상인 저장소가 두 개 이상 있어야 하고, 아니면 결론 없음이에요.</li>
+        </ul>
+
+        <h2>1·2차</h2>
+        <p>1차(2026-11-24)에서 baton 저장소의 인계서 쪽 다섯 번 중 세 번은 파일 하나 건드리지 않고 멈췄어요. 인계서마다 사용자에게 확인할 점을 적어 두었는데, 새 대화가 그걸 추천안과 함께 묻고 턴을 끝냈거든요. <code>/compact</code> 쪽에서는 묻느라 멈춘 실행이 없었어요.</p>
+        <p>baton 1.0.0-beta.5에서 이 부분을 바꿨어요. 이제 인계서에는 묻지 않고 할 수 있는 다음 행동을 적고, 소유자에게 물을 질문은 권장 기본값과 함께 따로 모아 둬요. 인계서가 들어갈 때는, 되돌릴 수 있는 단계면 기본값대로 하라고 대화에 알려 줘요. 2차에서는 인계서 쪽만 다시 돌려 1차의 <code>/compact</code> 실행과 견줬고, 인계서 쪽 실행은 모두 맞았어요.</p>
+      </div>
+
+      <figure class="fig" aria-labelledby="t1-title">
+        <p class="fig-title" id="t1-title">표 1. 1·2차, baton 저장소만 <span>· 실행당 중앙값</span></p>
+        <div class="table-wrap"><table>
+          <thead><tr><th scope="col">방식</th><th scope="col">맞음</th><th scope="col">비용, 캐시 유지</th><th scope="col">비용, 보고된 그대로</th><th scope="col">턴</th></tr></thead>
+          <tbody>
+            <tr><td><code>/compact</code> (1차)</td><td>5회 중 5회</td><td>$1.54</td><td>$2.39</td><td>10</td></tr>
+            <tr><td>인계서 (1차)</td><td>5회 중 2회</td><td>$1.18</td><td>$1.88</td><td>4</td></tr>
+            <tr class="is-focus"><td>인계서 (2차, 고친 뒤)</td><td>5회 중 5회</td><td>$2.67</td><td>$2.78</td><td>15</td></tr>
+          </tbody>
+        </table></div>
+        <figcaption>약 240K 토큰짜리 스크립트 대화, 행마다 5회. 1차 도중 15시간 멈추는 바람에 프롬프트 캐시(방금 읽은 대화를 잠시 저장해 두고 다시 읽을 때 싸게 해 주는 장치)가 만료됐어요. 그래서 전환 비용은 캐시가 아직 살아 있다고 보고도 계산했어요. 실제 작업 경계에서는 캐시가 살아 있으니까요. 1차 인계서 쪽이 싸 보이는 건 실패한 세 번이 일찍 멈췄기 때문일 뿐이에요. 상황을 설명하는 숫자일 뿐, 규칙상 이 두 차수는 결론 없음이에요.</figcaption>
+      </figure>
+
+      <div class="prose">
+        <h2>무엇이 잘못됐나</h2>
+        <p>2026-11-25에 다시 세어 보니, 게임 저장소에서는 <code>/compact</code> 쪽도 인계서를 받고 있었어요. 스크립트로 대화를 만드는 동안 baton이 인계서를 자동으로 고쳐 쓰는 기능이 한 번 돌아 <code>HANDOFF.md</code>를 썼거든요. 실행기(실험을 돌리고 채점하는 스크립트)는 그 파일을, 모든 실행이 되돌아가는 시작 지점에 커밋해 버렸어요. 그러자 <code>/compact</code> 쪽의 "continue"가 매번 baton이 인계서를 넣는 조건에 걸렸고, 다섯 번 모두 baton이 그 파일을 넣었어요. Claude Code도 압축할 때마다 그 파일을 다시 붙였고요. 그래서 게임 저장소에서 잰 건 <code>/compact</code> 단독이 아니라 "<code>/compact</code> + 인계서"였어요.</p>
+        <p>실행기가 이걸 놓친 건, <code>[baton]</code> 글자만 보이면 인계서가 들어갔다고 표시했기 때문이에요. 개념 지도 색인도 같은 꼬리표로 시작하거든요. 게임 저장소를 빼면 저장소가 하나만 남아서, 규칙상 두 차수 모두 <strong>결론 없음</strong>이 됐어요. 공개했던 "1.1–1.7배" 수치와 "인계서 쓰기 비용이 압축의 2–3배"라는 주장은 거둬들였고, 원래 글은 맨 위에 정정을 달아 남겨 두었어요.</p>
+
+        <h2>3차: 다음 날, 다른 작업</h2>
+        <p>1·2차가 잰 건 한 순간이었어요. 캐시가 아직 살아 있고, 대화가 곧장 계획된 작업으로 넘어가는 순간이죠. baton이 겨냥하는 장면은 달라요. 그날 일을 멈추고, 다음 날 새 대화에서 다시 일해요. 다른 작업일 때도 많고요. 3차(2026-11-25에 사전 등록하고 실행, 저장소마다 3쌍)는 이 장면을 물었어요.</p>
+        <ul>
+          <li><strong>고친 것:</strong> 게임 저장소의 시작 지점에서 대화를 만들 때 생긴 인계서를 뺐어요. 게임 저장소는 압축도 새로 했고, 인계서가 들어갔는지를 색인과 구분해 잡아내게 했어요.</li>
+          <li><strong>다른 작업:</strong> 저장소마다 새 옵션 하나를 더하는 작업이에요. 이 작업도 긴 대화에서 나온 사실에 기대요.</li>
+          <li><strong>비용 기준 두 가지.</strong> <em>아침</em> 기준에서는 <code>/compact</code>를 다음 날 캐시가 식은 상태에서 실행하고, 인계서는 전날 저녁에 써 둔 거예요. <em>저녁</em> 기준에서는 둘 다 작업 경계에서 캐시가 살아 있을 때 해요. <code>/compact</code>에 가장 유리한 경우죠. 두 기준은 따로 판정해요.</li>
+        </ul>
+      </div>
+
+      <figure class="fig" aria-labelledby="f1-title">
+        <p class="fig-title" id="f1-title">그림 1. 3차, 인계서 비용이 <code>/compact</code> 비용의 몇 배인지</p>
+        <p class="legend"><span><i class="sw"></i>두 저장소(규칙의 r)</span><span><i class="sw sw-ring"></i>저장소별</span></p>
+        <div class="ratio">
+          <span class="ratio-k">아침</span>
+          <div class="ratio-track"><span class="zone" style="left:20.83%;width:27.21%"></span><span class="one" style="left:33.33%"></span>
+            <span class="rp ring" style="left:22.42%" tabindex="0" aria-label="baton 0.869"><span class="tip">baton 0.869</span></span>
+            <span class="rp ring" style="left:21.33%" tabindex="0" aria-label="게임 0.856"><span class="tip">게임 0.856</span></span>
+            <span class="rp" style="left:21.92%" tabindex="0" aria-label="두 저장소 0.863"><span class="tip">r = 0.863</span></span></div>
+          <span class="ratio-v">0.86×</span>
+          <span class="ratio-k">저녁</span>
+          <div class="ratio-track"><span class="zone" style="left:20.83%;width:27.21%"></span><span class="one" style="left:33.33%"></span>
+            <span class="rp ring" style="left:73.58%" tabindex="0" aria-label="baton 1.483"><span class="tip">baton 1.483</span></span>
+            <span class="rp ring" style="left:47.17%" tabindex="0" aria-label="게임 1.166"><span class="tip">게임 1.166</span></span>
+            <span class="rp" style="left:60.42%" tabindex="0" aria-label="두 저장소 1.325"><span class="tip">r = 1.325</span></span></div>
+          <span class="ratio-v">1.32×</span>
+          <span class="ratio-k">원값</span>
+          <div class="ratio-track"><span class="zone" style="left:20.83%;width:27.21%"></span><span class="one" style="left:33.33%"></span>
+            <span class="rp ring" style="left:92.17%" tabindex="0" aria-label="baton 1.706"><span class="tip">baton 1.706</span></span>
+            <span class="rp ring" style="left:62.75%" tabindex="0" aria-label="게임 1.353"><span class="tip">게임 1.353</span></span>
+            <span class="rp" style="left:77.42%" tabindex="0" aria-label="두 저장소 1.529"><span class="tip">r = 1.529</span></span></div>
+          <span class="ratio-v">1.53×</span>
+          <span></span>
+          <div class="ratio-axis" aria-hidden="true"><span style="left:0%">0.6×</span><span style="left:33.33%">1×</span><span style="left:66.67%">1.4×</span><span style="left:100%">1.8×</span></div>
+          <span></span>
+        </div>
+        <figcaption>저장소마다 3쌍. 색칠한 띠는 규칙상 "차이를 찾지 못함"인 구간이에요(0.85~1/0.85). 띠 왼쪽이면 인계서가, 오른쪽이면 <code>/compact</code>가 더 싸다고 볼 자리예요. 1×보다 작으면 인계서 쪽 비용이 더 적었다는 뜻이에요. 아침 기준에서는 세 점이 거의 겹쳐요(0.856, 0.863, 0.869). 원값 줄은 캐시를 살아 있다고 보고 계산하지 않고, 보고된 비용을 그대로 썼어요. 가정을 바꾸면 결과가 얼마나 흔들리는지 보는 점검용이에요.</figcaption>
+      </figure>
+
+      <figure class="fig" aria-labelledby="t2-title">
+        <p class="fig-title" id="t2-title">표 2. 3차, 저장소별 <span>· 실행당 중앙값(범위)</span></p>
+        <div class="table-wrap"><table>
+          <thead><tr><th scope="col">저장소, 방식</th><th scope="col">맞음</th><th scope="col">아침 기준</th><th scope="col">저녁 기준</th><th scope="col">다음 작업만</th><th scope="col">첫 턴 맥락</th></tr></thead>
+          <tbody>
+            <tr><td>baton, <code>/compact</code></td><td>3회 중 2회</td><td>$2.19 <span class="d">(1.87–2.48)</span></td><td>$1.28 <span class="d">(0.97–1.57)</span></td><td>$0.93</td><td>64.0K</td></tr>
+            <tr><td>baton, 인계서</td><td>3회 중 1회</td><td>$1.90 <span class="d">(1.77–2.36)</span></td><td>$1.90 <span class="d">(1.77–2.36)</span></td><td>$1.06</td><td>55.7K</td></tr>
+            <tr><td>게임, <code>/compact</code></td><td>3회 중 3회</td><td>$3.09 <span class="d">(2.61–3.16)</span></td><td>$2.27 <span class="d">(1.79–2.33)</span></td><td>$1.81</td><td>71.6K</td></tr>
+            <tr><td>게임, 인계서</td><td>3회 중 3회</td><td>$2.65 <span class="d">(2.44–2.81)</span></td><td>$2.65 <span class="d">(2.44–2.81)</span></td><td>$1.68</td><td>59.6K</td></tr>
+          </tbody>
+        </table></div>
+        <figcaption>두 기준 모두 전환 비용을 넣었어요. 다음 날 아침에 한 압축은 $1.17–1.18, 작업 경계에서 캐시가 살아 있다고 보고 계산한 압축은 $0.26–0.35, 같은 방식으로 계산한 인계서 쓰기는 $0.65였어요. "다음 작업만"은 다음 작업의 비용을 보고된 그대로 적은 값이에요. 인계서는 늘 작업 경계에서 쓰기 때문에 아침과 저녁 기준 값이 같아요.</figcaption>
+      </figure>
+
+      <div class="prose">
+        <p>아침 기준을 가른 건 인계서 쪽이 건너뛰는 압축이에요. 캐시가 식은 220–240K 대화를 압축하는 데 약 $1.17이 들었고, 인계서를 쓰는 데는 약 $0.65가 들었어요. 둘 다 작업 경계에서 하면 압축($0.26–0.35)이 인계서 쓰기보다 싸요. 다음 작업 자체는 비슷했어요. 인계서 쪽 대화 비용이 baton에서는 13% 많았고, 게임 저장소에서는 7% 적었어요. 인계서 쪽 대화가 더 가볍게 시작했어요. 압축 뒤에는 64–72K 토큰이었고, 인계서 쪽은 56–60K 토큰이었어요.</p>
+        <p>baton 저장소에서 인계서 쪽이 틀린 두 번(3회 중 2회)은 모두 심어 둔 날짜 규칙이 인계서에 들어 있었어요. 새 작업이 그 규칙을 깨는 기존 패턴을 다시 쓰라고 했고, 대화는 프롬프트를 따랐어요. 사실은 넘어갔지만, 둘이 부딪히자 프롬프트 쪽을 고른 거예요. <code>/compact</code> 쪽이 틀린 한 번은 그 충돌을 알아채고 멈춰서 물었어요.</p>
+
+        <h2>한계</h2>
+        <ul>
+          <li><strong>n(실행 수)이 작아요.</strong> 1–2차는 방식마다 다섯 번, 3차는 저장소마다 세 쌍이에요.</li>
+          <li><strong>스크립트로 만든 대화.</strong> 채점할 수 있게 만든 대화라, 실제 하루 작업을 닮게 만든 건 아니에요. 200K 토큰은 실제로 압축이 일어나는 범위에서 낮은 쪽이에요.</li>
+          <li><strong>새는 대조군.</strong> 3차에서 인계서도 압축도 없이 돌린 대조군(비교 기준으로 삼는 실행) 네 번 중 두 번이, 디스크에 저장된 이전 대화 기록을 열어 규칙을 읽었어요. 게임 저장소의 작업은 그 사실을 몰라도 통과할 수 있어서, 맞은 횟수로는 두 방식을 가를 수 없어요. 비용은 그대로 셈에 넣었어요.</li>
+          <li><strong>모델 하나, 설정 하나</strong>: Opus 5.5에 만든 사람의 플러그인을 켠 상태예요(3차는 effort xhigh). 3차의 인계서는 2차에서 쓴 것을 그대로 썼어요.</li>
+          <li><strong>비용은 클라이언트 쪽 추정치</strong>로, API 단가로 계산했어요.</li>
+        </ul>
+
+        <h2>정리하면</h2>
+        <p>이번 실행에서는, 같은 날 작업 하나를 끝내고 바로 이어 갈 때 <code>/compact</code>가 더 싼 방법이었어요. 그날 일을 멈추고 다음 날 아침 다시 시작할 때는 두 방식의 비용 차이를 찾지 못했어요. 비용 말고 인계서가 주는 것, 사람이 직접 읽고 고칠 수 있는 한 장은 여기서 재지 않았습니다.</p>
+
+        <h2>출처</h2>
+        <ul class="refs">
+          <li><a href="https://github.com/sulabo/baton/blob/main/docs/research/compact-vs-handoff.md">1·2차와 정정(영어)</a><span>docs/research/compact-vs-handoff.md: 사전 등록, 계획에서 벗어난 점, 결과, 2026-11-25 정정.</span></li>
+          <li><a href="https://github.com/sulabo/baton/blob/main/docs/research/compact-vs-handoff-r3.md">3차(영어)</a><span>docs/research/compact-vs-handoff-r3.md: 설계, 시험 실행, 결과, 결과를 흔들 수 있는 요인.</span></li>
+          <li><a href="https://github.com/sulabo/baton/blob/main/observer/research/compact_ab.py">compact_ab.py</a><span>실행기와 채점기, 그리고 그 테스트.</span></li>
+        </ul>
+      </div>
+
+      <p><strong>써 보기.</strong> Claude Code에서 <code>/plugin marketplace add sulabo/baton</code>, 이어서 <code>/plugin install baton@baton</code>을 실행하고 새 대화를 열면 돼요. 무료 오픈소스예요. <a href="../../#install">Codex 설치 방법 등 더 보기</a></p>
+      <nav class="next" aria-label="다른 연구">
+        <a href="../handoff-start/">← 인계서로 새 대화 시작하기</a>
+        <a href="../handoff-write-cost/">인계서 쓰기 비용 줄이기 →</a>
+      </nav>
+    </div>
+  </article>
+</main>
+
+<footer class="foot gutter">
+  <p><span>baton</span><a href="../../">홈</a><a href="../">연구</a><a href="https://github.com/sulabo/baton">GitHub</a><a href="https://github.com/sulabo/baton/blob/main/LICENSE">MIT 라이선스</a><a href="mailto:msw0922@gmail.com">연락하기</a></p>
+</footer>
+
+</body>
+</html>

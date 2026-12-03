@@ -87,9 +87,10 @@ baton은 Claude Code와 Codex에서 어제 하던 일을 바로 이어 가게 �
 
 ## Research
 
-Each report gives the question, the method, the numbers with their conditions, and the limits. English only.
+Each report gives the question, the method, the numbers with their conditions, and the limits. Each is also in Korean.
 
 - Research index: https://sulabo.github.io/baton/research/
+- Research index (Korean): https://sulabo.github.io/baton/ko/research/
 - Where the cost of a long AI coding session goes (60 and 50 of the author's sessions; most of the cost after context doubled; switch point 250K; /cost-check about 15% on paper, up to about 25% in theory): https://sulabo.github.io/baton/research/long-session-cost/
 - Starting a new session from a handoff (real use 41 of 42 → 3 of 11; snapshot runs 43–54% fewer input tokens on a progress question; whole page vs summary card): https://sulabo.github.io/baton/research/handoff-start/
 - Handoff or /compact: three rounds (pre-registered; rounds 1–2 inconclusive after a contamination was found; round 3: no difference against compacting the next morning, /compact cheaper against compacting at the end of the day): https://sulabo.github.io/baton/research/handoff-vs-compact/

@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>긴 AI 코딩 대화의 비용은 어디서 나갈까요 — baton 연구</title>
+<meta name="description" content="만든 사람의 Claude Code 대화 60개에서 호출 한 번에 AI가 읽는 양이 중앙값으로 첫 호출 67K 토큰에서 100번째 호출 289K 토큰으로 늘었고, 비용 대부분은 그 양이 두 배를 넘은 뒤에 나갔어요. 언제 새 대화로 넘어가면 좋을지도 따져 봤어요.">
+<link rel="canonical" href="https://sulabo.github.io/baton/ko/research/long-session-cost/">
+<link rel="alternate" hreflang="en" href="https://sulabo.github.io/baton/research/long-session-cost/">
+<link rel="alternate" hreflang="ko" href="https://sulabo.github.io/baton/ko/research/long-session-cost/">
+<link rel="alternate" hreflang="x-default" href="https://sulabo.github.io/baton/research/long-session-cost/">
+<link rel="icon" href="../../../favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="baton">
+<meta property="og:url" content="https://sulabo.github.io/baton/ko/research/long-session-cost/">
+<meta property="og:title" content="긴 AI 코딩 대화의 비용은 어디서 나갈까요">
+<meta property="og:description" content="호출 한 번에 AI가 읽는 양이 중앙값으로 첫 호출 67K 토큰에서 100번째 호출 289K 토큰으로 늘었고, 비용 대부분은 그 양이 두 배를 넘은 뒤에 나갔어요. 만든 사람의 대화 60개에서 나온 숫자예요.">
+<meta property="og:image" content="https://sulabo.github.io/baton/og-ko.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zilla+Slab:wght@400;600&family=Hanken+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="../../../research/research.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "긴 AI 코딩 대화의 비용은 어디서 나갈까요",
+  "description": "만든 사람의 Claude Code 대화 60개에서 호출 한 번에 AI가 읽는 양이 중앙값으로 첫 호출 67K 토큰에서 100번째 호출 289K 토큰으로 늘었고, 비용 대부분은 그 양이 두 배를 넘은 뒤에 나갔어요.",
+  "datePublished": "2026-11-30",
+  "dateModified": "2026-11-30",
+  "inLanguage": "ko",
+  "url": "https://sulabo.github.io/baton/ko/research/long-session-cost/",
+  "author": { "@type": "Person", "name": "sulabo", "url": "https://github.com/sulabo" },
+  "publisher": { "@type": "Organization", "name": "baton", "url": "https://sulabo.github.io/baton/" },
+  "isPartOf": { "@type": "CollectionPage", "name": "baton 연구", "url": "https://sulabo.github.io/baton/ko/research/" },
+  "isBasedOn": "https://github.com/sulabo/baton/blob/main/docs/research/LOOP_PLAN.md",
+  "about": ["Claude Code", "맥락 창", "토큰 비용", "대화 인계서"]
+}
+</script>
+</head>
+<body>
+
+<header class="gutter">
+  <div class="top">
+    <a class="wordmark" href="../../" aria-label="baton 홈"><svg viewBox="0 0 100 50" aria-hidden="true"><path d="M66.87 12.32 C67.41 12.12 67.95 11.93 68.51 11.77 C69.07 11.60 69.64 11.45 70.21 11.33 C70.79 11.20 71.38 11.10 71.98 11.02 C72.58 10.95 73.18 10.89 73.80 10.87 C74.41 10.85 75.03 10.85 75.66 10.89 C76.28 10.93 76.91 11.00 77.54 11.11 C78.16 11.22 78.80 11.36 79.42 11.55 C80.04 11.73 80.66 11.95 81.27 12.21 C81.87 12.47 82.47 12.77 83.05 13.11 C83.63 13.46 84.19 13.84 84.72 14.27 C85.25 14.69 85.77 15.16 86.24 15.66 C86.71 16.16 87.16 16.70 87.56 17.28 C87.95 17.85 88.32 18.46 88.63 19.09 C88.93 19.72 89.20 20.39 89.41 21.07" fill="none" stroke="var(--accent)" stroke-width="8" stroke-linecap="round"/><path d="M89.41 28.93 C89.09 29.98 88.62 31.01 88.06 31.94 C87.51 32.87 86.82 33.74 86.08 34.51 C85.34 35.27 84.49 35.95 83.62 36.53 C82.75 37.10 81.81 37.58 80.86 37.96 C79.92 38.34 78.93 38.61 77.96 38.81 C76.99 39.01 76.00 39.10 75.03 39.13 C74.07 39.17 73.11 39.11 72.18 39.00 C71.25 38.90 70.33 38.71 69.45 38.49 C68.57 38.27 67.71 37.99 66.88 37.68 C66.04 37.37 65.24 37.01 64.47 36.62 C63.69 36.24 62.94 35.82 62.22 35.39 C61.49 34.95 60.79 34.49 60.11 34.01 C59.43 33.54 58.78 33.04 58.14 32.54 C57.50 32.03 56.88 31.51 56.27 30.98 C55.66 30.46 55.07 29.92 54.49 29.38 C53.90 28.84 53.33 28.29 52.77 27.74 C52.20 27.19 51.64 26.64 51.08 26.08 C50.53 25.53 49.97 24.97 49.42 24.42 C48.86 23.86 48.30 23.31 47.74 22.75 C47.18 22.20 46.61 21.65 46.03 21.11 C45.46 20.57 44.87 20.02 44.27 19.49 C43.67 18.96 43.06 18.44 42.43 17.92 C41.80 17.41 41.16 16.91 40.49 16.42 C39.83 15.94 39.14 15.46 38.43 15.01 C37.72 14.56 36.99 14.13 36.23 13.73 C35.46 13.33 34.68 12.95 33.86 12.62 C33.05 12.28 32.21 11.97 31.34 11.72 C30.47 11.47 29.57 11.26 28.66 11.11 C27.74 10.97 26.79 10.87 25.83 10.86 C24.88 10.85 23.90 10.90 22.92 11.04 C21.95 11.18 20.96 11.40 20.00 11.73 C19.04 12.05 18.08 12.46 17.18 12.98 C16.28 13.50 15.40 14.12 14.62 14.83 C13.83 15.53 13.09 16.35 12.47 17.24 C11.85 18.12 11.31 19.11 10.92 20.13 C10.53 21.14 10.24 22.25 10.10 23.34 C9.97 24.43 9.97 25.57 10.10 26.66 C10.24 27.75 10.52 28.86 10.92 29.87 C11.31 30.89 11.85 31.88 12.47 32.76 C13.09 33.65 13.83 34.46 14.61 35.17 C15.40 35.88 16.28 36.50 17.18 37.02 C18.08 37.54 19.04 37.95 20.00 38.27 C20.96 38.60 21.95 38.82 22.92 38.96 C23.89 39.10 24.88 39.15 25.83 39.14 C26.79 39.13 27.74 39.03 28.65 38.89 C29.57 38.74 30.47 38.53 31.34 38.28 C32.21 38.03 33.05 37.72 33.86 37.38 C34.68 37.05 35.46 36.67 36.23 36.27 C36.99 35.87 37.72 35.44 38.43 34.99 C39.14 34.54 39.82 34.06 40.49 33.58 C41.16 33.09 41.80 32.59 42.43 32.08 C43.06 31.56 43.67 31.04 44.27 30.51 C44.87 29.98 45.45 29.43 46.03 28.89 C46.61 28.35 47.18 27.80 47.74 27.25 C48.30 26.69 48.86 26.14 49.42 25.58 C49.97 25.03 50.53 24.47 51.08 23.92 C51.64 23.36 52.20 22.81 52.77 22.26 C53.33 21.71 53.90 21.16 54.49 20.62 C55.07 20.08 55.66 19.54 56.27 19.02 C56.88 18.49 57.50 17.97 58.14 17.47 C58.78 16.96 59.43 16.46 60.11 15.99 C60.79 15.51 61.49 15.05 62.22 14.61 C62.94 14.18 63.69 13.76 64.47 13.38 C65.24 12.99 66.04 12.63 66.87 12.32" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>baton</a>
+    <span class="top-links"><a class="top-link" href="../../../research/long-session-cost/" hreflang="en" lang="en">English</a><a class="top-link" href="https://github.com/sulabo/baton">GitHub</a></span>
+  </div>
+</header>
+
+<main class="gutter">
+  <article>
+    <div class="col report-head">
+      <p class="crumb"><a href="../">연구</a> · 비용</p>
+      <h1>긴 AI 코딩 대화의 비용은 어디서 나갈까요</h1>
+      <p class="dek">AI 모델을 한 번 부를 때(호출)마다 지금까지 나눈 대화를 통째로 다시 보내요. 만든 사람의 Claude Code 기록을 열어, 그 양이 얼마나 빨리 불어나는지, 비용은 어느 호출에서 나가는지, 언제 새 대화를 시작했으면 더 쌌을지 살폈어요.</p>
+      <p class="meta"><span><b>발행</b> <time datetime="2026-11-30">2026-11-30</time></span><span><b>데이터</b> 만든 사람의 대화, <span class="nw">2026-08-31 ~ 11-29</span></span><span><b>든 비용</b> $0 (기록만 읽음)</span></p>
+    </div>
+
+    <div class="col">
+      <section class="summary" aria-labelledby="sum-title">
+        <h2 id="sum-title">요약</h2>
+        <ul>
+          <li>대화 60개에서, 호출 한 번에 AI가 읽은 양(맥락)의 중앙값이 첫 호출 <strong>66,740토큰</strong>에서 100번째 호출 <strong>289,086토큰</strong>으로 늘었어요. 토큰은 AI가 글을 읽는 단위예요.</li>
+          <li><strong>비용 대부분</strong>은 맥락이 첫 호출의 두 배를 넘은 뒤의 호출에서 나왔어요. 처음 다섯 호출은 2.8%였어요.</li>
+          <li>늘어난 양의 절반쯤(<strong>52.8%</strong>)은 Bash 명령 바로 뒤에 생겼어요.</li>
+          <li>이후 대화 50개로 다시 세어 보니, 새 대화로 넘어가기 좋은 지점은 <strong>250K 토큰</strong>이었어요(K는 천 단위). 그 크기까지 간 대화 중 64%는, 덜 유리한 단가로 계산해도 거기서 넘어가는 편이 계산상 더 쌌을 거예요.</li>
+          <li>지난 30일 기록에 <code>/cost-check</code>를 돌려, 250K 토큰에서 새 대화로 넘어갔다고 치고 계산했어요. Claude Code 사용분에 매기는 API 정가로 출력까지 넣으면, 아낄 수 있었던 비용은 <strong>계산상 약 15%</strong>예요. 캐시(한 번 읽은 내용을 저장해 두고 싸게 다시 읽는 방식) 쓰기가 전부 5분 단가이고 출력을 빼면 이론상 최대 약 25%예요. 실제 사용에서 줄어든 양은 아직 재지 않았어요.</li>
+        </ul>
+      </section>
+
+      <div class="prose">
+        <h2>물은 것</h2>
+        <p>모델은 호출과 호출 사이에 대화를 기억하지 못해요. 그래서 답할 때마다 클라이언트(모델을 부르는 프로그램)가 전부를 다시 보내요. 시스템 프롬프트, 읽은 파일, 명령 출력 하나하나, 앞서 한 답까지요. 프롬프트 캐싱 덕분에 되풀이되는 부분은 싸지지만, 공짜는 아니에요. 그러니 대화는 길어질수록 호출 한 번이 비싸져요.</p>
+        <p>벤치마크 말고 실제 사용에서 숫자 세 개를 얻고 싶었어요. 맥락이 얼마나 빨리 커지는지, 비용 중 얼마가 뒤쪽의 무거운 호출에서 나가는지, 그리고 어느 크기에서 새 대화로 넘어갔다면 인계서(다음 대화에 넘기는 한 장짜리 메모)를 쓰는 비용을 치르고도 이득이었을지예요.</p>
+
+        <h2>데이터와 방법</h2>
+        <p>데이터는 만든 사람의 Claude Code 대화 기록(<code>~/.claude/projects/*/*.jsonl</code>)이에요. 모델을 한 번도 부르지 않아서 이 연구에 든 돈은 없어요.</p>
+        <ul>
+          <li><strong>대화:</strong> 2026-08-31 ~ 09-30에 직접 주고받은 대화 중 모델 호출이 20번 이상인 것, 메인 대화만 골랐어요. 모두 60개예요.</li>
+          <li><strong>호출 한 번의 맥락:</strong> 입력 토큰, 캐시 쓰기 토큰, 캐시 읽기 토큰을 더한 값이에요. 그 호출에서 모델이 읽은 전부예요.</li>
+          <li><strong>비용 가중치:</strong> API 단가 비율을 썼어요. 입력 1, 캐시 쓰기 1.25, 캐시 읽기 0.1, 출력 5예요. 구독 요금제의 한도가 캐시 읽기를 어떻게 세는지는 공개되지 않아서, 이 값은 API로 본 비용이지 청구서가 아니에요.</li>
+        </ul>
+
+        <h2>한 대화 안에서 맥락은 계속 커져요</h2>
+        <p>중앙값으로 보면 대화는 첫 호출에서 약 67K 토큰을 읽었어요. 50번째 호출에서는 192K, 100번째에서는 289K를 읽었고요. 그만큼 길게 가는 대화는 적어서, 뒤쪽 점일수록 더 적은 대화에 기대요(100번째 호출까지 간 대화는 37개, 200번째까지는 11개).</p>
+      </div>
+
+      <figure class="fig" aria-labelledby="f1-title">
+        <p class="fig-title" id="f1-title">그림 1. 모델 호출 한 번의 맥락 중앙값 <span>· 토큰, 호출 순서별</span></p>
+        <div class="line-chart">
+          <div class="y-labels" aria-hidden="true">
+            <span style="top:0%">500K</span><span style="top:20%">400K</span><span style="top:40%">300K</span><span style="top:60%">200K</span><span style="top:80%">100K</span><span style="top:100%">0</span>
+          </div>
+          <div class="plot">
+            <span class="grid-y" style="top:0%"></span><span class="grid-y" style="top:20%"></span><span class="grid-y" style="top:40%"></span><span class="grid-y" style="top:60%"></span><span class="grid-y" style="top:80%"></span><span class="grid-y base" style="top:100%"></span>
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+              <line class="ref" x1="0" y1="73.3" x2="100" y2="73.3" vector-effect="non-scaling-stroke"/>
+              <polyline class="series" points="0.5,86.65 5,79.93 12.5,72.59 25,61.62 50,42.18 100,9.72" vector-effect="non-scaling-stroke"/>
+            </svg>
+            <span class="ref-label" style="top:73.3%">첫 호출 중앙값의 2배</span>
+            <span class="pt edge-l" style="left:0.5%;top:86.65%" tabindex="0" aria-label="첫 호출: 66,740토큰, 대화 60개"><span class="tip">첫 호출 · 66,740 · n=60</span></span>
+            <span class="pt" style="left:5%;top:79.93%" tabindex="0" aria-label="10번째 호출: 100,326토큰"><span class="tip">10번째 호출 · 100,326</span></span>
+            <span class="pt" style="left:12.5%;top:72.59%" tabindex="0" aria-label="25번째 호출: 137,034토큰"><span class="tip">25번째 호출 · 137,034</span></span>
+            <span class="pt" style="left:25%;top:61.62%" tabindex="0" aria-label="50번째 호출: 191,901토큰"><span class="tip">50번째 호출 · 191,901</span></span>
+            <span class="pt is-small" style="left:50%;top:42.18%" tabindex="0" aria-label="100번째 호출: 289,086토큰, 대화 37개"><span class="tip">100번째 호출 · 289,086 · n=37</span></span>
+            <span class="pt is-small edge-r" style="left:100%;top:9.72%" tabindex="0" aria-label="200번째 호출: 451,415토큰, 대화 11개"><span class="tip">200번째 호출 · 451,415 · n=11</span></span>
+            <span class="val" style="left:calc(0.5% + 10px);top:calc(86.65% + 10px)">67K</span>
+            <span class="val hide-sm" style="left:calc(25% - 14px);top:calc(61.62% - 32px)">192K</span>
+            <span class="val" style="left:calc(50% - 16px);top:calc(42.18% - 32px)">289K<small>n=37</small></span>
+            <span class="val" style="right:0;top:calc(9.72% - 34px)">451K<small>n=11</small></span>
+          </div>
+          <div class="x-labels" aria-hidden="true">
+            <span style="left:0.5%">첫</span><span style="left:25%">50번째</span><span style="left:50%">100번째</span><span class="hide-sm" style="left:75%">150번째</span><span style="left:100%">200번째</span>
+          </div>
+        </div>
+        <figcaption>호출이 20번 이상인 대화 60개, 메인 대화만, 2026-08-31 ~ 09-30. 속이 빈 점은 더 적은 대화에 기대요. 점선은 첫 호출 중앙값의 두 배예요. 아래 비용 비중은 대화마다 그 대화의 첫 호출을 기준으로 삼았어요.</figcaption>
+        <details class="numbers">
+          <summary>숫자 보기</summary>
+          <div class="table-wrap"><table>
+            <thead><tr><th scope="col">호출</th><th scope="col">맥락 중앙값(토큰)</th><th scope="col">대화 수</th></tr></thead>
+            <tbody>
+              <tr><td>첫 호출</td><td>66,740</td><td>60</td></tr>
+              <tr><td>10번째</td><td>100,326</td><td><span class="d">—</span></td></tr>
+              <tr><td>25번째</td><td>137,034</td><td><span class="d">—</span></td></tr>
+              <tr><td>50번째</td><td>191,901</td><td><span class="d">—</span></td></tr>
+              <tr><td>100번째</td><td>289,086</td><td>37</td></tr>
+              <tr><td>200번째</td><td>451,415</td><td>11</td></tr>
+            </tbody>
+          </table></div>
+        </details>
+      </figure>
+
+      <div class="prose">
+        <h2>비용 대부분은 뒤에서 나가요</h2>
+        <p>대화마다, 맥락이 그 대화 첫 호출의 두 배를 처음 넘은 호출에서 둘로 나눴어요. 그 뒤의 호출이 대화 전체 토큰의 89.0%를 차지했고, 단가로 가중하면 <strong>비용의 대부분</strong>이었어요. 이 페이지의 이전 판은 85.1%라고 적었는데, 정가와 맞지 않는 캐시 단가로 계산한 값이었어요. 정가로 본 비중은 아직 다시 재지 않았어요. 새 대화가 어디까지 왔는지 파악하는 처음 다섯 호출은 토큰의 1.6%, 비용의 2.8%였어요.</p>
+        <p>그러면 어디를 들여다봐야 할지가 달라져요. 대화의 시작을 가볍게 다듬어도 되찾는 건 많아야 몇 퍼센트예요. 돈 대부분은 긴 대화가 쌓아 온 기록을 다시 읽는 데 나가거든요.</p>
+      </div>
+
+      <figure class="fig" aria-labelledby="f2-title">
+        <p class="fig-title" id="f2-title">그림 2. 비용 비중 <span>· API 단가로 가중</span></p>
+        <div class="pair">
+          <div><p class="n">2.8%</p><p>대화마다 처음 다섯 호출</p></div>
+          <div><p class="n">대부분</p><p>맥락이 그 대화 첫 호출의 두 배를 넘은 뒤의 호출</p></div>
+        </div>
+        <figcaption>같은 대화 60개. 두 묶음을 합쳐도 대화 전체는 아니에요. 그 사이의 호출이 나머지를 차지해요.</figcaption>
+      </figure>
+
+      <div class="prose">
+        <h2>무엇이 맥락을 키우나요</h2>
+        <p>다음으로 호출마다 늘어난 양(다음 호출의 맥락에서 이번 호출의 맥락을 뺀 값)을 이번 호출이 쓴 도구 몫으로 돌렸어요. Bash 명령이 절반을 조금 넘어요. Bash 호출 5,129번이 한 번에 평균 2,162토큰씩 더했어요. 명령 출력은 대화에 남아서, 그 뒤의 모든 호출이 다시 읽어요.</p>
+      </div>
+
+      <figure class="fig" aria-labelledby="f3-title">
+        <p class="fig-title" id="f3-title">그림 3. 바로 앞에서 쓴 도구별 맥락 증가 <span>· 늘어난 21.0M 토큰 중 비중</span></p>
+        <div class="bars">
+          <span class="k">Bash</span><span class="bar is-focus"><i style="--v:100%"></i></span><span class="v">52.8%</span>
+          <span class="k">도구 없음 / 새 프롬프트</span><span class="bar"><i style="--v:18.94%"></i></span><span class="v">10.0%</span>
+          <span class="k">Read</span><span class="bar"><i style="--v:18.75%"></i></span><span class="v">9.9%</span>
+          <span class="k">Write</span><span class="bar"><i style="--v:14.39%"></i></span><span class="v">7.6%</span>
+          <span class="k">도구 여러 개</span><span class="bar"><i style="--v:8.9%"></i></span><span class="v">4.7%</span>
+          <span class="k">Edit</span><span class="bar"><i style="--v:6.82%"></i></span><span class="v">3.6%</span>
+          <span class="k">브라우저 도구</span><span class="bar"><i style="--v:5.87%"></i></span><span class="v">3.1%</span>
+          <span class="k">사용자에게 질문</span><span class="bar"><i style="--v:5.49%"></i></span><span class="v">2.9%</span>
+          <span class="k">Agent</span><span class="bar"><i style="--v:2.84%"></i></span><span class="v">1.5%</span>
+        </div>
+        <figcaption>같은 대화 60개. M은 백만 단위예요. 늘어난 양을 바로 앞 호출의 도구 몫으로 돌렸기 때문에, 훅(정해진 때에 자동으로 도는 스크립트)이 넣은 글과 시스템 알림도 섞여 있어요. 작은 항목은 뺐기 때문에 막대를 합치면 96.1%예요. 호출 사이에 맥락이 줄어든 적이 32번 있었어요(압축 등).</figcaption>
+      </figure>
+
+      <div class="prose">
+        <h2>언제 새 대화가 더 쌌을까요?</h2>
+        <p>새 대화로 넘어가는 데도 비용이 들어요. 누군가 인계서를 써야 하고, 그러려면 긴 맥락을 몇 번 더 읽어야 해요. 새 대화도 자리를 잡는 데 호출이 몇 번 필요하고요. 그래서 이후 대화 50개(2026-10-01부터, 호출 20번 이상, 첫 압축 전까지)를 규칙 하나를 넣어 기록 위에서 다시 계산했어요. 호출의 맥락이 기준선을 넘으면 거기서 인계서를 쓰고 새 대화에서 이어 가는 규칙이에요.</p>
+        <ul>
+          <li><strong>인계서 쓰기</strong>는 그 시점의 맥락을 여섯 번 읽는 비용에 고정 비용을 더했어요. 230K에서 쓰면 $0.69가 들도록 맞췄는데, 우리가 한 <a href="https://github.com/sulabo/baton/blob/main/docs/research/compact-vs-handoff.md">인계서와 <code>/compact</code>(대화를 요약해 줄이는 Claude Code 명령) 비교 실험</a>(영어)에서 인계서 쓰기에 든 비용과 같아요.</li>
+          <li><strong>새 대화</strong>는 원래 대화의 첫 맥락에 4,000토큰짜리 인계서를 더한 채로 시작해요. 자리를 잡는 데 호출 3번이 들고, 그다음엔 같은 일을 같은 순서로 해요.</li>
+          <li><strong>단가 두 벌</strong>로 계산했어요. 캐시 읽기를 얼마로 치느냐에 따라 답이 달라지거든요. 하나는 우리 실험 결과에 맞춘 단가(100만 토큰당 캐시 읽기 $0.201, 1시간 캐시 쓰기 $8.00)이고, 다른 하나는 표준 단가 비율(캐시 읽기 $0.396, 5분 캐시 쓰기 $4.95)이에요.</li>
+        </ul>
+      </div>
+
+      <figure class="fig" aria-labelledby="t1-title">
+        <p class="fig-title" id="t1-title">표 1. 새 대화로 넘어가는 편이 더 쌌을 대화 <span>· 대화당 이득 중앙값과 함께</span></p>
+        <div class="table-wrap"><table>
+          <thead><tr><th scope="col">기준선(호출 한 번의 맥락)</th><th scope="col">그 크기까지 간 대화</th><th scope="col">더 쌌던 비율, 실험 단가</th><th scope="col">더 쌌던 비율, 표준 비율</th></tr></thead>
+          <tbody>
+            <tr><td>150K</td><td>45</td><td>24% <span class="d">(−$1.05)</span></td><td>51% <span class="d">(+$0.07)</span></td></tr>
+            <tr><td>200K</td><td>35</td><td>44% <span class="d">(−$0.53)</span></td><td>62%</td></tr>
+            <tr class="is-focus"><td>250K</td><td>25</td><td>64% <span class="d">(+$1.37)</span></td><td>84% <span class="d">(+$5.63)</span></td></tr>
+            <tr><td>300K</td><td>22</td><td>68% <span class="d">(+$2.33)</span></td><td>82% <span class="d">(+$6.56)</span></td></tr>
+            <tr><td>350K</td><td>19</td><td>84% <span class="d">(+$1.35)</span></td><td>89% <span class="d">(+$4.95)</span></td></tr>
+            <tr><td>400K</td><td>17</td><td>71% <span class="d">(+$0.40)</span></td><td>88% <span class="d">(+$2.27)</span></td></tr>
+            <tr class="is-focus"><td>450K</td><td>15</td><td>60% <span class="d">(+$1.77)</span></td><td>67% <span class="d">(+$5.05)</span></td></tr>
+            <tr><td>500K</td><td>10</td><td>80% <span class="d">(+$3.64)</span></td><td>90% <span class="d">(+$8.54)</span></td></tr>
+          </tbody>
+        </table></div>
+        <figcaption>대화 50개, 2026-10-01 ~ 11-25, 2026-11-25에 계산. 실험 단가의 비율은 첫 계산에서, 대화 수와 표준 비율의 중앙값은 같은 날 다시 계산한 값에서 가져왔어요. 마이너스는 손해예요. 원자료에는 표준 비율의 200K 행 중앙값이 없어요. 같은 날 다시 계산하는 사이 진행 중이던 대화가 길어져서 두 행이 조금 움직였어요(200K: 43% (−$0.65)와 60% (+$1.54), 150K 중앙값: −$1.07). 250K 이상 행은 두 번 다 같았어요. <b>강조한 행</b>은 baton이 기본으로 쓰는 기준선 두 개예요.</figcaption>
+      </figure>
+
+      <div class="prose">
+        <p>150K에서는 실험 단가로 보면 대화 넷 중 셋에서 넘어가는 쪽이 손해였어요. 250K부터는 그 크기까지 간 대화 대부분에서 이득이 나기 시작했어요. 그래서 baton의 첫 기준선이 250K 토큰이에요. 두 번째 기준선 450K는 만든 사람이 1M 토큰 맥락 창(AI가 한 번에 읽을 수 있는 최대 양)이 무거워진다고 느낀 지점인데, 표도 이 값을 뒷받침해요.</p>
+        <p>2026-09-30에 낸 이전 추정은 절약을 35–45%로 봤어요. 인계서를 쓰는 비용을 빼고 계산한 값이라 거둬들였어요.</p>
+
+        <h2>지난 30일에 같은 규칙을 대입하면</h2>
+        <p><code>/cost-check</code>(baton 1.1.1)는 이 계산을 누구든 자기 기록으로 돌려 볼 수 있게 해요. 2026-11-29에 만든 사람의 지난 30일에 돌리자 대화 50개가 나왔고, API 단가로 <strong>$459</strong>였어요. 대화마다 250K 토큰을 넘은 곳에서 새 대화로 넘어갔다면, Claude Code 사용분에 매기는 API 정가로 출력까지 넣어 <strong>계산상 약 15%</strong> 줄어들어요. 캐시 쓰기가 전부 5분 단가이고 출력을 빼면 이론상 최대 약 25%예요. 그 뒤로는 도구가 직접 이 방식으로 계산해요. 정가로, 캐시 쓰기는 기록에 나뉜 대로, 출력까지 넣어서요. 지난 기록으로 한 계산이지, 잰 값이 아니에요.</p>
+        <p>내 기록으로도 돌려 볼 수 있어요. 내 컴퓨터의 기록만 읽고 아무것도 보내지 않아요. Claude Code 안에서 <code>/cost-check</code>를 실행하거나, 저장소를 내려받은 폴더에서 <code>python3 lib/cost_check.py</code>를 실행하면 돼요. 도구가 출력하는 가정은 모두 <a href="https://github.com/sulabo/baton/blob/main/docs/GUIDE.ko.md#비용-점검-지난-30일에-규칙을-대입하면">안내서</a>에 있어요.</p>
+
+        <h2>한계</h2>
+        <ul>
+          <li><strong>한 사람의 대화예요.</strong> Bash 명령이 많은 긴 에이전트 대화들이에요. 짧은 대화로 일하는 사람이라면 맥락이 덜 커질 거예요.</li>
+          <li><strong>도구별 증가는 어림값이에요.</strong> 바로 앞 호출의 도구 몫으로 돌렸기 때문에, 훅이 넣은 글과 시스템 알림도 함께 셌어요.</li>
+          <li><strong>모두 센 건 아니에요.</strong> 서브에이전트 토큰은 모든 계산에서 뺐어요. 표 1의 재계산은 출력 토큰도 뺐고, 일이 성공했는지나 다시 한 일이 있는지는 볼 수 없어요.</li>
+          <li><strong>넘어간 뒤에도 같은 일을 한다고 가정했어요.</strong> 새 대화가 파일을 다시 읽으면 절약은 더 작아져요.</li>
+          <li><strong>1M 토큰 창이었어요.</strong> 이 대화들은 1M 창에서 돌았어요. 200K 창에서는 Claude Code가 250K 전에 대화를 압축해서, 거기서 더 일찍 넘어가는 게 이득인지는 재지 않았어요. 150K에서는 실험 단가로 대개 손해였어요.</li>
+          <li><strong>API 단가이지 청구서가 아니에요.</strong> 구독 요금제는 정액이고, 그 한도가 캐시 읽기를 어떻게 세는지는 공개되지 않았어요.</li>
+        </ul>
+
+        <h2>다음에 할 일</h2>
+        <p>남은 질문은 실제로 얼마나 아끼느냐예요. 계산 대신, 규칙을 켜고 일한 대화에서 같은 비교를 해 봐야 해요.</p>
+
+        <h2>관련 연구</h2>
+        <ul class="refs">
+          <li><a href="https://www.trychroma.com/research/context-rot">Context Rot</a><span>Chroma, 2025. 시험한 모델 전반에서, 대화 전체(약 113K)를 줄 때보다 관련 기록을 약 300토큰으로 추린 프롬프트를 줄 때 답이 더 좋았어요. 긴 맥락은 비쌀 뿐 아니라 답도 나빠질 수 있어요.</span></li>
+          <li><a href="https://www.anthropic.com/research/harness-design-long-running-apps">Harness design for long-running apps</a><span>Anthropic, 2026. 오래 도는 하네스(에이전트를 돌리는 틀)에서 맥락을 비우고, 구조를 갖춘 인계서와 함께 새 에이전트를 띄웠어요. 압축과 달리 "초기화는 깨끗한 출발점을 준다(a reset provides a clean slate)"는 이유였어요. 이후 모델에서는 초기화를 뺐어요.</span></li>
+          <li><a href="https://code.claude.com/docs/en/best-practices">Claude Code best practices</a><span>Anthropic. 서로 관계없는 일 사이에는 <code>/clear</code>를 쓰라고 권해요. 그래야 새 일이 앞 일의 기록 값을 계속 치르지 않거든요.</span></li>
+        </ul>
+
+        <h2>출처</h2>
+        <ul class="refs">
+          <li><a href="https://github.com/sulabo/baton/blob/main/docs/research/LOOP_PLAN.md#L476">토큰이 어디로 가는지, 그리고 넘어갈 지점 다시 세기</a><span>docs/research/LOOP_PLAN.md, 2026-09-30과 2026-11-25 결과.</span></li>
+          <li><a href="https://github.com/sulabo/baton/blob/main/observer/research/split_sim.py">split_sim.py</a><span>표 1과 <code>/cost-check</code>가 쓰는 계산 코드, 테스트 포함.</span></li>
+          <li><a href="https://github.com/sulabo/baton/blob/main/lib/cost_check.py">cost_check.py</a><span><code>/cost-check</code> 명령 코드.</span></li>
+        </ul>
+      </div>
+
+      <p><strong>써 보기.</strong> Claude Code에서 <code>/plugin marketplace add sulabo/baton</code>, 이어서 <code>/plugin install baton@baton</code>을 실행하고 새 대화를 여세요. 무료 오픈소스예요. <a href="../../#install">Codex 설치와 다른 방법 보기</a></p>
+      <nav class="next" aria-label="다른 연구">
+        <a href="../">← 모든 연구</a>
+        <a href="https://github.com/sulabo/baton/blob/main/README.ko.md#baton을-쓰고-달라진-것">README 결과 표 →</a>
+      </nav>
+    </div>
+  </article>
+</main>
+
+<footer class="foot gutter">
+  <p><span>baton</span><a href="../../">홈</a><a href="../">연구</a><a href="https://github.com/sulabo/baton">GitHub</a><a href="https://github.com/sulabo/baton/blob/main/LICENSE">MIT 라이선스</a><a href="mailto:msw0922@gmail.com">연락하기</a></p>
+</footer>
+
+</body>
+</html>

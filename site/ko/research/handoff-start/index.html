@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>인계서로 새 대화 시작하기 — baton 연구</title>
+<meta name="description" content="새 AI 코딩 대화에 한 장짜리 인계서를 건네면, 저장소부터 뒤지는 일이 멈출까요? 실제 사용에서 인계서를 다시 읽은 대화는 설치 전 42개 중 41개, 설치 후 11개 중 3개였어요. 스냅숏 실험에서는 진행 상황을 물을 때 입력 토큰이 43–54% 적었어요.">
+<link rel="canonical" href="https://sulabo.github.io/baton/ko/research/handoff-start/">
+<link rel="alternate" hreflang="en" href="https://sulabo.github.io/baton/research/handoff-start/">
+<link rel="alternate" hreflang="ko" href="https://sulabo.github.io/baton/ko/research/handoff-start/">
+<link rel="alternate" hreflang="x-default" href="https://sulabo.github.io/baton/research/handoff-start/">
+<link rel="icon" href="../../../favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="baton">
+<meta property="og:url" content="https://sulabo.github.io/baton/ko/research/handoff-start/">
+<meta property="og:title" content="인계서로 새 대화 시작하기">
+<meta property="og:description" content="실제 사용에서 인계서를 다시 읽은 대화는 설치 전 42개 중 41개, 설치 후 11개 중 3개였어요. 스냅숏 실험에서는 진행 상황을 물을 때 입력 토큰이 43–54% 적었어요.">
+<meta property="og:image" content="https://sulabo.github.io/baton/og-ko.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zilla+Slab:wght@400;600&family=Hanken+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="../../../research/research.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "인계서로 새 대화 시작하기",
+  "description": "실제 사용에서 인계서를 다시 읽은 대화는 설치 전 42개 중 41개, 설치 후 11개 중 3개였어요. 스냅숏 실험에서는 진행 상황을 물을 때 입력 토큰이 43–54% 적었어요.",
+  "datePublished": "2026-11-30",
+  "dateModified": "2026-11-30",
+  "inLanguage": "ko",
+  "url": "https://sulabo.github.io/baton/ko/research/handoff-start/",
+  "author": { "@type": "Person", "name": "sulabo", "url": "https://github.com/sulabo" },
+  "publisher": { "@type": "Organization", "name": "baton", "url": "https://sulabo.github.io/baton/" },
+  "isPartOf": { "@type": "CollectionPage", "name": "baton 연구", "url": "https://sulabo.github.io/baton/ko/research/" },
+  "isBasedOn": ["https://github.com/sulabo/baton/blob/main/docs/research/LOOP_PLAN.md", "https://github.com/sulabo/baton/blob/main/docs/research/round2-E-ab.md"],
+  "about": ["Claude Code", "대화 인계서", "맥락 주입", "토큰 비용"]
+}
+</script>
+</head>
+<body>
+
+<header class="gutter">
+  <div class="top">
+    <a class="wordmark" href="../../" aria-label="baton 홈"><svg viewBox="0 0 100 50" aria-hidden="true"><path d="M66.87 12.32 C67.41 12.12 67.95 11.93 68.51 11.77 C69.07 11.60 69.64 11.45 70.21 11.33 C70.79 11.20 71.38 11.10 71.98 11.02 C72.58 10.95 73.18 10.89 73.80 10.87 C74.41 10.85 75.03 10.85 75.66 10.89 C76.28 10.93 76.91 11.00 77.54 11.11 C78.16 11.22 78.80 11.36 79.42 11.55 C80.04 11.73 80.66 11.95 81.27 12.21 C81.87 12.47 82.47 12.77 83.05 13.11 C83.63 13.46 84.19 13.84 84.72 14.27 C85.25 14.69 85.77 15.16 86.24 15.66 C86.71 16.16 87.16 16.70 87.56 17.28 C87.95 17.85 88.32 18.46 88.63 19.09 C88.93 19.72 89.20 20.39 89.41 21.07" fill="none" stroke="var(--accent)" stroke-width="8" stroke-linecap="round"/><path d="M89.41 28.93 C89.09 29.98 88.62 31.01 88.06 31.94 C87.51 32.87 86.82 33.74 86.08 34.51 C85.34 35.27 84.49 35.95 83.62 36.53 C82.75 37.10 81.81 37.58 80.86 37.96 C79.92 38.34 78.93 38.61 77.96 38.81 C76.99 39.01 76.00 39.10 75.03 39.13 C74.07 39.17 73.11 39.11 72.18 39.00 C71.25 38.90 70.33 38.71 69.45 38.49 C68.57 38.27 67.71 37.99 66.88 37.68 C66.04 37.37 65.24 37.01 64.47 36.62 C63.69 36.24 62.94 35.82 62.22 35.39 C61.49 34.95 60.79 34.49 60.11 34.01 C59.43 33.54 58.78 33.04 58.14 32.54 C57.50 32.03 56.88 31.51 56.27 30.98 C55.66 30.46 55.07 29.92 54.49 29.38 C53.90 28.84 53.33 28.29 52.77 27.74 C52.20 27.19 51.64 26.64 51.08 26.08 C50.53 25.53 49.97 24.97 49.42 24.42 C48.86 23.86 48.30 23.31 47.74 22.75 C47.18 22.20 46.61 21.65 46.03 21.11 C45.46 20.57 44.87 20.02 44.27 19.49 C43.67 18.96 43.06 18.44 42.43 17.92 C41.80 17.41 41.16 16.91 40.49 16.42 C39.83 15.94 39.14 15.46 38.43 15.01 C37.72 14.56 36.99 14.13 36.23 13.73 C35.46 13.33 34.68 12.95 33.86 12.62 C33.05 12.28 32.21 11.97 31.34 11.72 C30.47 11.47 29.57 11.26 28.66 11.11 C27.74 10.97 26.79 10.87 25.83 10.86 C24.88 10.85 23.90 10.90 22.92 11.04 C21.95 11.18 20.96 11.40 20.00 11.73 C19.04 12.05 18.08 12.46 17.18 12.98 C16.28 13.50 15.40 14.12 14.62 14.83 C13.83 15.53 13.09 16.35 12.47 17.24 C11.85 18.12 11.31 19.11 10.92 20.13 C10.53 21.14 10.24 22.25 10.10 23.34 C9.97 24.43 9.97 25.57 10.10 26.66 C10.24 27.75 10.52 28.86 10.92 29.87 C11.31 30.89 11.85 31.88 12.47 32.76 C13.09 33.65 13.83 34.46 14.61 35.17 C15.40 35.88 16.28 36.50 17.18 37.02 C18.08 37.54 19.04 37.95 20.00 38.27 C20.96 38.60 21.95 38.82 22.92 38.96 C23.89 39.10 24.88 39.15 25.83 39.14 C26.79 39.13 27.74 39.03 28.65 38.89 C29.57 38.74 30.47 38.53 31.34 38.28 C32.21 38.03 33.05 37.72 33.86 37.38 C34.68 37.05 35.46 36.67 36.23 36.27 C36.99 35.87 37.72 35.44 38.43 34.99 C39.14 34.54 39.82 34.06 40.49 33.58 C41.16 33.09 41.80 32.59 42.43 32.08 C43.06 31.56 43.67 31.04 44.27 30.51 C44.87 29.98 45.45 29.43 46.03 28.89 C46.61 28.35 47.18 27.80 47.74 27.25 C48.30 26.69 48.86 26.14 49.42 25.58 C49.97 25.03 50.53 24.47 51.08 23.92 C51.64 23.36 52.20 22.81 52.77 22.26 C53.33 21.71 53.90 21.16 54.49 20.62 C55.07 20.08 55.66 19.54 56.27 19.02 C56.88 18.49 57.50 17.97 58.14 17.47 C58.78 16.96 59.43 16.46 60.11 15.99 C60.79 15.51 61.49 15.05 62.22 14.61 C62.94 14.18 63.69 13.76 64.47 13.38 C65.24 12.99 66.04 12.63 66.87 12.32" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>baton</a>
+    <span class="top-links"><a class="top-link" href="../../../research/handoff-start/" hreflang="en" lang="en">English</a><a class="top-link" href="https://github.com/sulabo/baton">GitHub</a></span>
+  </div>
+</header>
+
+<main class="gutter">
+  <article>
+    <div class="col report-head">
+      <p class="crumb"><a href="../">연구</a> · 인계서</p>
+      <h1>인계서로 새 대화 시작하기</h1>
+      <p class="dek">새 대화를 열고 어디까지 했는지 물으면, AI는 답하기 전에 보통 저장소를 뒤지고 지난 인계서(다음 대화에 넘기는 한 장짜리 메모)를 다시 읽어요. 처음부터 인계서를 눈앞에 놓아 주면 그 일이 멈추는지, 스냅숏 실험과 만든 사람의 실제 사용에서 확인했어요.</p>
+      <p class="meta"><span><b>발행</b> <time datetime="2026-11-30">2026-11-30</time></span><span><b>데이터</b> 스냅숏 실험, <span class="nw">2026년 9월</span>; 실제 사용, <span class="nw">2026-08-31 ~ 11-20</span></span></p>
+    </div>
+
+    <div class="col">
+      <section class="summary" aria-labelledby="sum-title">
+        <h2 id="sum-title">요약</h2>
+        <ul>
+          <li>만든 사람의 실제 사용에서, "이어서"라고 하거나 진행 상황을 물으며 시작한 뒤 호출(AI 모델에 한 번 요청하는 것) 5번 안에 <code>HANDOFF.md</code>를 다시 읽은 대화는 설치 전 <strong>42개 중 41개</strong>에서 설치 후 <strong>11개 중 3개</strong>가 됐어요. 대화 11개로는 크기는 말할 수 없고 방향만 보여요.</li>
+          <li>스냅숏 실험(저장소 사본을 실행마다 같은 상태로 되돌려 돌린 실험)에서는 인계서를 넣었을 때 진행 상황 질문의 입력 토큰이 저장소 세 곳 모두에서 <strong>43–54% 적었어요</strong>. 토큰은 AI가 글을 읽는 단위예요. 대화 하나에 걸린 턴(AI가 한 차례 응답하는 것)도 중앙값으로 5–6번에서 3번이 됐어요.</li>
+          <li>짧은 요약 카드로는 같은 효과가 나지 않았어요. 카드를 넣었을 때 AI는 5번 중 5번 모두 인계서를 열었고, 한 장 전체를 넣었을 때는 5번 중 0번이었어요. 그래서 baton은 한 장 전체를 넣어요.</li>
+          <li>관계없는 일에서는 인계서가 비용만 늘렸어요(저장소 한 곳에서 5번 실행, 입력 토큰 약 <strong>11% 증가</strong>). 그래서 baton은 이어서 하자고 하거나 진행 상황을 물을 때만 인계서를 넣어요.</li>
+          <li>실제 사용에서는 토큰이 줄지 않았어요. 같은 몇 주 동안 대화마다 늘 들어가는 고정 맥락(AI가 시작부터 읽는 글)이 커졌고, baton이 같은 인계서를 너무 자주 다시 넣었거든요.</li>
+        </ul>
+      </section>
+
+      <div class="prose">
+        <h2>물은 것</h2>
+        <p>새 대화는 싸지만, 아무것도 모르는 채로 시작해요. "어디까지 했지?"라고 물으면 AI는 <code>git status</code>와 <code>git log</code>를 돌리고, 폴더 목록을 보고, 인계서 파일을 열고, 거기 적힌 소스 파일을 읽어요. 일을 시작하기도 전에 호출이 여러 번 들고, 호출마다 앞의 내용을 전부 다시 읽어요.</p>
+        <p>baton은 인계서를 처음부터 건네는 쪽을 택했어요. 프롬프트가 이어서 하자거나 진행 상황을 물으면, 프롬프트 훅(프롬프트를 보낼 때 자동으로 도는 스크립트)이 <code>HANDOFF.md</code> 전체를 맥락에 넣어요. 궁금한 건 그다음이에요. AI가 그걸 믿고 바로 일을 시작할까요, 아니면 어차피 전부 다시 읽을까요?</p>
+
+        <h2>카드에 담기지 않는 것</h2>
+        <p>처음 설계는 목표, 관련 파일, 실패한 접근법만 담은 약 3 KB짜리 작은 카드였어요. 이 카드를 한 장 전체와 스냅숏 실험으로 비교했어요. 원격 저장소가 없는 사본을 실행마다 되돌리고, 첫 프롬프트는 똑같이("핸드오프 읽고 이어서 해줘"), 턴은 많아야 6번, 조건마다 5번 실행했어요.</p>
+      </div>
+
+      <figure class="fig" aria-labelledby="t1-title">
+        <p class="fig-title" id="t1-title">표 1. 처음에 넣은 것과, AI가 첫 5턴에 읽은 것</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th scope="col">처음에 넣은 것</th><th scope="col">크기</th><th scope="col">읽은 파일(중앙값)</th><th scope="col">인계서 다시 읽음</th><th scope="col">턴(중앙값)</th><th scope="col">대화당 비용(평균)</th></tr></thead>
+          <tbody>
+            <tr><td>없음</td><td><span class="d">—</span></td><td>4</td><td>5번 중 5번</td><td>6</td><td>$1.00</td></tr>
+            <tr><td>카드(3개 절)</td><td>2,755 B</td><td>5</td><td>5번 중 5번</td><td>6</td><td>$1.05</td></tr>
+            <tr><td>카드(4개 절)</td><td>4,054 B</td><td>3</td><td>5번 중 5번</td><td>5</td><td>$0.88</td></tr>
+            <tr class="is-focus"><td>인계서 전체</td><td>12,187 B</td><td>1</td><td>5번 중 0번</td><td>4</td><td>$0.68</td></tr>
+          </tbody>
+        </table></div>
+        <figcaption>비공개 문서 저장소의 스냅숏, 2026년 9월, 행마다 5번 실행, 턴은 많아야 6번, 비용은 API 단가 기준. 위 두 행은 번갈아 돌렸고, 아래 두 행은 같은 날 그 뒤에 돌려서 시간에 따른 영향을 배제하지 못했어요. 두 번째 저장소(TypeScript 게임)도 방향이 같았어요. 인계서 없이는 5번 중 5번 다시 읽었고, 한 장 전체를 넣으면 5번 중 0번이었어요. 평균 비용은 $0.50 → $0.44. 4개 절 카드를 넣었을 때 AI는 파일의 일부(앞 60줄)만 읽었어요.</figcaption>
+      </figure>
+
+      <div class="prose">
+        <p>카드가 실패한 이유는 하나예요. 인계서의 다음 행동은 어느 절에든 있을 수 있는 세부 사항을 가리키는데, 절이 정해진 카드는 그게 어느 것인지 알 수 없어요. 그래서 AI는 그걸 찾으려고 파일을 열었어요. 12 KB짜리 한 장 전체에는 그게 다 있었고, AI는 바로 일을 시작했어요.</p>
+
+        <h2>어떤 질문에 도움이 되나요</h2>
+        <p>다음으로 게임 저장소 스냅숏에서 세 가지 프롬프트를 물었어요. 인계서 전체를 처음에 넣은 경우와 넣지 않은 경우를 각각 5번씩 돌렸어요(2026-09-27).</p>
+      </div>
+
+      <figure class="fig" aria-labelledby="t2-title">
+        <p class="fig-title" id="t2-title">표 2. 프롬프트 종류별 대화당 입력 토큰 <span>· 중앙값, 게임 저장소</span></p>
+        <div class="table-wrap"><table>
+          <thead><tr><th scope="col">프롬프트</th><th scope="col">없이</th><th scope="col">인계서와 함께</th><th scope="col">변화</th><th scope="col">턴(중앙값)</th></tr></thead>
+          <tbody>
+            <tr class="is-focus"><td>진행 상황 질문("어디까지 진행됐고, 다음엔 뭘 하지")</td><td>293,495</td><td>160,737</td><td>−45%</td><td>5 → 3</td></tr>
+            <tr><td>"이어서"</td><td>348,967</td><td>359,095</td><td>+3%</td><td>6 → 6</td></tr>
+            <tr><td>관계없는 일(테스트 파일이 무엇을 검사하는지)</td><td>192,547</td><td>213,904</td><td>+11%</td><td>4 → 4</td></tr>
+          </tbody>
+        </table></div>
+        <figcaption>칸마다 5번 실행. "없이"는 진행 상황 질문과 "이어서"에서 5번 중 5번 인계서를 다시 읽었고, "함께"는 5번 중 0번이었어요. 관계없는 일에서는 둘 다 인계서를 읽지 않았으니, 인계서는 그냥 더 얹힌 입력이었어요. 프롬프트는 한국어로 물었어요.</figcaption>
+      </figure>
+
+      <div class="prose">
+        <p>인계서가 제값을 하는 건, 인계서가 없으면 AI가 작업 상태를 찾아 나설 때예요. 바로 진행 상황 질문이죠. 관계없는 일에서는 읽을 거리만 늘어서, baton의 훅은 프롬프트가 이어서 하자거나 진행 상황을 물을 때만 인계서를 넣어요. 훅이 알아보지 못하는 말로 물으면, 그 대화는 baton이 없을 때와 똑같이 흘러가요.</p>
+        <p>이어서 저장소 두 곳에서 진행 상황 질문을 더 반복했어요(조건마다 3번 실행). 세 곳 모두 인계서를 넣었을 때 입력 토큰이 더 적었어요.</p>
+      </div>
+
+      <figure class="fig" aria-labelledby="f1-title">
+        <p class="fig-title" id="f1-title">그림 1. 진행 상황 질문의 입력 토큰 <span>· 대화당 중앙값</span></p>
+        <p class="legend"><span><i class="sw sw-quiet"></i>인계서 없이</span><span><i class="sw"></i>인계서와 함께</span></p>
+        <div class="bars bars-paired">
+          <span class="k">baton 저장소</span><span class="bar"><i style="--v:100%"></i><i class="on" style="--v:46.42%"></i></span><span class="v">−54%</span>
+          <span class="k">게임 저장소</span><span class="bar"><i style="--v:95.31%"></i><i class="on" style="--v:52.2%"></i></span><span class="v">−45%</span>
+          <span class="k">세 번째 저장소</span><span class="bar"><i style="--v:90.63%"></i><i class="on" style="--v:52.08%"></i></span><span class="v">−43%</span>
+        </div>
+        <figcaption>baton 307,929 → 142,947토큰(각 3번 실행), 게임 293,495 → 160,737(각 5번), 세 번째인 비공개 Swift 저장소 279,086 → 160,377(각 3번). 턴 중앙값은 모든 저장소에서 5–6번에서 3번으로 줄었어요. 막대는 0부터 307,929토큰까지 한 눈금을 같이 써요.</figcaption>
+        <details class="numbers">
+          <summary>숫자 보기</summary>
+          <div class="table-wrap"><table>
+            <thead><tr><th scope="col">저장소</th><th scope="col">없이</th><th scope="col">함께</th><th scope="col">턴</th><th scope="col">조건마다 실행 수</th></tr></thead>
+            <tbody>
+              <tr><td>baton</td><td>307,929</td><td>142,947</td><td>6 → 3</td><td>3</td></tr>
+              <tr><td>게임</td><td>293,495</td><td>160,737</td><td>5 → 3</td><td>5</td></tr>
+              <tr><td>세 번째</td><td>279,086</td><td>160,377</td><td>5 → 3</td><td>3</td></tr>
+            </tbody>
+          </table></div>
+        </details>
+      </figure>
+
+      <div class="prose">
+        <p>조건이 하나 있어요. 인계서가 다 들어가야 해요. 한 저장소에서(조건마다 3번 실행) 449줄짜리 인계서를 200줄로 잘라 넣었더니, AI는 3번 중 2번 파일로 돌아갔고 아무것도 넣지 않았을 때보다 입력 토큰을 7% 더 썼어요. baton의 인계서 규칙은 한 장을 200줄 아래로 유지하고, 훅도 9,000자에서 멈춰요.</p>
+
+        <h2>실제 사용에서는</h2>
+        <p>스냅숏 실험은 저장소 하나에서 프롬프트 하나를 되풀이해요. 실제 사용을 보려고 만든 사람의 Claude Code 기록을 읽었어요. 첫 프롬프트가 이어서 하자거나 진행 상황을 물은 대화(baton의 훅이 반응하는 프롬프트)를 골라, AI가 첫 호출 5번 안에 읽기 명령이나 Read 도구로 <code>HANDOFF.md</code>를 열었는지 봤어요. 파일 이름만 말한 건 세지 않았고, 일부만 읽은 건 따로 셌어요.</p>
+      </div>
+
+      <figure class="fig" aria-labelledby="f2-title">
+        <p class="fig-title" id="f2-title">그림 2. 첫 호출 5번 안에 인계서를 다시 읽은 대화</p>
+        <div class="bars">
+          <span class="k">설치 전</span><span class="bar"><i style="--v:97.62%"></i></span><span class="v">42개 중 41개</span>
+          <span class="k">설치 후</span><span class="bar is-focus"><i style="--v:27.27%"></i></span><span class="v">11개 중 3개</span>
+        </div>
+        <figcaption>만든 사람의 대화 중 이어서 하자거나 진행 상황을 물으며 시작한 것. 설치 전: 2026-08-31 ~ 10-04, 41개 중 3개는 파일 일부만 읽었어요. 설치 후: 10-19 ~ 11-20, 3개 중 2개는 일부만 읽었어요. 막대 길이는 대화 비율이에요.</figcaption>
+      </figure>
+
+      <div class="prose">
+        <p>대부분의 대화에서 AI는 더는 파일로 돌아가지 않았어요. 그런데 대화가 싸지지는 않았어요.</p>
+      </div>
+
+      <figure class="fig" aria-labelledby="t3-title">
+        <p class="fig-title" id="t3-title">표 3. 같은 대화, 설치 전과 후 <span>· 주별 중앙값의 범위</span></p>
+        <div class="table-wrap"><table>
+          <thead><tr><th scope="col">측정 항목</th><th scope="col">설치 전</th><th scope="col">설치 후</th></tr></thead>
+          <tbody>
+            <tr><td>첫 호출 5번의 입력 토큰</td><td>339K–404K</td><td>446K–494K</td></tr>
+            <tr><td>첫 호출의 맥락</td><td>61K–71K</td><td>77K–87K</td></tr>
+          </tbody>
+        </table></div>
+        <figcaption>주별 중앙값, 2026-11-20에 측정. K는 천 단위예요. 설치 전: 2026-08-31부터 다섯 주, 설치 후: 10-19부터 다섯 주.</figcaption>
+      </figure>
+
+      <div class="prose">
+        <p>두 가지가 한꺼번에 일어났어요. 먼저 첫 호출 자체가 약 16K 토큰 커졌어요. 모든 대화에 실리는 다른 플러그인과 지침 때문인데, 이건 baton의 효과와 떼어 낼 수 없어요. 다른 하나는 우리 탓이었어요. 2026-10-04부터 11-19까지 baton은 대화 39개에 인계서를 269번 넣었는데, 그중 대화의 첫 프롬프트에 넣은 건 32번뿐이었어요. 나머지는 같은 한 장을 다시 넣은 거예요. 지금 baton은 대화마다 한 번만 넣어요. 이 변화의 효과는 아직 재지 않았어요.</p>
+
+        <h2>한계</h2>
+        <ul>
+          <li><strong>수가 적어요.</strong> 스냅숏 실험은 조건마다 3–5번 돌렸고, 설치 후 표본은 대화 11개예요.</li>
+          <li><strong>한 사람의 기록이에요.</strong> 실제 사용 데이터는 모두 만든 사람의 것이고, 자기 저장소에서 돌린 긴 에이전트 대화예요.</li>
+          <li><strong>지워진 기록이 있어요.</strong> Claude Code는 기본 설정에서 30일이 지난 대화 기록을 지워요. 그래서 설치 전 수치는 다시 셀 수 없어요.</li>
+          <li><strong>표끼리 비용을 비교할 수 없어요.</strong> 표마다 실험의 저장소, 프롬프트, 턴 제한이 달랐어요.</li>
+          <li><strong>다시 읽었는지와 맞게 했는지는 달라요.</strong> 이 숫자는 AI가 파일로 돌아갔는지를 말할 뿐, 일을 제대로 했는지는 말하지 않아요.</li>
+        </ul>
+
+        <h2>다음에 할 일</h2>
+        <p>인계서가 대화마다 한 번만 들어가는 지금, 실제 사용을 다시 잴 계획이에요. 방향뿐 아니라 크기도 말할 수 있을 만큼 대화를 모아서요.</p>
+
+        <h2>출처</h2>
+        <ul class="refs">
+          <li><a href="https://github.com/sulabo/baton/blob/main/docs/research/round2-E-ab.md">한 장 전체와 요약 카드 비교</a><span>docs/research/round2-E-ab.md.</span></li>
+          <li><a href="https://github.com/sulabo/baton/blob/main/docs/research/LOOP_PLAN.md#L97">스냅숏 루프 1–3과 실제 사용 기준선</a><span>docs/research/LOOP_PLAN.md.</span></li>
+          <li><a href="https://github.com/sulabo/baton/blob/main/docs/GUIDE.ko.md#지금까지-잰-것">지금까지 잰 것</a><span>docs/GUIDE.ko.md. 실제 사용 수치와, 같은 인계서를 거듭 넣은 문제를 담았어요.</span></li>
+          <li><a href="https://github.com/sulabo/baton/blob/main/observer/research/usage_week.py">usage_week.py</a><span>실제 사용 숫자를 센 코드, 테스트 포함.</span></li>
+        </ul>
+      </div>
+
+      <p><strong>써 보기.</strong> Claude Code에서 <code>/plugin marketplace add sulabo/baton</code>, 이어서 <code>/plugin install baton@baton</code>을 실행하고 새 대화를 여세요. 무료 오픈소스예요. <a href="../../#install">Codex 설치와 다른 방법 보기</a></p>
+      <nav class="next" aria-label="다른 연구">
+        <a href="../">← 모든 연구</a>
+        <a href="../handoff-vs-compact/">인계서와 /compact →</a>
+      </nav>
+    </div>
+  </article>
+</main>
+
+<footer class="foot gutter">
+  <p><span>baton</span><a href="../../">홈</a><a href="../">연구</a><a href="https://github.com/sulabo/baton">GitHub</a><a href="https://github.com/sulabo/baton/blob/main/LICENSE">MIT 라이선스</a><a href="mailto:msw0922@gmail.com">연락하기</a></p>
+</footer>
+
+</body>
+</html>
