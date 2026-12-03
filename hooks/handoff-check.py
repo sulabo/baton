@@ -210,14 +210,14 @@ def blocked_file(sid):
 
 def prune_seen(sid, days=30):
     """days일 넘게 안 건드린 대화의 상태를 지운다 — 저장 검사 기억 폴더(handoff-seen/<sid>)와 맥락 문턱 상태(split/<sid>.json,
-    hooks/split-notice.py state_path). 대화마다 하나씩 남는다(리뷰 11-26, drift 캐시가 오래된 파일을 지우는 것과 같은 방식).
+    hooks/split-notice.py state_path), 상태 줄 게이지의 첫 호출 맥락(gauge/<sid>, lib/gauge.py). 대화마다 하나씩 남는다(리뷰 11-26, drift 캐시가 오래된 파일을 지우는 것과 같은 방식).
     부른 대화(sid)의 것은 지우지 않고 수정 시각을 지금으로 당긴다 — 30일 넘게 열어 둔 창이 자기 Stop이나 다른 창의 Stop에 기억을 잃지
     않게(1.0.2는 인계서를 안 쓴 채 30일 넘게 열어 둔 창의 기억도 지웠다). Stop마다 돈다(폴더 목록 두 번). 실패는 넘긴다.
     ponytail: 턴을 한 번도 끝내지 않고(Stop 없이) 30일 넘게 둔 창은 다른 창의 Stop이 지운다 — 그 창은 인계서를 처음 보는 것처럼 다시
     보고(기억만 하거나 검사), 알린 맥락 문턱을 한 번 더 물을 수 있다."""
     import shutil  # Stop에서만 — Bash 빠른 길이 불러오지 않게
     cut = time.time() - days * 86400
-    for kind, ext in (("handoff-seen", ""), ("split", ".json")):
+    for kind, ext in (("handoff-seen", ""), ("split", ".json"), ("gauge", "")):
         try:
             entries = list(os.scandir(os.path.join(runlog.cache_dir(), kind)))
         except OSError:

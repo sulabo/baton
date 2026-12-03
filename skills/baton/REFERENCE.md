@@ -253,6 +253,21 @@ the person removed, and the dropped-lines warning (save-time check and the gate'
 memory can miss a deletion (for example when `BATON_HANDOFF_CHECK=off`, or when the person edited during the agent's
 turn), so on this path the skill changes nothing for any warning: the person saw the draft and confirmed it.
 
+## Context gauge
+
+`/baton-gauge` (`lib/gauge.py`) is a status line, not a hook: it never asks for a handoff. It shows the context as a
+% of the session's window (Claude Code's `used_percentage`, which counts input tokens) when Claude Code compacts at
+that window. Since 2.1.334 a 1M-window model compacts at about 367K by default. The compact window comes from
+`CLAUDE_CODE_AUTO_COMPACT_WINDOW`, then `autoCompactWindow`, else 400K for a 1M window (`/autocompact` isn't
+readable); when it is smaller than the model's window, the gauge shows tokens and the room left until compaction
+(window − 33K, an estimate) instead of the %. It also shows, as an estimate, the tokens each call would read less after a handoff now: context now − (first-call context + 4K for the handoff). At or below
+first call + 24K (`MIN_GAIN`, the same rule as the Stop hook) it says there is nothing to gain yet instead of a number.
+It says "per call (est.)", never money saved. Only at 250K and up (`CLAIM_MIN`), and only with a 1M compact window (the recount is of sessions that ran close to
+970K), does it add that a new conversation is
+usually cheaper by the author's recount; below that it makes no cost claim. With a 200K window the Stop hook's 250K
+rule never fires, so the gauge's % is the only size signal there. If the user asks whether to hand off, the gauge's
+line is the number to use; the decision stays theirs. Off: `BATON_GAUGE=off`.
+
 ## Promotion stops at a proposal
 
 The value of a decision record is not "what was decided" but **"why, and what was rejected"**. The rejected
