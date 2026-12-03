@@ -434,7 +434,8 @@ class ObserveLogTest(unittest.TestCase):
         self.assertGreater(rec["acted"].pop("concept_index"), 0)  # 개념 색인은 기본 켬 — 세션 첫 프롬프트에 넣은 글자 수
         self.assertEqual(rec["acted"], {"handoff_lines": 2, "handoff_total": 2, "handoff_days": None,  # 작성일·git 없음 — 못 셈
                                         "handoff_commits_after": None, "handoff_skip": None,
-                                        "concept": None, "concept_index_skip": None})  # 개념 절 주입은 기본 끔 — 관찰만
+                                        "concept": None, "concept_index_skip": None,
+                                        "handoff_pointer": None})  # 개념 절 주입은 기본 끔 — 관찰만
         self.assertNotIn("이어서 세이브 고쳐줘", json.dumps(rec, ensure_ascii=False))  # 프롬프트 원문은 남기지 않는다(맞은 규칙 어휘만)
 
     def test_log_is_private_and_surrogate_prompt_still_logged(self):
