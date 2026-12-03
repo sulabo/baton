@@ -714,9 +714,10 @@ class EnglishInjectTest(unittest.TestCase):
             ctx = self.run_hook(root, "where were we?", BATON_LANG="en")
             head, fresh, blank, first = ctx.splitlines()[:4]
             self.assertEqual(head, "[baton] Below is this repo's full HANDOFF.md, injected because the prompt asks about handoff "
-                                   "or progress. No need to reopen it. It was written earlier: treat it as a hypothesis, check "
-                                   "the one or two claims the next step depends on, then continue with the next action. For Owner "
-                                   "decisions, use the recommended default if reversible; ask only about irreversible ones.")
+                                   "or progress. No need to reopen it. It is a hypothesis from when it was written: check the "
+                                   "claims the next step depends on. Next actions are not requests: do them only if asked to "
+                                   "continue, else do just what was asked. Owner decisions: default if reversible; ask only if "
+                                   "irreversible.")
             self.assertRegex(fresh, r"^\[baton\] This handoff is as of 2020-01-01 \(\d+ days ago, date in its first line\)\. "
                                     r"2 commits since then are not in it — start with `git log --oneline -2 -- \.`\. "
                                     r"\d+ days have passed — first check that the next step still holds\.$")
@@ -887,11 +888,10 @@ class HandoffPointerTest(unittest.TestCase):
         self.assertIn("HANDOFF.md가 있다", self.run_hook(self.root, "README 고쳐줘", **self.d).stdout)  # 위 셋은 기억을 남기지 않았다
 
     def test_english(self):
-        import datetime
-        day = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
+        day = "2020-01-02"  # 고정 날짜 — "어제"를 계산하면 자정 근처에 훅과 테스트의 날짜가 어긋난다
         self.write(self.root, "HANDOFF.md", f"# Session Handoff (written: {day})\nnext\n")
         r = self.run_hook(self.root, "keep going on the migration", {"BATON_LANG": "en"}, **self.d)
-        self.assertIn(f"This repo has a session handoff, HANDOFF.md (written {day}, 1 day ago). If this message continues", r.stdout)
+        self.assertRegex(r.stdout, rf"This repo has a session handoff, HANDOFF\.md \(written {day}, \d+ days ago\)\. If this message continues")
 
 
 if __name__ == "__main__":
