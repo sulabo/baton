@@ -146,7 +146,7 @@ cd 내-저장소-경로
 
 ## 맥락 게이지: 지금 대화가 얼마나 찼나요
 
-`/baton-gauge`는 Claude Code 상태 줄에 한 줄을 더해요. 쓸 설정을 먼저 보여 주고, 예라고 하면 그때만 `~/.claude/settings.json`에 써요. 이미 쓰는 상태 줄은 그대로 두고 게이지를 다음 줄에 붙여요.
+`/baton-gauge`는 Claude Code 상태 줄에 한 줄을 더해요. 쓸 설정을 먼저 보여 주고, 예라고 하면 그때만 `~/.claude/settings.json`(`CLAUDE_CONFIG_DIR`를 정했으면 그 폴더의 `settings.json`)에 써요. 이미 쓰는 상태 줄은 그대로 두고 게이지를 다음 줄에 붙여요.
 
 | 보이는 것 | 예 | 셈 |
 |---|---|---|

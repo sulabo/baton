@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """/baton-gauge — 맥락 게이지(lib/gauge.py)를 Claude Code 상태 줄로 켜는 설정을 보여 주고, 사용자가 예라고 한 뒤에만 쓴다.
 
-  gauge_setup.py         읽기만 한다: 사용자 설정 파일(~/.claude/settings.json)의 지금 statusLine과, 쓸 statusLine을 그대로 보인다
+  gauge_setup.py         읽기만 한다: 사용자 설정 파일(<설정 폴더>/settings.json — 설정 폴더는 CLAUDE_CONFIG_DIR, 없으면 ~/.claude)의 지금 statusLine과, 쓸 statusLine을 그대로 보인다
   gauge_setup.py apply   그 statusLine을 사용자 설정 파일에 쓴다. /baton-gauge는 AskUserQuestion으로 예를 받은 뒤에만 부른다
 
 플러그인은 상태 줄을 스스로 켤 수 없고(상태 줄 문서에 그런 길이 없다), 상태 줄 명령에는 ${CLAUDE_PLUGIN_ROOT}가 없으며, 설치본은
-~/.claude/plugins/cache/<마켓>/baton/<버전>/에 있어 업데이트마다 버전 폴더가 바뀐다(2026-12-01 확인). 그래서 쓰는 명령(COMMAND)은 그
+<설정 폴더>/plugins/cache/<마켓>/baton/<버전>/에 있어 업데이트마다 버전 폴더가 바뀐다(2026-12-01 확인). 그래서 쓰는 명령(COMMAND)은 그
 아래 gauge.py를 glob으로 찾아 버전이 가장 높은 것(같으면 최근 것)을 돌리고, 하나도 없으면(지운 뒤) 아무것도 내지 않는다.
 이미 다른 statusLine이 있으면 바꿔치지 않고 감싼다: 같은 입력을 원래 명령에 먼저, 게이지에 다음에 준다(줄 둘). 원래 명령이 type
-"command"가 아니면 손대지 않고 손으로 합치는 법만 알린다. 쓰기 전 원래 파일을 settings.json.baton-bak으로 남긴다(되돌리기).
+"command"가 아니면 손대지 않고 손으로 합치는 법만 알린다. 쓰기 전 원래 파일을 settings.json.baton-bak으로 남긴다(참고용 — 되돌릴 때는 statusLine만 원래 값으로 돌린다).
 깨진 JSON·객체가 아닌 파일은 덮어쓰지 않는다. 임시 파일에 쓴 뒤 바꿔치기, 권한은 원래 파일 그대로(새 파일은 600).
 """
 import json, os, shutil, sys, tempfile
@@ -16,17 +16,19 @@ import json, os, shutil, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config, i18n
 
-PATTERN = "~/.claude/plugins/cache/*/baton/*/lib/gauge.py"
+PATTERN = "plugins/cache/*/baton/*/lib/gauge.py"  # 설정 폴더(CLAUDE_CONFIG_DIR, 없으면 ~/.claude) 아래
 MARK = "baton/*/lib/gauge.py"  # 이미 켰는지 — 설정의 명령에 이 글자가 있으면 다시 쓰지 않는다
-# 버전 폴더 이름의 숫자 묶음(1.1.1 → [1, 1, 1])으로 정렬하고 같으면 고친 시각으로. 셸이 해석하는 글자($·`·\·!)는 쓰지 않는다
-COMMAND = ("python3 -c \"import glob,os,re,sys;"
-           f"g=glob.glob(os.path.expanduser('{PATTERN}'));"
+# 버전 폴더 이름의 숫자 묶음(1.1.1 → [1, 1, 1])으로 정렬하고 같으면 고친 시각으로. 셸이 해석하는 글자($·`·\·!)는 쓰지 않는다.
+# -I: 작업 폴더의 glob.py·re.py나 PYTHON* 환경변수가 끼어들지 않게(3.9도 되는 격리 옵션). 설정 폴더는 상태 줄이 돌 때 환경변수에서 읽는다
+COMMAND = ("python3 -I -c \"import glob,os,re,sys;"
+           "c=os.environ.get('CLAUDE_CONFIG_DIR') or os.path.expanduser('~/.claude');"
+           f"g=glob.glob(os.path.join(glob.escape(c),'{PATTERN}'));"
            "g.sort(key=lambda p:([int(x) for x in re.findall('[0-9]+',p.split(os.sep)[-3])],os.path.getmtime(p)));"
            "g and os.execv(sys.executable,[sys.executable,g[-1]])\"")
 
 
 def settings_path():
-    return os.path.join(os.path.expanduser("~"), ".claude", "settings.json")
+    return os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"), "settings.json")
 
 
 def wrap(old_cmd):
@@ -153,11 +155,15 @@ def main(argv):
     print(t(f"[baton-gauge] {p}에 statusLine을 썼다" + (" (원래 명령을 감쌈)." if state == "wrap" else "."),
             f"[baton-gauge] Wrote statusLine to {p}" + (" (wrapping your command)." if state == "wrap" else ".")))
     print(snippet)
-    if bak:
-        print(t(f"되돌리기: {bak}을 {p}로 되돌려 놓는다(원래 파일 그대로).",
-                f"To undo: copy {bak} back to {p} (the file as it was)."))
+    # 백업 파일을 통째로 되돌리면 그 사이 바뀐 다른 설정까지 지워진다 — statusLine만 원래 값으로
+    if old is None:
+        print(t(f"되돌리기: {p}에서 statusLine만 지운다.", f"To undo: delete only statusLine from {p}."))
     else:
-        print(t(f"되돌리기: {p}에서 statusLine을 지운다.", f"To undo: delete statusLine from {p}."))
+        print(t(f"되돌리기: {p}의 statusLine만 이 원래 값으로 되돌린다: ", f"To undo: set only statusLine in {p} back to its original value: ")
+              + json.dumps(old, ensure_ascii=False))
+    if bak:
+        print(t(f"쓰기 전 파일 전체는 {bak}에 있다. 통째로 되돌려 놓으면 그 뒤에 바뀐 다른 설정도 지워진다.",
+                f"The whole file as it was is in {bak}. Copying it back would also undo any other settings changed since."))
     print(t("끄기만 하려면 BATON_GAUGE=off. 상태 줄이 안 보이면 새 대화를 연다.",
             "To just turn it off, set BATON_GAUGE=off. If the status line doesn't show, start a new conversation."))
 

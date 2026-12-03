@@ -182,23 +182,27 @@ class GaugeSetupTest(unittest.TestCase):
         with open(self.settings, encoding="utf-8") as f:
             return json.load(f)
 
-    def setup(self, *args, lang="en"):
+    def setup(self, *args, lang="en", env=None):
         e = os.environ.copy()
+        e.pop("CLAUDE_CONFIG_DIR", None)  # 실제 설정 폴더를 읽지 않게
         e.update({"HOME": self.home, "BATON_LANG": lang, "XDG_CONFIG_HOME": os.path.join(self.home, "config"),
                   "CLAUDE_PROJECT_DIR": self.proj})
+        e.update(env or {})
         return subprocess.run([sys.executable, SETUP, *args], capture_output=True, text=True, env=e, timeout=30)
 
-    def install(self, *versions):
+    def install(self, *versions, config_dir=None):
         for v in versions:
-            d = os.path.join(self.home, ".claude", "plugins", "cache", "mkt", "baton", v, "lib")
+            d = os.path.join(config_dir or os.path.join(self.home, ".claude"), "plugins", "cache", "mkt", "baton", v, "lib")
             os.makedirs(d)
             with open(os.path.join(d, "gauge.py"), "w") as f:
                 f.write(f"import sys\nprint('gauge {v}', sys.stdin.read().strip())\n")
 
-    def run_command(self, cmd, stdin='{"a": 1}'):
+    def run_command(self, cmd, stdin='{"a": 1}', env=None, cwd=None):
         e = os.environ.copy()
+        e.pop("CLAUDE_CONFIG_DIR", None)
         e["HOME"] = self.home
-        return subprocess.run(["sh", "-c", cmd], input=stdin, capture_output=True, text=True, env=e, timeout=30)
+        e.update(env or {})
+        return subprocess.run(["sh", "-c", cmd], input=stdin, capture_output=True, text=True, env=e, cwd=cwd, timeout=30)
 
     def test_refuses_to_write_without_apply(self):
         r = self.setup()
@@ -224,7 +228,8 @@ class GaugeSetupTest(unittest.TestCase):
         self.assertEqual(data["statusLine"], {"type": "command", "command": gauge_setup.COMMAND, "padding": 0})
         self.assertEqual(os.stat(self.settings).st_mode & 0o777, 0o644)  # 권한은 그대로
         with open(self.settings + ".baton-bak") as f:
-            self.assertEqual(json.load(f), {"model": "opus", "env": {"X": "1"}})  # 되돌리기용 원본
+            self.assertEqual(json.load(f), {"model": "opus", "env": {"X": "1"}})  # 쓰기 전 원본
+        self.assertIn("statusLine만 지운다", r.stdout)  # 되돌리기는 statusLine만 — 백업을 통째로 되돌리라고 하지 않는다
         r = self.setup("apply")
         self.assertIn("already on", r.stdout)  # 두 번 감싸지 않는다
 
@@ -236,7 +241,12 @@ class GaugeSetupTest(unittest.TestCase):
     def test_apply_wraps_an_existing_status_line(self):
         self.put({"statusLine": {"type": "command", "command": "read x; echo mine # note", "padding": 2, "refreshInterval": 5}})
         self.assertIn("wraps the current statusLine", self.setup().stdout)
-        self.assertEqual(self.setup("apply").returncode, 0)
+        r = self.setup("apply")
+        self.assertEqual(r.returncode, 0)
+        undo = [x for x in r.stdout.splitlines() if x.startswith("To undo:")]
+        self.assertEqual(len(undo), 1, r.stdout)
+        self.assertIn("set only statusLine", undo[0])  # 그 사이 바뀐 다른 설정은 건드리지 않게 statusLine만
+        self.assertIn('"command": "read x; echo mine # note"', undo[0])  # 원래 값을 그대로 보인다
         sl = self.read()["statusLine"]
         self.assertEqual((sl["padding"], sl["refreshInterval"], sl["type"]), (2, 5, "command"))
         self.assertIn("read x; echo mine # note", sl["command"])
@@ -249,6 +259,29 @@ class GaugeSetupTest(unittest.TestCase):
         self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", ""))  # 설치본이 없으면 아무것도 내지 않는다
         self.install("1.0.9", "1.1.10", "1.1.2")
         self.assertEqual(self.run_command(gauge_setup.COMMAND).stdout.strip(), 'gauge 1.1.10 {"a": 1}')  # 문자열 순이 아니라 버전 순
+
+    def test_command_ignores_modules_in_the_working_folder(self):
+        self.install("1.1.1")
+        work = os.path.join(self.home, "work")
+        os.makedirs(work)
+        for name in ("glob.py", "re.py"):
+            with open(os.path.join(work, name), "w") as f:
+                f.write("print('hijacked')\nraise SystemExit(3)\n")
+        r = self.run_command(gauge_setup.COMMAND, cwd=work)
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, 'gauge 1.1.1 {"a": 1}'), r.stderr)  # 작업 폴더의 glob.py가 대신 돌지 않는다
+
+    def test_follows_claude_config_dir(self):
+        cfg = os.path.join(self.home, "cfg")
+        env = {"CLAUDE_CONFIG_DIR": cfg}
+        r = self.setup("apply", env=env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        with open(os.path.join(cfg, "settings.json")) as f:
+            self.assertEqual(json.load(f)["statusLine"]["command"], gauge_setup.COMMAND)
+        self.assertFalse(os.path.exists(self.settings))  # ~/.claude에는 쓰지 않는다
+        self.install("1.0.1")
+        self.install("1.1.1", config_dir=cfg)
+        self.assertEqual(self.run_command(gauge_setup.COMMAND, env=env).stdout.strip(), 'gauge 1.1.1 {"a": 1}')  # 돌 때 읽는다
+        self.assertEqual(self.run_command(gauge_setup.COMMAND).stdout.strip(), 'gauge 1.0.1 {"a": 1}')  # 없으면 ~/.claude
 
     def test_leaves_broken_or_foreign_settings_alone(self):
         self.put("{ not json")

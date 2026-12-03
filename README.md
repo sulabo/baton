@@ -140,7 +140,7 @@ New in 1.1.1. `/cost-check` reads your Claude Code session logs from the last 30
 
 ## Context gauge: how full this conversation is
 
-`/baton-gauge` adds one line to Claude Code's status line. It shows the setting first and writes `~/.claude/settings.json` only after you say yes. A status line you already have stays, with the gauge on the next line.
+`/baton-gauge` adds one line to Claude Code's status line. It shows the setting first and writes `~/.claude/settings.json` (or `settings.json` in `CLAUDE_CONFIG_DIR`, if you set it) only after you say yes. A status line you already have stays, with the gauge on the next line.
 
 | It shows | Example | How |
 |---|---|---|
