@@ -88,7 +88,7 @@ class RoundTripTest(unittest.TestCase):
             text = fh.read()
         ns = notes.read_dir(vault)
         self.assertEqual(notes.to_concepts_md(ns), text,
-                         "CONCEPTS.md가 노트와 다르다 — python3 lib/notes.py build concepts > CONCEPTS.md")
+                         "CONCEPTS.md가 노트와 다르다 — python3 lib/notes.py build concepts > CONCEPTS.md.new && mv CONCEPTS.md.new CONCEPTS.md")
         self.assertEqual(notes.check(ns), [])
 
     def test_sample_round_trip_and_note_shape(self):
