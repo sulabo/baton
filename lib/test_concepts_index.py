@@ -44,13 +44,40 @@ MAP = """# 지도
 """
 
 
+class CautionTest(unittest.TestCase):
+    """쓰는 순간 착각을 막는 상태 표시 — 낡은 문서·중복 정본·미구현·미결만, 정본 이웃이 있으면 그 개념을 기준으로 적는다."""
+    def one(self, state, neighbors="없음", lang="ko"):
+        text = MAP.replace("상태=일치 · 확인=2026-11-20(`9cd1928`) · 파일=`src/end.ts`", "상태=%s · 확인=2026-11-20(`9cd1928`) · 파일=`src/end.ts`" % state)
+        text = text.replace("· 이웃=없음 ·", "· 이웃=%s ·" % neighbors)
+        return concepts.index(text, lang=lang).split("\n")[1]
+
+    def test_marks(self):
+        self.assertIn("엔딩 판정 (낡은 문서: 코드가 기준) — ", self.one("낡은 문서"))
+        self.assertIn("엔딩 판정 (낡은 문서: 코드와 개념 2가 기준) — ", self.one("낡은 문서", "개념 2(정본), 개념 3(전제)"))
+        self.assertIn("엔딩 판정 (중복 정본: 개념 2·3이 기준) — ", self.one("중복 정본", "개념 2·3(정본)"))
+        self.assertIn("엔딩 판정 (중복 정본: 어느 쪽이 기준인지 확인) — ", self.one("중복 정본"))
+        self.assertIn("엔딩 판정 (미구현: 문서에만 있음) — ", self.one("미구현"))
+
+    def test_no_mark_for_settled_states(self):
+        for state in ("일치", "해소됨(2026-11-21)", "확인 못 함", ""):
+            self.assertTrue(self.one(state).startswith("1. 엔딩 판정 — "), state)
+
+    def test_english_words_both_ways(self):
+        self.assertIn("(stale doc: the code and concept 2 decide)", self.one("stale doc", "Concept 2(source of truth)", lang="en"))
+        self.assertIn("(two sources of truth: check which one decides)", self.one("중복 정본", lang="en"))
+
+    def test_mark_survives_shrinking(self):
+        out = concepts.index(MAP.replace("상태=일치", "상태=낡은 문서"), max_chars=len(HEAD) + 120)
+        self.assertIn("(낡은 문서: 코드가 기준)", out)
+
+
 class IndexFormatTest(unittest.TestCase):
     def test_one_line_per_concept_with_summary_and_files(self):
         out = concepts.index(MAP)
         self.assertEqual(out, "\n".join([
             HEAD,
             "1. 엔딩 판정 — 무엇이 결말을 가르는가 · 파일: src/end.ts, src/score.ts, src/a.ts (+2)",  # 제목의 '—' 뒤가 요약
-            "2. 저장 슬롯 · 파일: src/save.ts",  # 제목에 '—'가 없으면 요약 없이 — 요약표의 한 줄 칸('저장 슬롯이 셋이다')은 읽지 않는다
+            "2. 저장 슬롯 (미결: 정해지지 않음) · 파일: src/save.ts",  # 제목에 '—'가 없으면 요약 없이 — 요약표의 한 줄 칸은 읽지 않는다. 미결은 표시
         ]) + "\n")
         self.assertEqual(out, concepts.index(MAP))  # 결정론
 
@@ -109,7 +136,7 @@ class EnglishIndexTest(unittest.TestCase):
         self.assertEqual(concepts.index(EN_MAP, lang="en"), "\n".join([
             EN_HEAD,
             "1. ending rule — what decides the ending · files: src/end.ts, src/score.ts, src/a.ts (+2)",
-            "2. save slots · files: src/save.ts",
+            "2. save slots (undecided: nothing decided yet) · files: src/save.ts",
             "4. rule only",  # 3은 메타 줄에 상태가 없고 요약표 상태가 retired라서 빠진다. 규칙 개념(files=none)은 파일 부분이 없다
         ]) + "\n")
 
@@ -123,8 +150,8 @@ class EnglishIndexTest(unittest.TestCase):
     def test_language_follows_lang_not_the_map(self):
         ko = concepts.index(MAP, lang="en")
         self.assertTrue(ko.startswith(EN_HEAD))
-        self.assertIn("2. 저장 슬롯 · files: src/save.ts\n", ko)
-        self.assertIn("2. save slots · 파일: src/save.ts\n", concepts.index(EN_MAP, lang="ko"))
+        self.assertIn("2. 저장 슬롯 (undecided: nothing decided yet) · files: src/save.ts\n", ko)
+        self.assertIn("2. save slots (미결: 정해지지 않음) · 파일: src/save.ts\n", concepts.index(EN_MAP, lang="ko"))
 
     def test_overflow_line_in_english(self):
         text = "\n".join("## %d. c%d — summary\n- **Meta**: status=agrees · files=`a%d.py`" % (i, i, i) for i in range(1, 60))
@@ -195,7 +222,7 @@ class IndexReviewTest(unittest.TestCase):
     def test_subtitle_needs_spaced_dash_and_retired_needs_first_word(self):
         text = ("## 1. A—B\n- **메타**: 상태=일치\n\n## 2. 둘\n- **메타**: 상태=미결(폐기 검토 중)\n\n"
                 "## 3. 셋\n- **메타**: 상태=retired\n\n## 4. 넷\n- **메타**: 상태=폐기됨(2026-11-01, 합침)\n\n## 5. \n본문\n")
-        self.assertEqual(concepts.index(text).splitlines()[1:], ["1. A—B", "2. 둘"])  # 빈 제목 절도 뺀다
+        self.assertEqual(concepts.index(text).splitlines()[1:], ["1. A—B", "2. 둘 (미결: 정해지지 않음)"])  # 빈 제목 절도 뺀다. 미결은 첫 낱말로 표시
 
     def test_huge_map_is_capped_and_fast(self):
         import time
