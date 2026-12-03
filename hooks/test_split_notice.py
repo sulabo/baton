@@ -63,6 +63,9 @@ class SplitNoticeTest(unittest.TestCase):
         env["BATON_HANDOFF_AUTO"] = "off"  # 알림 문장을 보는 테스트 — 자동 쓰기(묻기)는 AutoSplitTest
         env["CLAUDE_PROJECT_DIR"] = self.root  # 저장소 루트의 HANDOFF.md 형식을 이 임시 폴더에서 본다
         env["BATON_LANG"] = "ko"  # 한국어 알림을 보는 테스트 — 영어는 extra_env로 덮는다
+        env["CLAUDE_CONFIG_DIR"] = os.path.join(self.root, "claude")  # 실제 ~/.claude/settings.json(autoCompactWindow)을 읽지 않는다
+        # 자동 압축 창을 1M으로 되돌린 사용자 — 11-25 문장 그대로. 2.1.334 기본(40만)은 unset=("CLAUDE_CODE_AUTO_COMPACT_WINDOW",)
+        env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] = "1000000"
         if extra_env:
             env.update(extra_env)
         for k in unset:
@@ -699,6 +702,109 @@ class AutoSplitTest(unittest.TestCase):
                                                                      "hook_event_name": "Stop"}),
                            text=True, capture_output=True, env=dict(os.environ, XDG_CACHE_HOME=os.path.join(self.root, "c")))
         self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", ""))  # 두 번 묻지 않게 — 결정은 handoff-check.py
+
+
+class AutoCompactTest(unittest.TestCase):
+    """Claude Code 2.1.334: 1M 창 모델도 기본은 자동 압축 창 40만(약 36만 7천에서 요약). 25만 알림은 곧 요약된다고 함께 알린다(/compact는
+    권하지 않는다). 압축 창을 1M으로 되돌린 사용자는 11-25 문장 그대로. 비용 문장은 12-03 재계산 판정(CLAIM_UNDER_AUTO_COMPACT)을 따른다."""
+    setUp, tearDown, write, run_hook, events = (SplitNoticeTest.setUp, SplitNoticeTest.tearDown, SplitNoticeTest.write,
+                                                SplitNoticeTest.run_hook, SplitNoticeTest.events)
+    run_auto = AutoSplitTest.run_auto
+    DEFAULT = ("CLAUDE_CODE_AUTO_COMPACT_WINDOW",)  # 정하지 않음 — 2.1.334 기본
+
+    def run_default(self, sid="s1", extra_env=None, auto=True):
+        env = dict({"BATON_HANDOFF_AUTO": "on" if auto else "off"}, **(extra_env or {}))
+        stdin = json.dumps({"transcript_path": self.transcript, "session_id": sid, "hook_event_name": "Stop", "cwd": self.root})
+        r = self.run_hook(sid=sid, extra_env=env, raw_stdin=stdin, unset=() if self.DEFAULT[0] in env else self.DEFAULT)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout) if r.stdout.strip() else None
+
+    def settings(self, data):
+        d = os.path.join(self.root, "claude")  # run_hook의 CLAUDE_CONFIG_DIR
+        os.makedirs(d, exist_ok=True)
+        with open(os.path.join(d, "settings.json"), "w") as f:
+            json.dump(data, f)
+
+    def test_default_window_says_the_summary_is_coming(self):
+        self.write([call(76000), WORK, call(260000)])
+        reason = self.run_default()["reason"]
+        self.assertIn('그다음 사용자에게 이 한 줄만 쓰고 턴을 끝낸다: "대화가 25만 토큰을 넘어서 인계서를 남겨 뒀어요. '
+                      '기본 설정이면 36만 7천 토큰쯤에서 대화가 자동으로 요약돼요. 만든 사람의 기록으로 계산하면, 이 크기부터는 새 대화로 '
+                      '넘어가는 쪽이 대개 더 싸요. 하던 일이 끝났다면 새 대화에서 "이어서"라고 해 보세요. ' + DRAFT_KO + '"', reason)
+        self.assertIn("대개 더 싸다. 지금 baton 인계서 스킬(", reason)  # 지시문의 비용 주장도 같은 판정(유지)
+        self.assertIn("/compact는 권하지 않는다.", reason)
+        en = self.run_default(sid="e", extra_env={"BATON_LANG": "en"})["reason"]
+        self.assertIn('"The conversation passed 250K tokens, so I saved a handoff. With default settings, the conversation is summarized '
+                      'automatically at about 367K tokens. By a recount of the author\'s sessions, from this size on, moving to a new '
+                      'conversation is usually cheaper. If you\'re done with the current task, start a new conversation and say '
+                      '"where were we". ' + DRAFT_EN + '"', en)
+        for r in (reason, en):
+            self.assertNotRegex(r.split("Do not suggest /compact.")[-1].split("/compact는 권하지 않는다.")[-1], r"/compact")
+
+    def test_default_window_notice_without_auto_write(self):
+        self.write([call(76000), WORK, call(260000)])
+        note = self.run_default(auto=False)["systemMessage"]
+        self.assertEqual(note.splitlines()[:3], ["[baton] 대화가 25만 토큰을 넘었어요(7만 6천 → 26만 토큰).",
+                                                 "기본 설정이면 36만 7천 토큰쯤에서 대화가 자동으로 요약돼요.",
+                                                 "만든 사람의 기록으로 계산하면, 이 크기부터는 새 대화로 넘어가는 쪽이 대개 더 싸요."])
+        en = self.run_default(sid="e", auto=False, extra_env={"BATON_LANG": "en"})["systemMessage"]
+        self.assertEqual(en.splitlines()[1], "With default settings, the conversation is summarized automatically at about 367K tokens.")
+
+    def test_window_set_back_to_1m_keeps_the_old_line(self):
+        self.write([call(76000), WORK, call(260000)])
+        self.settings({"autoCompactWindow": 1_000_000})
+        reason = self.run_default()["reason"]
+        self.assertIn('"대화가 25만 토큰을 넘어서 인계서를 남겨 뒀어요. 만든 사람의 기록으로 계산하면, 이 크기부터는 새 대화에서 '
+                      '"이어서"라고 하는 쪽이 대개 더 싸요. ' + DRAFT_KO + '"', reason)
+        self.assertNotIn("요약돼요", reason)
+        en = self.run_auto(sid="e", extra_env={"BATON_LANG": "en"})["reason"]  # 환경변수 1M(run_hook 기본)
+        self.assertNotIn("summarized", en)
+        self.assertIn("starting a new conversation and saying \"where were we\" is usually cheaper.", en)
+
+    def test_own_window_follows_the_setting(self):
+        # 직접 정한 창 50만 → 46만 7천에서 요약. 45만도 울린다. 환경변수가 설정보다 먼저(60만 → 56만 7천)
+        self.settings({"autoCompactWindow": 500_000})
+        self.write([call(76000), WORK, call(455000)])
+        self.assertIn("지금 설정이면 46만 7천 토큰쯤에서 대화가 자동으로 요약돼요.", self.run_default()["reason"])
+        out = self.run_default(sid="e", extra_env={"BATON_LANG": "en", "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "600000"})
+        self.assertIn("With your current settings, the conversation is summarized automatically at about 567K tokens.", out["reason"])
+
+    def test_200k_window_is_unchanged(self):
+        # 20만 창은 25만 전에 압축 — 기본 문턱은 울리지 않는다. 낮춘 문턱(15만)은 창을 모르므로 예전 중립 문장 그대로
+        self.write([call(40000), WORK, call(190000)])
+        self.assertIsNone(self.run_default())
+        out = self.run_default(sid="l", extra_env={"BATON_SPLIT_TOKENS": "150000"})["reason"]
+        self.assertIn('"대화가 15만 토큰을 넘어서 인계서를 남겨 뒀어요. 하던 일이 끝났다면 새 대화에서 "이어서"라고 하면 이어 갈 수 있어요. '
+                      + DRAFT_KO + '"', out)
+        self.assertNotIn("요약", out)
+        self.assertNotIn("싸", out)
+
+    def test_dropped_verdict_removes_the_cost_claim_only_under_auto_compact(self):
+        # 판정이 "뺌"이면(CLAIM_UNDER_AUTO_COMPACT=False) 기본 창에서는 비용 문장 없이, 1M으로 되돌린 사용자는 그대로
+        import importlib.util
+        from unittest import mock
+        spec = importlib.util.spec_from_file_location("handoff_check_ac", HOOK)
+        hook = importlib.util.module_from_spec(spec); spec.loader.exec_module(hook)
+        split = hook.split_mod()
+        grown = (250000, 76000, 260000, False)
+        with mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": os.path.join(self.root, "claude")}), \
+                mock.patch.object(split, "CLAIM_UNDER_AUTO_COMPACT", False):
+            os.environ.pop("CLAUDE_CODE_AUTO_COMPACT_WINDOW", None)
+            self.assertEqual(split.user_line("ko", 250000, False, 260000),
+                             '대화가 25만 토큰을 넘어서 인계서를 남겨 뒀어요. 기본 설정이면 36만 7천 토큰쯤에서 대화가 자동으로 요약돼요. '
+                             '하던 일이 끝났다면 새 대화에서 "이어서"라고 해 보세요.')
+            self.assertEqual(split.user_line("en", 250000, False, 260000),
+                             "The conversation passed 250K tokens, so I saved a handoff. With default settings, the conversation is "
+                             "summarized automatically at about 367K tokens. If you're done with the current task, start a new "
+                             "conversation and say \"where were we\".")
+            self.assertEqual(split.notice("ko", *grown).splitlines()[2], "하던 일이 끝났다면 새 대화로 넘어가 보세요.")
+            for lang in ("ko", "en"):
+                reason = hook.auto_reason([], self.root, lang, grown)
+                self.assertNotIn("싸", reason)
+                self.assertNotIn("cheaper", reason)
+            os.environ["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] = "1000000"
+            self.assertIn("대개 더 싸요", split.user_line("ko", 250000, False, 260000))
+            self.assertIn("usually cheaper", hook.auto_reason([], self.root, "en", grown))
 
 
 if __name__ == "__main__":

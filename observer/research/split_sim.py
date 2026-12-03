@@ -4,6 +4,7 @@
    split_sim.py --tokens [150,200,250,...] [--since YYYY-MM-DD] [--min-calls N]   달러 손익, 절대 토큰 문턱
      문턱은 설정 키처럼 토큰 수(250000)로도, 천 단위(250)로도 준다 — 1000 아래 값은 천 단위로 읽는다
      2026-11-25 재계산(docs/research/LOOP_PLAN.md)은 --tokens --since 2026-10-01 --min-calls 20
+   split_sim.py --tokens --compact-at 367000 ...   자동 압축이 그 크기에서 일어난다고 보고 세션을 그 전에서 자른다(2026-12-03)
 
 --tokens(달러 손익, 2026-11-25): 인계서 쓰기 비용을 넣는다 — 끊는 시점 맥락을 WRITE_READS(6)번 캐시 읽기 + 고정분
 (23만 토큰에서 합이 $0.69가 되게 맞춤, docs/research/compact-vs-handoff.md). 새 세션은 첫 맥락+인계서를 한 번 캐시 쓰기,
@@ -123,6 +124,12 @@ def until_compaction(ctxs):
     return ctxs
 
 
+def until_auto_compact(ctxs, at):
+    """맥락이 at을 처음 넘는 호출 전까지(2026-12-03, Claude Code 2.1.334 기본 자동 압축 약 367K).
+    그 호출에서 압축이 일어나 그 뒤는 다른 구간이라고 본다 — 끊은 쪽·안 끊은 쪽 모두 같은 호출까지만 센다."""
+    return next((ctxs[:i] for i, c in enumerate(ctxs) if c > at), ctxs)
+
+
 def sweep(data, thresholds, pr, handoff=4000, reorient=3):
     """문턱(토큰)마다 (넘은 세션 수, 이득 본 비율, 손익 중앙값, 손익 합계, 넘은 뒤 남은 호출 중앙값). 넘은 세션이 3개 미만이면 수만."""
     out = []
@@ -154,12 +161,16 @@ def tokens_arg(v):
 
 def main_tokens(a):
     sessions, _ = u.collect("*", a.since)
-    data = [d for d in (until_compaction(call_contexts(s["file"])) for s in sessions) if len(d) >= a.min_calls]
+    data = [until_compaction(call_contexts(s["file"])) for s in sessions]
+    if a.compact_at:
+        data = [until_auto_compact(d, a.compact_at) for d in data]
+    data = [d for d in data if len(d) >= a.min_calls]
     if not data:
         print("대상 세션 0개 — 조건을 확인한다(0건이 아니라 못 셈일 수 있다)"); return
     print(f"[ESTIMATE] 끊기 손익($) · 세션 {len(data)}개({a.since}~, 호출 {a.min_calls}회 이상, 첫 압축 전까지) · "
           f"첫 호출 맥락 중앙값 {statistics.median(d[0] for d in data) / 1e3:.0f}K · "
-          f"최대 맥락 중앙값 {statistics.median(max(d) for d in data) / 1e3:.0f}K · 인계서 {a.handoff}토큰 · 방향 잡기 {a.reorient}회")
+          f"최대 맥락 중앙값 {statistics.median(max(d) for d in data) / 1e3:.0f}K · 인계서 {a.handoff}토큰 · 방향 잡기 {a.reorient}회"
+          + (f" · 자동 압축 {a.compact_at // 1000}K에서 자름" if a.compact_at else ""))
     for name, pr in PRICES.items():
         print(f"\n[{name}] 읽기 ${pr['read']}/MTok·쓰기 ${pr['write']}/MTok, 인계서 쓰기 = 맥락 {WRITE_READS}번 읽기 + 고정분 "
               f"${fixed_part(pr):.2f}")
@@ -177,6 +188,8 @@ def main(argv):
     p.add_argument("--ratio", type=float, default=2.0)
     p.add_argument("--tokens", nargs="?", type=tokens_arg, const=tokens_arg(SWEEP), default=None,
                    help=f"달러 손익을 절대 문턱(토큰 수, 1000 아래는 천 단위, 쉼표 구분)으로 본다. 값을 빼면 {SWEEP}(천 단위)")
+    p.add_argument("--compact-at", type=int, default=None,
+                   help="--tokens와 함께: 맥락이 이 값(토큰)을 처음 넘는 호출 전에서 세션을 자른다(자동 압축 가정, 예: 367000)")
     p.add_argument("--handoff", type=int, default=4000)
     p.add_argument("--reorient", type=int, default=3)
     p.add_argument("--min-calls", type=int, default=40)

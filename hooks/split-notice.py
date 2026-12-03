@@ -17,6 +17,11 @@
 #    BATON_SPLIT_TOKENS를 낮출 수는 있지만 그 크기에서 더 싼지는 재지 않았다(1M 창 기록에서 15만은 대개 손해, 200K 창의 대안은 압축이고
 #    11-24 맞대기 실험에서는 /compact가 더 쌌다). 그래서 "대개 더 싸다"는 말은 CLAIM_MIN(25만) 이상 문턱에서만 하고, 그 아래는 중립 문장이다(리뷰 11-25).
 #  - 한 사람의 기록이고 가정이 있는 추정이다(끊은 뒤에도 같은 일을 한다, 방향 잡기 3호출, 새 세션 앞부분은 전부 캐시 쓰기).
+#  - Claude Code 2.1.334부터 1M 창 모델도 기본은 자동 압축 창 40만(약 36만 7천에서 요약, lib/gauge.py compact_window·COMPACT_GAP)이다.
+#    그래서 기본 설정에서는 25만만 울리고 45만은 압축 창을 1M으로 되돌린 사용자에게만 울린다. 25만 알림은 그때 요약이 곧 온다고 함께 알린다
+#    (compact_at — /compact는 권하지 않는다, 곧 일어날 일만 말한다). 비용 문장은 세션을 36만 7천에서 자르고 다시 센 결과
+#    (docs/research/LOOP_PLAN.md "2026-12-03 2.1.334 자동 압축(약 367K) 가정 재계산", split_sim.py --compact-at)가 미리 적은 판정 규칙을
+#    겨우 넘어 유지한다(CLAIM_UNDER_AUTO_COMPACT — 실험 맞춤 단가 25만: 이득 56%, 손익 중앙값 +$0.16).
 # 그 전 근거(2026-09-30, 세션 60개): 비용의 85%(비용 가중)가 맥락이 첫 호출의 2배를 넘은 뒤에 나갔다. 절감 추정(2배 35~45%)은
 # 인계서 쓰기 비용을 빼고 센 것이라 11-24 /compact 맞대기 실험과 맞지 않아 알림에서 뺐다.
 # 정본 8절은 "Handoff는 컨텍스트 크기 때문에 발생하지 않는다"고 했다 — 소유자 결정(09-30)으로 크기를 "권고"로만 더한다.
@@ -38,11 +43,35 @@ DEFAULT_TOKENS = "250000,450000"
 # 배수 규칙(BATON_SPLIT_RATIOS)에도 같이 쓴다
 MIN_GAIN = 24000
 CLAIM_MIN = 250000  # 재계산이 "끊는 쪽이 대개 싸다"를 뒷받침하는 가장 낮은 문턱. 이 아래 토큰 문턱과 배수 규칙은 비용을 말하지 않는다
+# 자동 압축 창이 1M보다 작을 때(2.1.334 기본)도 비용 문장을 말하나 — 12-03 재계산의 판정(유지). 판정이 바뀌면 False로
+CLAIM_UNDER_AUTO_COMPACT = True
+WINDOW_200K = 200_000  # 맥락이 이보다 크면 1M 창 모델이다(Claude Code의 창은 20만과 100만 두 가지)
 
 
-def claims_cheaper(band, by_ratio=False):
-    """이 문턱에서 "만든 사람의 기록으로 계산하면 … 대개 더 싸다"를 말해도 되나."""
-    return not by_ratio and band >= CLAIM_MIN
+def compact_at(last):
+    """자동 요약이 일어날 맥락(토큰) — 압축 창이 1M보다 작을 때만, 아니면 None.
+    Stop 입력에는 모델 창 크기가 없다. 맥락이 20만을 넘었으면 1M 창이라고 보고 lib/gauge.py compact_window(환경변수 → 사용자 설정 →
+    2.1.334 기본 40만)로 정한다. 20만 이하면 창을 모르므로 None(예전 문장 그대로) — 기본 문턱 25만은 그때 울리지 않는다."""
+    if not last or last <= WINDOW_200K:
+        return None
+    import gauge
+    w = gauge.compact_window(1_000_000)
+    return w - gauge.COMPACT_GAP if w < 1_000_000 else None
+
+
+def claims_cheaper(band, by_ratio=False, at=None):
+    """이 문턱에서 "만든 사람의 기록으로 계산하면 … 대개 더 싸다"를 말해도 되나. at: compact_at 값(자동 압축 창이 1M보다 작으면 수)."""
+    return not by_ratio and band >= CLAIM_MIN and (at is None or CLAIM_UNDER_AUTO_COMPACT)
+
+
+def compact_line(lang, at):
+    """곧 자동 요약된다는 한 문장(/compact는 권하지 않는다). 기본 창 40만이면 "기본 설정이면", 직접 정한 창이면 "지금 설정이면"."""
+    import gauge
+    default = at == gauge.DEFAULT_1M_WINDOW - gauge.COMPACT_GAP
+    if lang == "ko":
+        return f"{'기본' if default else '지금'} 설정이면 {man(at)} 토큰쯤에서 대화가 자동으로 요약돼요."
+    return (f"With {'default' if default else 'your current'} settings, the conversation is summarized automatically "
+            f"at about {at // 1000}K tokens.")
 
 
 def ctx_of(line):
@@ -122,18 +151,21 @@ def notice(lang, band, first, last, by_ratio=False):
     else:
         head = (f"[baton] 대화가 {band_label(lang, band)}을 넘었어요({man(first)} → {man(last)} 토큰)." if ko else
                 f"[baton] The conversation passed {band_label(lang, band)} ({first // 1000}K → {last // 1000}K tokens).")
-    if claims_cheaper(band, by_ratio):
+    at = None if by_ratio else compact_at(last)
+    if claims_cheaper(band, by_ratio, at):
         why = ("만든 사람의 기록으로 계산하면, 이 크기부터는 새 대화로 넘어가는 쪽이 대개 더 싸요." if ko else
                "By a recount of the author's sessions, from this size on, moving to a new conversation is usually cheaper.")
     else:
         why = "하던 일이 끝났다면 새 대화로 넘어가 보세요." if ko else "If you're done with the current task, try moving to a new conversation."
+    lines = [head] + ([compact_line(lang, at)] if at and last < at else []) + [why]  # 요약 지점을 이미 지났으면(드묾) 말하지 않는다
     if ko:
-        return "\n".join([head, why, '넘어가는 법: "인계서 써 줘" → /clear → "이어서"', "이 알림은 한 번만 나와요."])
-    return "\n".join([head, why, 'To move: "write a handoff" → /clear → "where were we"', "You'll see this notice only once."])
+        return "\n".join(lines + ['넘어가는 법: "인계서 써 줘" → /clear → "이어서"', "이 알림은 한 번만 나와요."])
+    return "\n".join(lines + ['To move: "write a handoff" → /clear → "where were we"', "You'll see this notice only once."])
 
 
-def user_line(lang, band, by_ratio=False):
-    """자동 쓰기 뒤 모델이 사용자에게 그대로 쓸 한 줄. by_ratio면 예전 배수 규칙의 문장. 비용 문장은 claims_cheaper일 때만."""
+def user_line(lang, band, by_ratio=False, last=None):
+    """자동 쓰기 뒤 모델이 사용자에게 그대로 쓸 한 줄. by_ratio면 예전 배수 규칙의 문장. 비용 문장은 claims_cheaper일 때만.
+    last(마지막 호출 맥락)로 자동 요약 지점(compact_at)을 알면 그 문장을 넣는다 — 압축 창을 1M으로 되돌린 사용자는 예전 문장 그대로."""
     if by_ratio:
         if lang == "ko":
             return (f"대화가 처음보다 {band:g}배 넘게 길어져서 인계서를 남겨 뒀어요. "
@@ -141,7 +173,18 @@ def user_line(lang, band, by_ratio=False):
         return (f"This conversation is now more than {band:g}× as long as at the start, so I saved a handoff. "
                 f"If you're done with the current task, start a new conversation and say \"where were we\".")
     label = band_label(lang, band)
-    if claims_cheaper(band):
+    at = compact_at(last)
+    if at and last < at:
+        cheap = claims_cheaper(band, at=at)
+        if lang == "ko":
+            return " ".join([f"대화가 {label}을 넘어서 인계서를 남겨 뒀어요.", compact_line(lang, at)]
+                            + (["만든 사람의 기록으로 계산하면, 이 크기부터는 새 대화로 넘어가는 쪽이 대개 더 싸요."] if cheap else [])
+                            + ["하던 일이 끝났다면 새 대화에서 \"이어서\"라고 해 보세요."])
+        return " ".join([f"The conversation passed {label}, so I saved a handoff.", compact_line(lang, at)]
+                        + (["By a recount of the author's sessions, from this size on, moving to a new conversation is usually "
+                            "cheaper."] if cheap else [])
+                        + ["If you're done with the current task, start a new conversation and say \"where were we\"."])
+    if claims_cheaper(band, at=at):
         if lang == "ko":
             return (f"대화가 {label}을 넘어서 인계서를 남겨 뒀어요. 만든 사람의 기록으로 계산하면, 이 크기부터는 새 대화에서 "
                     f"\"이어서\"라고 하는 쪽이 대개 더 싸요.")

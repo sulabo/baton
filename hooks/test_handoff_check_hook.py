@@ -51,6 +51,7 @@ class HandoffCheckHookTest(unittest.TestCase):
         env["XDG_CACHE_HOME"] = os.path.join(self.root, "cache")  # 실제 캐시에 쓰지 않는다
         env["BATON_LOG"] = self.log
         env["CLAUDE_PROJECT_DIR"] = self.root  # Stop의 저장소 루트(HANDOFF.md 형식 확인) — 테스트를 돌리는 세션의 저장소를 보지 않게
+        env["CLAUDE_CONFIG_DIR"] = os.path.join(self.root, "claude")  # 맥락 문턱 문장이 실제 설정(autoCompactWindow)을 읽지 않게
         for k in ("BATON_HANDOFF_CHECK", "BATON_HANDOFF_NUDGE", "BATON_HANDOFF_NUDGE_FILES", "BATON_HANDOFF_AUTO", "BATON_HANDOFF_DRAFT"):
             env.pop(k, None)
         env.update(extra_env or {})
@@ -1224,7 +1225,8 @@ class BashWritesTest(unittest.TestCase):
             self.assertEqual(self.hook.work_since_handoff(tr), ["/r/a.py"])
             env = {"XDG_CACHE_HOME": os.path.join(d, "cache"), "BATON_LOG": os.path.join(d, "runs.jsonl"), "BATON_LANG": "ko",
                    "XDG_CONFIG_HOME": os.path.join(d, "cfg"), "BATON_HANDOFF_AUTO": "on",
-                   "CLAUDE_PROJECT_DIR": d}  # 저장소 루트를 임시 폴더로 — 테스트를 돌리는 세션의 저장소를 보지 않게(리뷰 11-26)
+                   "CLAUDE_PROJECT_DIR": d,  # 저장소 루트를 임시 폴더로 — 테스트를 돌리는 세션의 저장소를 보지 않게(리뷰 11-26)
+                   "CLAUDE_CONFIG_DIR": os.path.join(d, "claude")}  # 실제 설정(autoCompactWindow)을 읽지 않게
             buf = io.StringIO()
             with mock.patch.dict(os.environ, env), mock.patch.object(self.hook, "WORK_BUDGET", -1), contextlib.redirect_stdout(buf):
                 self.hook.on_stop({"transcript_path": tr, "session_id": "s1", "hook_event_name": "Stop", "cwd": d})
