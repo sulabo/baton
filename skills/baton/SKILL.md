@@ -1,6 +1,6 @@
 ---
 name: handoff
-description: Write a session handoff (HANDOFF.md). When a piece of work is done, the topic changes, or the conversation gets long, leave the current state in a file so the next session can pick it up. Before writing, scan past handoffs to decide whether anything should be promoted to DECISIONS.md. Triggers on requests such as "write a handoff", "leave a handoff for the next session", "update HANDOFF.md", "review what to promote to DECISIONS.md"; the baton Stop hook can also ask for it once per session. 세션 인계서(HANDOFF.md) 작성. 작업 하나가 끝났거나 주제를 바꾸거나 대화가 길어졌을 때, 다음 세션이 이어받을 수 있게 현재 작업 상태를 파일로 남긴다. 쓰기 전에 과거 인계서를 훑어 DECISIONS.md로 승격할 것이 있는지 함께 판정한다. "핸드오프 작성해줘", "인계서 남겨줘", "승격 검토"에도 발동.
+description: Write a session handoff (HANDOFF.md). When a piece of work is done, the topic changes, or the conversation gets long, leave the current state in a file so the next session can pick it up. Before writing, scan past handoffs to decide whether anything should be promoted to DECISIONS.md. Triggers on requests such as "write a handoff", "leave a handoff for the next session", "update HANDOFF.md", "confirm the handoff", "review what to promote to DECISIONS.md"; the baton Stop hook can also ask for it once per session. 세션 인계서(HANDOFF.md) 작성. 작업 하나가 끝났거나 주제를 바꾸거나 대화가 길어졌을 때, 다음 세션이 이어받을 수 있게 현재 작업 상태를 파일로 남긴다. 쓰기 전에 과거 인계서를 훑어 DECISIONS.md로 승격할 것이 있는지 함께 판정한다. "핸드오프 작성해줘", "인계서 남겨줘", "승격 검토", "인계서 확정"에도 발동.
 allowed-tools: Bash(bash "${CLAUDE_PLUGIN_ROOT}/lib/promote.sh" *) Bash(python3 "${CLAUDE_PLUGIN_ROOT}/lib/handoff_check.py" *)
 ---
 
@@ -15,17 +15,16 @@ behind each rule is in `REFERENCE.md` in this skill's folder: read it only when 
 
 !`bash "${CLAUDE_PLUGIN_ROOT}/lib/promote.sh" --brief --status .`
 
-Above: the repo root's `git status --short --branch` and `git log --oneline -3`, then the promotion review (at most 8
-lines). **Do not run them again or put git commands together by hand.** If the line above still shows a command
+Above: the repo root's git status and last 3 commits, then the promotion review (at most 8 lines). **Do not run them again or put git commands together by hand.** If the line above still shows a command
 instead of its output (Codex, or a permission rule), run it as one Bash call, adding anything else you need to check.
 Run the full form, `bash "${CLAUDE_PLUGIN_ROOT}/lib/promote.sh" [repo path] [versions (default 8)]`, only for a
-promotion review on its own or when the summary shows only some of the candidates. Untracked HANDOFF.md: say so in
-your report. "Not a git repository": in step 2, run only the checker, not the commit.
+promotion review on its own (then stop after step 1 and report) or when the summary shows only some of the
+candidates. Untracked HANDOFF.md: say so in your report. "Not a git repository": in step 2, run only the checker, not
+the commit.
 
 Signals: **repeated failure**, a "Failed approaches" item on 3 or more different days: raise it as a candidate (2 days:
 do not promote it, but **shorten it to one line** in the handoff; 1 day: leave it). **Dropped**: a standing constraint
-from 2 or more earlier versions gone from the latest; marked ones first, and a person decides which are finished work
-and which live constraints. **Reversal** is not detected: raise one only when the owner points it out.
+from 2 or more earlier versions gone from the latest; marked ones first, and a person decides which still hold. **Reversal** is not detected: raise one only when the owner points it out.
 
 **0 can mean "could not count", not "none"**: copy the script's format-mismatch line into your report. **Read the
 rejected list first.**
@@ -87,14 +86,21 @@ End with **exactly these two lines** and nothing else (no list of what you wrote
 On Claude Code, the baton Stop hook may keep your turn going and ask you to write the handoff (after 3 or more file
 edits, or when the context has grown large; the rules are in `REFERENCE.md`). Then:
 
-- Do step 2 without the commit: update `HANDOFF.md` starting from the current file, and keep it short; the changes
-  made and the next actions matter most. If the save-time check says the check passed, do not run the checker; if it
-  says part of the check couldn't run, run the checker (the gate's first part); otherwise fix what it reports, and
-  restore each listed dropped line that is still true.
+- Do step 2 without the commit: update `HANDOFF.md` starting from the current file, and keep it short. If the
+  save-time check says the check passed, do not run the checker; if it says part of the check couldn't run, run the
+  checker (the gate's first part); otherwise fix what it reports, and restore each listed dropped line that is still
+  true.
 - Check anything you need in one Bash call before you write (there is no step 1 call on this path: if step 1 shows a
   command instead of its output, do not run it).
 - Skip the promotion review. Never suggest `/compact`.
 - End the turn with the one line to the user that the request gives you, word for word.
+
+## When the user confirms the handoff
+
+"Confirm the handoff" (Korean: "인계서 확정"): commit `HANDOFF.md` as it is; the person's edits and deletions win. Do
+not rewrite it. Run only step 2's gated command, with `-m "handoff: confirm"`. Fix only reported problems except
+size, run it again, and tell the user what you changed. Change nothing for warnings, dropped lines included. End with one line:
+committed (or nothing to commit), or what still blocks it.
 
 ## Templates
 
@@ -183,14 +189,8 @@ Korean (한국어):
 Forbidden is **filling it in by guessing**. **When the owner tells you the reason and the rejected alternatives, record
 them with the `/decision` skill; if either is missing, do not write the entry.** Raise each candidate with **what** (a
 one-line draft), **why promote** (which versions, how many times, hashes) and **blank fields** ("rejected alternatives",
-"reason") for the owner. When the owner writes it, suggest one `- 관련:` (related) line (other projects as `[[name]]` and
-direction / concepts it changes / evidence paths, or `없음`) for the `/ontology` skill. Not sure it is the same judgment?
-Raise it; the owner can reject it. **Still true next week?** Then `DECISIONS.md` (the owner's); if not, `HANDOFF.md`.
-
-## When to use it
-
-When a piece of work is done, when the topic changes, or when the context feels about 70% full. For "review what to
-promote" on its own, do step 1 only and report.
+"reason") for the owner. When the owner writes it, suggest one `- 관련:` (related) line for the `/ontology` skill
+(format in `REFERENCE.md`). Not sure? Raise it; the owner can reject it.
 
 ## Do not
 
@@ -198,8 +198,8 @@ promote" on its own, do step 1 only and report.
 - Write `DECISIONS.md` on your own judgment, or fill in rejected alternatives by guessing
 - Keep growing a failure item that survived 3 or more days instead of raising it
 - Raise a rejected candidate again
-- Read past versions in full (`promote.sh` extracts the sections)
-- Pipe `promote.sh --brief` through `head`/`tail`, or run it again when step 1 shows its output
+- Read past versions in full
+- Pipe `promote.sh --brief` through `head`/`tail`
 - Run the checker outside the gate after a check line that says it passed, or `git log`/`git show` after committing
 - Report a 0 from the script as "none"
 - Leave `HANDOFF.md` uncommitted, or commit it without the checker gate

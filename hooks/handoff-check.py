@@ -46,7 +46,10 @@
 #   기록에 안 보이는 인계서 쓰기(Bash 안 python 등)도 쓴 것으로 친다: Bash 검사가 남긴 시각(bash_write_ts)을 기록 줄의 timestamp 사이에
 #   넣어, 그 뒤에 한 것만 센다(두 까닭 다 — with_handoff_mark). 파일 mtime은 쓰지 않는다(리뷰 11-26).
 #
+#   자동 쓰기 뒤 사용자에게 쓸 한 줄은 그것이 커밋하지 않은 초안이고, HANDOFF.md를 고치거나 지운 뒤 "인계서 확정"이라고 하면 그대로
+#   커밋한다고 말한다(BATON_HANDOFF_DRAFT, 기본 켬 — 소유자 결정 12-01, user_line). 확정 경로는 스킬이 맡는다(다시 쓰지 않고 검사 관문으로 커밋만).
 # 끄기: BATON_HANDOFF_CHECK=off(검사) · BATON_HANDOFF_NUDGE=off(파일 수 까닭의 제안·자동 쓰기 — 맥락 까닭은 BATON_SPLIT_NOTICE) · BATON_HANDOFF_AUTO=off(자동 쓰기 대신 제안)
+#   · BATON_HANDOFF_DRAFT=off(자동 쓰기 뒤 한 줄과 주입 머리말의 초안 안내를 빼고 예전 문장 그대로)
 #   문턱: BATON_HANDOFF_NUDGE_FILES=3. 환경변수 또는 설정 파일(lib/config.py, /baton-setup이 사용자 세션 분포로 문턱을 제안해 쓴다)에서 읽는다.
 # Codex의 편집 도구(apply_patch)는 file_path를 주지 않아 여기서 안 잡힌다 — 스킬이 쓴 뒤 검사기를 직접 부른다.
 # Codex의 Stop도 제안·자동 쓰기가 나가지 않는다: 세션 기록(~/.codex/sessions)에 Claude Code 모양의 "tool_use" 편집 줄이 없어
@@ -790,9 +793,37 @@ def file_list(files, cwd, lang):
     return out
 
 
-def auto_reason(files, cwd, lang, grown=None):
+# 자동 쓰기 뒤 사용자에게 보이는 한 줄에 붙는 초안 안내(BATON_HANDOFF_DRAFT, 기본 켬 — 소유자 결정 12-01 "세션 끝 인계서 자동 초안 +
+# 사람이 고쳐서 확정"). 그 근거(소유자 정리): compact 맞대기 실험에서 다음 세션은 두 갈래 다 인계를 따랐고(2라운드 정답 10/10 둘 다,
+# docs/research/compact-vs-handoff-r3.md 머리), baton 쪽의 강점은 사람이 HANDOFF.md를 보고 줄을 고치거나 지울 수 있고 자기 문장이
+# 그대로 남는다는 것이었다 — 그래서 저장만 하고 커밋하지 않은 것을 초안이라 부르고, 확정은 사람이 "인계서 확정"으로 한다
+# (스킬의 확정 절: 다시 쓰지 않고 검사 관문으로 커밋만, 사람이 지운 줄은 되살리지 않는다 — lib/person.py가 이미 그 줄을 빠진 줄 경고에서 뺀다).
+# "초안"이라는 말은 /seed(lib/seed.py, commands/seed.md)와 같다. 끄면(off) 예전 문장 그대로다.
+DRAFT_NOTE = ('아직 커밋하지 않은 초안이에요. HANDOFF.md를 열어 줄을 고치거나 지운 뒤 "인계서 확정"이라고 하면 그대로 커밋해요.',
+              'It\'s a draft, saved but not committed: open HANDOFF.md to edit or delete lines, then say "confirm the handoff" '
+              'to commit it as it is.')
+
+
+def user_line(lang, grown=None, draft=True):
+    """자동 쓰기 뒤 모델이 사용자에게 그대로 쓸 한 줄. 맥락 까닭이면 그 문턱 문장(split.user_line)을 그대로 두고 뒤에 초안 안내를 붙인다.
+    파일 수 까닭만이면 "고쳐 뒀어요"와 끄는 법 사이에 붙인다. draft=False(BATON_HANDOFF_DRAFT=off)면 예전 문장 그대로."""
+    ko = lang == "ko"
+    note = DRAFT_NOTE[0 if ko else 1] if draft else ""
+    if grown:
+        base = split_mod().user_line(lang, grown[0], grown[3])
+        return f"{base} {note}" if note else base
+    head, tail = (("인계서를 고쳐 뒀어요.", "이 기능을 끄려면 BATON_HANDOFF_AUTO=off로 설정하세요.") if ko else
+                  ("I updated the handoff.", "To turn this off, set BATON_HANDOFF_AUTO=off."))
+    if note:  # 초안 안내 바로 뒤의 "이 기능"은 확정으로 읽힌다(PR #71 검토) — 끄는 것이 자동 갱신이라고 적는다
+        tail = ("인계서 자동 갱신을 끄려면 BATON_HANDOFF_AUTO=off로 설정하세요." if ko else
+                "To turn off automatic handoff updates, set BATON_HANDOFF_AUTO=off.")
+    return " ".join(x for x in (head, note, tail) if x)
+
+
+def auto_reason(files, cwd, lang, grown=None, draft=True):
     """모델에게 돌려줄 자동 쓰기 요청. files: 인계서 뒤에 고친 파일(없으면 빈 목록),
     grown: 맥락이 넘은 문턱 (문턱, 첫, 마지막, 배수 규칙인가 — split.crossed_band) 또는 None.
+    draft: 사용자에게 쓸 한 줄에 초안 안내를 붙이나(user_line, BATON_HANDOFF_DRAFT).
     두 까닭이 겹치면 한 요청에 같이 적는다. 스킬 경로는 플러그인 위치로 적는다.
     검사기를 돌리라고 하지 않는다 — Claude Code에서는 저장 훅이 같은 검사를 돌리고(자동 쓰기는 Claude Code에서만 나간다),
     따옴표 친 절대 경로 명령은 스킬의 allowed-tools와 맞지 않아 중간에 권한 확인이 뜬다(리뷰 11-23)."""
@@ -809,7 +840,7 @@ def auto_reason(files, cwd, lang, grown=None):
                        f"이 대화의 맥락이 {split.band_label(lang, band)}을 넘었다({split.man(first)} → {split.man(last)} 토큰)."
                        + (" 만든 사람의 기록으로 계산하면, 이 크기부터는 이어 가는 것보다 인계서를 쓰고 새 대화로 넘기는 쪽이 대개 더 싸다."
                           if split.claims_cheaper(band, by_ratio) else ""))
-        line = split.user_line(lang, grown[0], grown[3]) if grown else "인계서를 고쳐 뒀어요. 이 기능을 끄려면 BATON_HANDOFF_AUTO=off로 설정하세요."
+        line = user_line(lang, grown, draft)
         return ("[baton] " + " ".join(why) + " "
                 f"지금 baton 인계서 스킬({skill}의 'When the Stop hook asks' 절)대로 저장소 루트의 HANDOFF.md를 쓰거나 갱신한다 — "
                 f"기억으로 새로 쓰지 말고 지금 HANDOFF.md에서 시작해 아직 참인 줄은 그대로 옮긴다. "
@@ -827,7 +858,7 @@ def auto_reason(files, cwd, lang, grown=None):
                    f"This conversation's context passed {split.band_label(lang, band)} ({first // 1000}K → {last // 1000}K tokens)."
                    + (" By a recount of the author's sessions, from this size on, writing a handoff and moving to a new "
                       "conversation is usually cheaper than continuing." if split.claims_cheaper(band, by_ratio) else ""))
-    line = split.user_line(lang, grown[0], grown[3]) if grown else "I updated the handoff. To turn this off, set BATON_HANDOFF_AUTO=off."
+    line = user_line(lang, grown, draft)
     return ("[baton] " + " ".join(why) + " "
             f"Write or update HANDOFF.md at the repo root now, following the baton handoff skill ({skill}, "
             f"section 'When the Stop hook asks'). Start from the current HANDOFF.md and carry forward every line that is still "
@@ -937,7 +968,8 @@ def on_stop(data):
     ask = auto and not foreign  # active는 위에서 돌아갔다(auto일 때)
     ts = time.strftime("%Y-%m-%dT%H:%M:%S%z")
     if ask:
-        print(json.dumps({"decision": "block", "reason": auto_reason(files, cwd, lang, grown)}, ensure_ascii=False))
+        reason = auto_reason(files, cwd, lang, grown, draft=not off("BATON_HANDOFF_DRAFT", repo))
+        print(json.dumps({"decision": "block", "reason": reason}, ensure_ascii=False))
     else:
         msgs = ([split.notice(lang, *grown)] if grown else []) \
             + ([nudge_message(len(files), lang)] if files else [])

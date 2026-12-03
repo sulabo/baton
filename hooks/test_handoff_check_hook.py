@@ -51,7 +51,7 @@ class HandoffCheckHookTest(unittest.TestCase):
         env["XDG_CACHE_HOME"] = os.path.join(self.root, "cache")  # 실제 캐시에 쓰지 않는다
         env["BATON_LOG"] = self.log
         env["CLAUDE_PROJECT_DIR"] = self.root  # Stop의 저장소 루트(HANDOFF.md 형식 확인) — 테스트를 돌리는 세션의 저장소를 보지 않게
-        for k in ("BATON_HANDOFF_CHECK", "BATON_HANDOFF_NUDGE", "BATON_HANDOFF_NUDGE_FILES", "BATON_HANDOFF_AUTO"):
+        for k in ("BATON_HANDOFF_CHECK", "BATON_HANDOFF_NUDGE", "BATON_HANDOFF_NUDGE_FILES", "BATON_HANDOFF_AUTO", "BATON_HANDOFF_DRAFT"):
             env.pop(k, None)
         env.update(extra_env or {})
         r = subprocess.run([sys.executable, HOOK], input=raw if raw is not None else json.dumps(payload),
@@ -194,8 +194,10 @@ class HandoffCheckHookTest(unittest.TestCase):
         self.assertEqual(out["decision"], "block")
         reason = out["reason"]
         self.assertIn("파일 3개를 고쳤다: a.py, b.py, sub/c.py.", reason)  # cwd(/r) 기준 상대 경로
-        self.assertIn('그다음 사용자에게 이 한 줄만 쓰고 턴을 끝낸다: "인계서를 고쳐 뒀어요. 이 기능을 끄려면 '
-                      'BATON_HANDOFF_AUTO=off로 설정하세요."', reason)  # 사용자가 보는 한 줄도 해요체
+        self.assertIn('그다음 사용자에게 이 한 줄만 쓰고 턴을 끝낸다: "인계서를 고쳐 뒀어요. 아직 커밋하지 않은 초안이에요. '
+                      'HANDOFF.md를 열어 줄을 고치거나 지운 뒤 "인계서 확정"이라고 하면 그대로 커밋해요. 인계서 자동 갱신을 끄려면 '
+                      'BATON_HANDOFF_AUTO=off로 설정하세요."', reason)  # 사용자가 보는 한 줄도 해요체. 초안·확정 안내(BATON_HANDOFF_DRAFT)
+        # 끄는 것은 확정이 아니라 자동 갱신이다 — 초안 안내 뒤의 "이 기능"은 확정으로 읽혔다(PR #71 검토)
         self.assertIn("기억으로 새로 쓰지 말고 지금 HANDOFF.md에서 시작해 아직 참인 줄은 그대로 옮긴다.", reason)
         self.assertIn("마지막 커밋판에서 빠진 줄을 알려 준다.", reason)
         self.assertNotIn("python3", reason)  # 검사기를 손으로 돌리라고 하지 않는다 — 저장 훅이 돌린다(권한 확인이 끼어들지 않게, 리뷰 11-23)
@@ -249,6 +251,20 @@ class HandoffCheckHookTest(unittest.TestCase):
         self.assertIn("/elsewhere/x.py, f00.py", reason)  # cwd 밖은 경로 그대로
         self.assertIn("f08.py, and 3 more.", reason)
 
+    def test_draft_off_keeps_the_old_user_line(self):
+        # BATON_HANDOFF_DRAFT=off — 자동 쓰기 뒤 한 줄은 초안 안내 전의 문장 그대로, 요청의 나머지도 같다(소유자 결정 12-01의 끄기)
+        self.write([edit("/r/a.py"), edit("/r/b.py"), edit("/r/c.py")])
+        for i, (lang, old) in enumerate((("ko", "인계서를 고쳐 뒀어요. 이 기능을 끄려면 BATON_HANDOFF_AUTO=off로 설정하세요."),
+                                         ("en", "I updated the handoff. To turn this off, set BATON_HANDOFF_AUTO=off."))):
+            on = self.auto(sid=f"on{i}", extra_env={"BATON_LANG": lang})["reason"]
+            off = self.auto(sid=f"off{i}", extra_env={"BATON_LANG": lang, "BATON_HANDOFF_DRAFT": "off"})["reason"]
+            self.assertIn(f'"{old}"', off)
+            self.assertNotIn("인계서 확정", off)
+            self.assertNotIn("confirm the handoff", off)
+            self.assertIn("인계서 확정" if lang == "ko" else "confirm the handoff", on)
+            line = load_hook().user_line(lang, None, True)
+            self.assertEqual(on.replace(line, old), off)  # 다른 것은 바뀌지 않았다
+
     def test_codex_transcript_gets_neither(self):
         # Codex 기록(~/.codex/sessions)에는 "tool_use" 편집 줄이 없다 — 편집은 custom_tool_call apply_patch(11-23 실제 기록)
         patch = {"type": "response_item", "payload": {"type": "custom_tool_call", "name": "apply_patch",
@@ -271,8 +287,9 @@ class HandoffCheckHookTest(unittest.TestCase):
         self.assertIn("When you save it, the save-time check reports problems and lines dropped since the last committed "
                       "version.", reason)
         self.assertNotIn("python3", reason)
-        self.assertIn('Then end your turn with exactly this one line to the user: "I updated the handoff. To turn this off, '
-                      'set BATON_HANDOFF_AUTO=off."', reason)
+        self.assertIn('Then end your turn with exactly this one line to the user: "I updated the handoff. It\'s a draft, saved '
+                      'but not committed: open HANDOFF.md to edit or delete lines, then say "confirm the handoff" to commit it '
+                      'as it is. To turn off automatic handoff updates, set BATON_HANDOFF_AUTO=off."', reason)
         msg = self.stop(sid="s2", extra_env=en)
         self.assertEqual(msg, "[baton] You changed 3 files, but the handoff hasn't changed.\n"
                               "If you're done with the current task, try saying \"write a handoff\". "
@@ -535,6 +552,24 @@ class HandoffCheckHookTest(unittest.TestCase):
                 self.tmp.cleanup(); self.tmp = tempfile.TemporaryDirectory(); self.root = self.tmp.name
                 self.transcript, self.log = os.path.join(self.root, "s.jsonl"), os.path.join(self.root, "runs.jsonl")
                 self.budget_case(lang, head)
+
+    def test_person_note_and_draft_line_together_and_the_draft_line_yields(self):
+        # 사람이 초안을 고쳤다(커밋 안 함) — 사람 판 알림과 초안 줄(BATON_HANDOFF_DRAFT)이 함께 나온다. 자리가 모자라면 초안 줄이 먼저 빠진다
+        from test_handoff_check import git_repo
+        draft = "[baton] Unconfirmed draft (not committed): the person may not have reviewed it."
+        p = self.handoff(GOOD)
+        g = git_repo(self.root); g("add", "HANDOFF.md"); g("commit", "-qm", "h")
+        self.post(p)
+        self.handoff(GOOD.replace("## 이미 한 변경\n", "## 이미 한 변경\n- 사람이 더한 줄\n"))
+        with mock.patch.dict(os.environ, {"BATON_LANG": "en"}):
+            lines = self.inject("where were we").splitlines()
+        self.assertTrue(lines[0].startswith("[baton] This handoff was changed outside the AI"), lines[0])
+        self.assertIn(draft, lines[:5])
+        self.tmp.cleanup(); self.tmp = tempfile.TemporaryDirectory(); self.root = self.tmp.name
+        self.transcript, self.log = os.path.join(self.root, "s.jsonl"), os.path.join(self.root, "runs.jsonl")
+        self.budget_case("en", "[baton] This handoff was changed outside the AI")  # 상한까지 찬 인계서 — 알림은 남는다
+        with mock.patch.dict(os.environ, {"BATON_LANG": "en"}):
+            self.assertNotIn(draft, self.inject("where were we", sid="s9"))  # 초안 줄이 자리를 내줬다
 
     def budget_case(self, lang, head):
         from test_handoff_check import git_repo
