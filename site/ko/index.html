@@ -442,7 +442,7 @@ body { word-break: keep-all; }
           "name": "내 파일을 바꾸나요?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "네, HANDOFF.md는 바뀔 수 있어요. Claude Code에서는 파일을 3개 이상 고쳤을 때, 그리고 대화가 25만·45만 토큰을 넘었고 그 턴에 마지막 인계서 뒤에 한 일이 있을 때 AI에게 인계서를 고쳐 달라고 해요. 알림만 받고 싶으면 BATON_HANDOFF_AUTO=off로 꺼요. CONCEPTS.md는 요청할 때만 써요. 훅이 직접 파일을 고치거나 커밋하지는 않아요."
+            "text": "네, HANDOFF.md는 바뀔 수 있어요. Claude Code에서는 파일을 3개 이상 고쳤을 때, 그리고 대화가 25만·45만 토큰을 넘었고 그 턴에 마지막 인계서 뒤에 한 일이 있을 때 AI에게 인계서를 고쳐 달라고 해요. Claude Code 기본 설정에서는 37만 토큰쯤에서 대화가 자동으로 요약돼서 25만에서만 그렇게 해요. 45만은 자동 요약 창을 100만으로 되돌렸을 때예요. 알림만 받고 싶으면 BATON_HANDOFF_AUTO=off로 꺼요. CONCEPTS.md는 요청할 때만 써요. 훅이 직접 파일을 고치거나 커밋하지는 않아요."
           }
         },
         {
@@ -560,7 +560,7 @@ body { word-break: keep-all; }
               <span class="step-num">1 · 일을 마칠 때</span>
               <h3><span class="nw">AI가 한 장짜리</span> <span class="nw">인계서를 남겨요.</span></h3>
               <p><code>HANDOFF.md</code>라는 짧은 파일이에요. 직접 읽고 고칠 수 있어요.</p>
-              <p class="fine">파일을 3개 이상 고치면 baton이 AI에게 인계서를 써 달라고 해요. 대화가 25만·45만 토큰을 넘었을 때도, 그 턴에 마지막 인계서 뒤에 한 일이 있으면 그렇게 해요. <span class="nw">"인계서 써 줘"</span>라고 직접 말해도 돼요.</p>
+              <p class="fine">파일을 3개 이상 고치면 baton이 AI에게 인계서를 써 달라고 해요. 대화가 25만·45만 토큰을 넘었을 때도, 그 턴에 마지막 인계서 뒤에 한 일이 있으면 그렇게 해요. Claude Code 기본 설정에서는 37만 토큰쯤에서 대화가 자동으로 요약돼서 25만에서만 그렇게 해요. 45만은 자동 요약 창을 100만으로 되돌렸을 때예요. <span class="nw">"인계서 써 줘"</span>라고 직접 말해도 돼요.</p>
               <div class="panel">
                 <figure class="card" style="margin:0">
                   <div class="card-top"><span><strong>HANDOFF.md</strong> · <span class="nw">들어가는 것</span></span><span class="tag">200줄 이내</span></div>
@@ -709,7 +709,7 @@ body { word-break: keep-all; }
       <div>
         <details open><summary>인터넷으로 무언가를 보내나요?</summary><p>훅은 아무것도 보내지 않아요. 내 컴퓨터에서만 돌고, 스크립트에 네트워크 호출이 없어요(코드를 검색해 확인했어요. 실행 중에 추적한 건 아니에요). 프롬프트 내용도 저장하지 않아요. 릴레이 엔진만 예외예요. <code>claude</code>와 <code>codex</code>를 실행해서, 각자의 모델을 불러요.</p></details>
         <details><summary>계정이 필요한가요?</summary><p>아니요. 계정이나 로그인 없이 무료로 쓸 수 있어요.</p></details>
-        <details><summary>내 파일을 바꾸나요?</summary><p>네, <code>HANDOFF.md</code>는 바뀔 수 있어요. <span class="nw">Claude Code</span>에서는 파일을 3개 이상 고쳤을 때, 그리고 대화가 25만·45만 토큰을 넘었고 그 턴에 마지막 인계서 뒤에 한 일이 있을 때 AI에게 인계서를 고쳐 달라고 해요. 알림만 받고 싶으면 <span class="nw"><code>BATON_HANDOFF_AUTO=off</code>로</span> 꺼요. <code>CONCEPTS.md</code>는 요청할 때만 써요. 훅이 직접 파일을 고치거나 커밋하지는 않아요.</p></details>
+        <details><summary>내 파일을 바꾸나요?</summary><p>네, <code>HANDOFF.md</code>는 바뀔 수 있어요. <span class="nw">Claude Code</span>에서는 파일을 3개 이상 고쳤을 때, 그리고 대화가 25만·45만 토큰을 넘었고 그 턴에 마지막 인계서 뒤에 한 일이 있을 때 AI에게 인계서를 고쳐 달라고 해요. Claude Code 기본 설정에서는 37만 토큰쯤에서 대화가 자동으로 요약돼서 25만에서만 그렇게 해요. 45만은 자동 요약 창을 100만으로 되돌렸을 때예요. 알림만 받고 싶으면 <span class="nw"><code>BATON_HANDOFF_AUTO=off</code>로</span> 꺼요. <code>CONCEPTS.md</code>는 요청할 때만 써요. 훅이 직접 파일을 고치거나 커밋하지는 않아요.</p></details>
         <details><summary>Codex에서도 되나요?</summary><p>네. Codex에서는 스킬이 같은 검사를 하고 같은 파일을 써요. 훅은 '신뢰함'으로 표시하면 켜져요. 릴레이 엔진은 Claude가 한도에 걸리면 Codex로 일을 넘겨요.</p></details>
         <details><summary>팀 버전이 있나요?</summary><p>아직 없어요. 인계서는 저장소 안의 파일이라, 팀이 지금도 커밋하고 리뷰에서 읽고 CI에서 검사할 수 있어요. 팀 버전을 쓰고 싶으면 <a class="textlink" href="https://github.com/sulabo/baton/issues/52">이슈 #52</a>에 👍를 누르거나 필요한 걸 남겨 주세요.</p></details>
         <details><summary>한국어와 영어 둘 다 쓸 수 있나요?</summary><p>네. 컴퓨터 언어가 한국어면 한국어로 나와요. <code>BATON_LANG</code>을 <code>ko</code>나 <code>en</code>으로 정하면 직접 고를 수 있어요. "이어서", "어디까지 했지?" 같은 말을 하면 인계서가 들어가요. 이런 말은 <span class="nw"><code>/baton-setup</code>에서</span> 더 추가할 수 있어요.</p></details>
