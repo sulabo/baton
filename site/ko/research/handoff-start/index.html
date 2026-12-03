@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>인계서로 새 대화 시작하기 — baton 연구</title>
-<meta name="description" content="새 AI 코딩 대화에 한 장짜리 인계서를 건네면, 저장소부터 뒤지는 일이 멈출까요? 실제 사용에서 인계서를 다시 읽은 대화는 설치 전 42개 중 41개, 설치 후 11개 중 3개였어요. 스냅숏 실험에서는 진행 상황을 물을 때 입력 토큰이 43–54% 적었어요.">
+<title>새 대화에 인계서를 넣어 주자 AI가 대개 다시 읽지 않았어요 — baton 연구</title>
+<meta name="description" content="baton을 만든 제 Claude Code 기록에서, 이어서 하자거나 어디까지 했는지 물으며 시작한 대화 중 인계서를 다시 연 대화가 설치 전 42개 중 41개에서 설치 후 11개 중 3개로 줄었어요. 스냅숏 실험에서는 어디까지 했는지 물을 때 입력 토큰이 43–54% 적었어요. 다만 실제로 쓸 때 토큰은 줄지 않았어요.">
 <link rel="canonical" href="https://sulabo.github.io/baton/ko/research/handoff-start/">
 <link rel="alternate" hreflang="en" href="https://sulabo.github.io/baton/research/handoff-start/">
 <link rel="alternate" hreflang="ko" href="https://sulabo.github.io/baton/ko/research/handoff-start/">
@@ -13,8 +13,8 @@
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="baton">
 <meta property="og:url" content="https://sulabo.github.io/baton/ko/research/handoff-start/">
-<meta property="og:title" content="인계서로 새 대화 시작하기">
-<meta property="og:description" content="실제 사용에서 인계서를 다시 읽은 대화는 설치 전 42개 중 41개, 설치 후 11개 중 3개였어요. 스냅숏 실험에서는 진행 상황을 물을 때 입력 토큰이 43–54% 적었어요.">
+<meta property="og:title" content="새 대화에 인계서를 넣어 주자 AI가 대개 다시 읽지 않았어요">
+<meta property="og:description" content="인계서를 다시 연 대화가 설치 전 42개 중 41개에서 설치 후 11개 중 3개로 줄었어요. 다만 실제로 쓸 때 토큰은 줄지 않았어요. baton을 만든 제 기록과 스냅숏 실험으로 확인했어요.">
 <meta property="og:image" content="https://sulabo.github.io/baton/og-ko.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -26,8 +26,8 @@
 {
   "@context": "https://schema.org",
   "@type": "TechArticle",
-  "headline": "인계서로 새 대화 시작하기",
-  "description": "실제 사용에서 인계서를 다시 읽은 대화는 설치 전 42개 중 41개, 설치 후 11개 중 3개였어요. 스냅숏 실험에서는 진행 상황을 물을 때 입력 토큰이 43–54% 적었어요.",
+  "headline": "새 대화에 인계서를 넣어 주자 AI가 대개 다시 읽지 않았어요",
+  "description": "baton을 만든 제 Claude Code 기록에서, 이어서 하자거나 어디까지 했는지 물으며 시작한 대화 중 인계서를 다시 연 대화가 설치 전 42개 중 41개에서 설치 후 11개 중 3개로 줄었어요. 스냅숏 실험에서는 어디까지 했는지 물을 때 입력 토큰이 43–54% 적었어요. 다만 실제로 쓸 때 토큰은 줄지 않았어요.",
   "datePublished": "2026-11-30",
   "dateModified": "2026-11-30",
   "inLanguage": "ko",
@@ -36,7 +36,7 @@
   "publisher": { "@type": "Organization", "name": "baton", "url": "https://sulabo.github.io/baton/" },
   "isPartOf": { "@type": "CollectionPage", "name": "baton 연구", "url": "https://sulabo.github.io/baton/ko/research/" },
   "isBasedOn": ["https://github.com/sulabo/baton/blob/main/docs/research/LOOP_PLAN.md", "https://github.com/sulabo/baton/blob/main/docs/research/round2-E-ab.md"],
-  "about": ["Claude Code", "대화 인계서", "맥락 주입", "토큰 비용"]
+  "about": ["Claude Code", "대화 인계서", "프롬프트 훅", "토큰 비용"]
 }
 </script>
 </head>
@@ -53,150 +53,168 @@
   <article>
     <div class="col report-head">
       <p class="crumb"><a href="../">연구</a> · 인계서</p>
-      <h1>인계서로 새 대화 시작하기</h1>
-      <p class="dek">새 대화를 열고 어디까지 했는지 물으면, AI는 답하기 전에 보통 저장소를 뒤지고 지난 인계서(다음 대화에 넘기는 한 장짜리 메모)를 다시 읽어요. 처음부터 인계서를 눈앞에 놓아 주면 그 일이 멈추는지, 스냅숏 실험과 만든 사람의 실제 사용에서 확인했어요.</p>
-      <p class="meta"><span><b>발행</b> <time datetime="2026-11-30">2026-11-30</time></span><span><b>데이터</b> 스냅숏 실험, <span class="nw">2026년 9월</span>; 실제 사용, <span class="nw">2026-08-31 ~ 11-20</span></span></p>
+      <h1>새 대화에 인계서를 넣어 주자 AI가 대개 다시 읽지 않았어요</h1>
+      <p class="dek">새 대화를 열고 어디까지 했는지 물으면, AI는 대개 답하기 전에 저장소를 뒤지고 지난 인계서를 다시 읽어요. 인계서를 처음부터 넣어 주면 이 일이 멈추는지, baton을 만든 제가 실험과 제 사용 기록으로 확인했어요. AI는 대개 인계서를 다시 열지 않았어요. 다만 실제로 쓸 때 토큰은 줄지 않았어요.</p>
+      <p class="meta"><span><b>발행</b> <time datetime="2026-11-30">2026-11-30</time></span><span><b>데이터</b> 스냅숏 실험, <span class="nw">2026년 9월</span>; 제 대화 기록, <span class="nw">2026-08-31 ~ 11-20</span></span></p>
     </div>
 
     <div class="col">
       <section class="summary" aria-labelledby="sum-title">
         <h2 id="sum-title">요약</h2>
+        <p>데이터는 두 가지예요. 2026년 9월에 저장소 사본으로 돌린 스냅숏 실험과, 2026-08-31부터 11-20까지의 제 Claude Code 기록이에요. 기록에서는 이어서 하자거나 어디까지 했는지 물으며 시작한 대화를 baton 설치 전 42개, 설치 후 11개 골랐어요.</p>
         <ul>
-          <li>만든 사람의 실제 사용에서, "이어서"라고 하거나 진행 상황을 물으며 시작한 뒤 호출(AI 모델에 한 번 요청하는 것) 5번 안에 <code>HANDOFF.md</code>를 다시 읽은 대화는 설치 전 <strong>42개 중 41개</strong>에서 설치 후 <strong>11개 중 3개</strong>가 됐어요. 대화 11개로는 크기는 말할 수 없고 방향만 보여요.</li>
-          <li>스냅숏 실험(저장소 사본을 실행마다 같은 상태로 되돌려 돌린 실험)에서는 인계서를 넣었을 때 진행 상황 질문의 입력 토큰이 저장소 세 곳 모두에서 <strong>43–54% 적었어요</strong>. 토큰은 AI가 글을 읽는 단위예요. 대화 하나에 걸린 턴(AI가 한 차례 응답하는 것)도 중앙값으로 5–6번에서 3번이 됐어요.</li>
-          <li>짧은 요약 카드로는 같은 효과가 나지 않았어요. 카드를 넣었을 때 AI는 5번 중 5번 모두 인계서를 열었고, 한 장 전체를 넣었을 때는 5번 중 0번이었어요. 그래서 baton은 한 장 전체를 넣어요.</li>
-          <li>관계없는 일에서는 인계서가 비용만 늘렸어요(저장소 한 곳에서 5번 실행, 입력 토큰 약 <strong>11% 증가</strong>). 그래서 baton은 이어서 하자고 하거나 진행 상황을 물을 때만 인계서를 넣어요.</li>
-          <li>실제 사용에서는 토큰이 줄지 않았어요. 같은 몇 주 동안 대화마다 늘 들어가는 고정 맥락(AI가 시작부터 읽는 글)이 커졌고, baton이 같은 인계서를 너무 자주 다시 넣었거든요.</li>
+          <li><strong>요약 카드로는 부족했어요.</strong> 카드를 넣어도 AI는 5번 모두 인계서를 다시 열었고, 한 장 전체를 넣으면 한 번도 열지 않았어요.</li>
+          <li><strong>어디까지 했는지 물을 때 입력 토큰이 크게 줄었어요.</strong> 저장소 세 곳 모두, 인계서를 넣지 않았을 때보다 43–54% 적었어요.</li>
+          <li><strong>관계없는 일에서는 인계서가 읽을 거리만 늘렸어요.</strong> 저장소 한 곳에서 5번 돌려 보니 입력 토큰이 약 11% 늘었어요. 그래서 baton은 이어서 하자거나 어디까지 했는지 물을 때만 인계서를 넣어요.</li>
+          <li><strong>실제로 쓸 때도 인계서를 다시 여는 대화가 줄었어요.</strong> 설치 전 42개 중 41개에서 설치 후 11개 중 3개가 됐어요. 다만 11개로는 방향만 알 수 있고 크기는 말할 수 없어요.</li>
+          <li><strong>실제로 쓸 때 토큰은 줄지 않았어요.</strong> 같은 기간에 모든 대화가 처음 읽는 내용이 커졌고, baton이 같은 인계서를 너무 자주 다시 넣었어요.</li>
         </ul>
       </section>
 
       <div class="prose">
-        <h2>물은 것</h2>
-        <p>새 대화는 싸지만, 아무것도 모르는 채로 시작해요. "어디까지 했지?"라고 물으면 AI는 <code>git status</code>와 <code>git log</code>를 돌리고, 폴더 목록을 보고, 인계서 파일을 열고, 거기 적힌 소스 파일을 읽어요. 일을 시작하기도 전에 호출이 여러 번 들고, 호출마다 앞의 내용을 전부 다시 읽어요.</p>
-        <p>baton은 인계서를 처음부터 건네는 쪽을 택했어요. 프롬프트가 이어서 하자거나 진행 상황을 물으면, 프롬프트 훅(프롬프트를 보낼 때 자동으로 도는 스크립트)이 <code>HANDOFF.md</code> 전체를 맥락에 넣어요. 궁금한 건 그다음이에요. AI가 그걸 믿고 바로 일을 시작할까요, 아니면 어차피 전부 다시 읽을까요?</p>
+        <h2>새 대화는 왜 저장소부터 뒤질까요</h2>
+        <p>이 글에서 인계서는 지난 대화가 끝날 때 남긴 한 장짜리 작업 메모, <code>HANDOFF.md</code>를 말해요.</p>
+        <p>새 대화는 싸지만, 지난 일을 하나도 모르고 시작해요. "어디까지 했지?"라고 물으면 AI는 <code>git status</code>와 <code>git log</code>를 돌리고, 폴더를 훑고, 인계서를 열고, 거기 적힌 소스 파일까지 읽어요. 일을 시작하기도 전에 AI가 여러 번 답해야 하고, 답할 때마다 앞의 내용을 전부 다시 읽어요.</p>
+        <p>그래서 baton은 인계서를 처음부터 건네요. 프롬프트가 이어서 하자거나 어디까지 했는지 물으면, 프롬프트 훅이 <code>HANDOFF.md</code> 전체를 대화에 넣어요. 프롬프트 훅은 프롬프트를 보낼 때마다 자동으로 도는 스크립트예요. 궁금한 건 그다음이었어요. AI가 넣어 준 인계서를 믿고 일을 시작할지, 그래도 전부 다시 읽을지예요.</p>
 
-        <h2>카드에 담기지 않는 것</h2>
-        <p>처음 설계는 목표, 관련 파일, 실패한 접근법만 담은 약 3 KB짜리 작은 카드였어요. 이 카드를 한 장 전체와 스냅숏 실험으로 비교했어요. 원격 저장소가 없는 사본을 실행마다 되돌리고, 첫 프롬프트는 똑같이("핸드오프 읽고 이어서 해줘"), 턴은 많아야 6번, 조건마다 5번 실행했어요.</p>
+        <h2>요약 카드를 넣어도 AI는 인계서를 다시 열었어요</h2>
+        <p>처음 설계는 작은 카드였어요. 목표, 관련 파일, 실패한 접근만 3 KB쯤에 담았어요. 이 카드와 인계서 한 장 전체를 스냅숏 실험으로 비교했어요.</p>
+        <p>이 글에서 스냅숏 실험은 저장소를 복사해 원격 저장소와 끊고, 실행할 때마다 처음 상태로 되돌려 같은 프롬프트를 돌리는 실험을 말해요. 이번에는 제 비공개 문서 저장소에서 "핸드오프 읽고 이어서 해줘"라는 첫 프롬프트를 조건마다 5번씩 돌렸어요. AI가 한 번 답하는 것을 턴이라고 해요. 실험은 6턴까지만 돌렸어요.</p>
       </div>
 
       <figure class="fig" aria-labelledby="t1-title">
         <p class="fig-title" id="t1-title">표 1. 처음에 넣은 것과, AI가 첫 5턴에 읽은 것</p>
         <div class="table-wrap"><table>
-          <thead><tr><th scope="col">처음에 넣은 것</th><th scope="col">크기</th><th scope="col">읽은 파일(중앙값)</th><th scope="col">인계서 다시 읽음</th><th scope="col">턴(중앙값)</th><th scope="col">대화당 비용(평균)</th></tr></thead>
+          <thead><tr><th scope="col">처음에 넣은 것</th><th scope="col">크기</th><th scope="col">읽은 파일(중앙값)</th><th scope="col">인계서를 다시 연 횟수</th><th scope="col">턴(중앙값)</th><th scope="col">대화당 비용(평균)</th></tr></thead>
           <tbody>
             <tr><td>없음</td><td><span class="d">—</span></td><td>4</td><td>5번 중 5번</td><td>6</td><td>$1.00</td></tr>
-            <tr><td>카드(3개 절)</td><td>2,755 B</td><td>5</td><td>5번 중 5번</td><td>6</td><td>$1.05</td></tr>
-            <tr><td>카드(4개 절)</td><td>4,054 B</td><td>3</td><td>5번 중 5번</td><td>5</td><td>$0.88</td></tr>
+            <tr><td>카드, 3개 절</td><td>2,755 B</td><td>5</td><td>5번 중 5번</td><td>6</td><td>$1.05</td></tr>
+            <tr><td>카드, 4개 절</td><td>4,054 B</td><td>3</td><td>5번 중 5번</td><td>5</td><td>$0.88</td></tr>
             <tr class="is-focus"><td>인계서 전체</td><td>12,187 B</td><td>1</td><td>5번 중 0번</td><td>4</td><td>$0.68</td></tr>
           </tbody>
         </table></div>
-        <figcaption>비공개 문서 저장소의 스냅숏, 2026년 9월, 행마다 5번 실행, 턴은 많아야 6번, 비용은 API 단가 기준. 위 두 행은 번갈아 돌렸고, 아래 두 행은 같은 날 그 뒤에 돌려서 시간에 따른 영향을 배제하지 못했어요. 두 번째 저장소(TypeScript 게임)도 방향이 같았어요. 인계서 없이는 5번 중 5번 다시 읽었고, 한 장 전체를 넣으면 5번 중 0번이었어요. 평균 비용은 $0.50 → $0.44. 4개 절 카드를 넣었을 때 AI는 파일의 일부(앞 60줄)만 읽었어요.</figcaption>
+        <figcaption>비공개 문서 저장소의 스냅숏, 2026년 9월. 행마다 5번 돌렸고, 비용은 API 단가로 셌어요.</figcaption>
       </figure>
 
       <div class="prose">
-        <p>카드가 실패한 이유는 하나예요. 인계서의 다음 행동은 어느 절에든 있을 수 있는 세부 사항을 가리키는데, 절이 정해진 카드는 그게 어느 것인지 알 수 없어요. 그래서 AI는 그걸 찾으려고 파일을 열었어요. 12 KB짜리 한 장 전체에는 그게 다 있었고, AI는 바로 일을 시작했어요.</p>
+        <p>카드를 넣으면 3개 절이든 4개 절이든 AI는 5번 모두 인계서를 다시 열었어요. 4개 절 카드를 넣었을 때는 파일의 앞 60줄만 읽었어요. 한 장 전체를 넣으면 한 번도 열지 않았어요. 대화당 평균 비용은 $0.68로, 아무것도 넣지 않았을 때의 $1.00보다 적었어요.</p>
+        <p>두 번째 저장소인 TypeScript 게임에서도 방향이 같았어요. 인계서를 넣지 않으면 5번 모두 다시 읽었고, 한 장 전체를 넣으면 한 번도 읽지 않았어요. 평균 비용은 $0.50에서 $0.44가 됐어요.</p>
+        <p>카드가 실패한 이유는 하나였어요. 인계서에 적힌 다음 할 일은 세부 내용을 가리키는데, 그 내용은 어느 절에든 있을 수 있어요. 절이 정해진 카드는 그중 무엇이 필요한지 미리 알 수 없어요. 그래서 AI는 그 내용을 찾으려고 파일을 열었어요. 12 KB짜리 한 장 전체에는 그 내용이 다 있었고, AI는 파일을 열지 않고 일을 시작했어요. 그래서 baton은 한 장 전체를 넣어요.</p>
 
-        <h2>어떤 질문에 도움이 되나요</h2>
-        <p>다음으로 게임 저장소 스냅숏에서 세 가지 프롬프트를 물었어요. 인계서 전체를 처음에 넣은 경우와 넣지 않은 경우를 각각 5번씩 돌렸어요(2026-09-27).</p>
+        <h2>어디까지 했는지 물을 때 입력 토큰이 크게 줄었어요</h2>
+        <p>다음으로 게임 저장소의 스냅숏에서 프롬프트 세 가지를 돌렸어요. 2026년 9월 27일에, 인계서 전체를 처음에 넣은 쪽과 넣지 않은 쪽을 5번씩 돌렸어요.</p>
+        <p>토큰은 AI가 글을 잘게 나눠 읽는 단위예요. 여기서는 대화 하나에서 AI가 읽은 입력 토큰을 모두 더해 비교했어요.</p>
       </div>
 
       <figure class="fig" aria-labelledby="t2-title">
-        <p class="fig-title" id="t2-title">표 2. 프롬프트 종류별 대화당 입력 토큰 <span>· 중앙값, 게임 저장소</span></p>
+        <p class="fig-title" id="t2-title">표 2. 프롬프트 종류별로 대화 하나에 든 입력 토큰 <span>· 중앙값, 게임 저장소</span></p>
         <div class="table-wrap"><table>
-          <thead><tr><th scope="col">프롬프트</th><th scope="col">없이</th><th scope="col">인계서와 함께</th><th scope="col">변화</th><th scope="col">턴(중앙값)</th></tr></thead>
+          <thead><tr><th scope="col">프롬프트</th><th scope="col">넣지 않음</th><th scope="col">인계서를 넣음</th><th scope="col">변화</th><th scope="col">턴(중앙값)</th></tr></thead>
           <tbody>
-            <tr class="is-focus"><td>진행 상황 질문("어디까지 진행됐고, 다음엔 뭘 하지")</td><td>293,495</td><td>160,737</td><td>−45%</td><td>5 → 3</td></tr>
+            <tr class="is-focus"><td>어디까지 했는지("어디까지 진행됐고 다음에 뭘")</td><td>293,495</td><td>160,737</td><td>−45%</td><td>5 → 3</td></tr>
             <tr><td>"이어서"</td><td>348,967</td><td>359,095</td><td>+3%</td><td>6 → 6</td></tr>
-            <tr><td>관계없는 일(테스트 파일이 무엇을 검사하는지)</td><td>192,547</td><td>213,904</td><td>+11%</td><td>4 → 4</td></tr>
+            <tr><td>관계없는 일(테스트 파일 하나가 무엇을 검사하는지)</td><td>192,547</td><td>213,904</td><td>+11%</td><td>4 → 4</td></tr>
           </tbody>
         </table></div>
-        <figcaption>칸마다 5번 실행. "없이"는 진행 상황 질문과 "이어서"에서 5번 중 5번 인계서를 다시 읽었고, "함께"는 5번 중 0번이었어요. 관계없는 일에서는 둘 다 인계서를 읽지 않았으니, 인계서는 그냥 더 얹힌 입력이었어요. 프롬프트는 한국어로 물었어요.</figcaption>
+        <figcaption>게임 저장소의 스냅숏, 2026-09-27. 칸마다 5번 돌렸어요.</figcaption>
       </figure>
 
       <div class="prose">
-        <p>인계서가 제값을 하는 건, 인계서가 없으면 AI가 작업 상태를 찾아 나설 때예요. 바로 진행 상황 질문이죠. 관계없는 일에서는 읽을 거리만 늘어서, baton의 훅은 프롬프트가 이어서 하자거나 진행 상황을 물을 때만 인계서를 넣어요. 훅이 알아보지 못하는 말로 물으면, 그 대화는 baton이 없을 때와 똑같이 흘러가요.</p>
-        <p>이어서 저장소 두 곳에서 진행 상황 질문을 더 반복했어요(조건마다 3번 실행). 세 곳 모두 인계서를 넣었을 때 입력 토큰이 더 적었어요.</p>
+        <p>어디까지 했는지 물었을 때는 입력 토큰이 29만&nbsp;3천에서 16만&nbsp;1천으로, 넣지 않았을 때보다 45% 적었어요. 턴도 5번에서 3번이 됐어요. "이어서"라고만 했을 때는 34만&nbsp;9천에서 35만&nbsp;9천으로 3% 늘었어요. 두 질문 모두 인계서를 넣지 않으면 AI가 5번 모두 인계서를 다시 읽었고, 넣으면 한 번도 읽지 않았어요.</p>
+        <p>관계없는 일로는 테스트 파일 하나가 무엇을 검사하는지 물었어요. 입력 토큰이 19만&nbsp;3천에서 21만&nbsp;4천으로 11% 늘었어요. 이때는 두 쪽 모두 인계서를 읽지 않았으니, 넣은 인계서는 그대로 더 읽을 거리였어요.</p>
+        <p>인계서가 없으면 AI는 어디까지 했는지 물을 때 작업 상태를 찾아 나서요. 인계서는 바로 그때 제값을 해요. 관계없는 일에서는 읽을 거리만 늘어요. 그래서 baton의 훅은 프롬프트가 이어서 하자거나 어디까지 했는지 물을 때만 인계서를 넣어요. 훅이 알아듣지 못하는 말로 물으면, 그 대화는 baton이 없을 때와 똑같이 흘러가요.</p>
+        <p>어디까지 했는지 묻는 질문은 저장소 두 곳에서 더 돌렸어요. baton 저장소와 제 비공개 Swift 저장소에서 조건마다 3번씩이에요. 세 곳 모두 입력 토큰이 줄었어요. baton 저장소는 30만&nbsp;8천에서 14만&nbsp;3천으로 54%, Swift 저장소는 27만&nbsp;9천에서 16만으로 43% 줄었어요. 턴 중앙값은 세 곳 모두 5~6번에서 3번이 됐어요.</p>
       </div>
 
       <figure class="fig" aria-labelledby="f1-title">
-        <p class="fig-title" id="f1-title">그림 1. 진행 상황 질문의 입력 토큰 <span>· 대화당 중앙값</span></p>
-        <p class="legend"><span><i class="sw sw-quiet"></i>인계서 없이</span><span><i class="sw"></i>인계서와 함께</span></p>
+        <p class="fig-title" id="f1-title">그림 1. 어디까지 했는지 물었을 때 든 입력 토큰 <span>· 대화당 중앙값</span></p>
+        <p class="legend"><span><i class="sw sw-quiet"></i>인계서를 넣지 않음</span><span><i class="sw"></i>인계서를 넣음</span></p>
         <div class="bars bars-paired">
           <span class="k">baton 저장소</span><span class="bar"><i style="--v:100%"></i><i class="on" style="--v:46.42%"></i></span><span class="v">−54%</span>
           <span class="k">게임 저장소</span><span class="bar"><i style="--v:95.31%"></i><i class="on" style="--v:52.2%"></i></span><span class="v">−45%</span>
-          <span class="k">세 번째 저장소</span><span class="bar"><i style="--v:90.63%"></i><i class="on" style="--v:52.08%"></i></span><span class="v">−43%</span>
+          <span class="k">Swift 저장소</span><span class="bar"><i style="--v:90.63%"></i><i class="on" style="--v:52.08%"></i></span><span class="v">−43%</span>
         </div>
-        <figcaption>baton 307,929 → 142,947토큰(각 3번 실행), 게임 293,495 → 160,737(각 5번), 세 번째인 비공개 Swift 저장소 279,086 → 160,377(각 3번). 턴 중앙값은 모든 저장소에서 5–6번에서 3번으로 줄었어요. 막대는 0부터 307,929토큰까지 한 눈금을 같이 써요.</figcaption>
+        <figcaption>저장소 세 곳의 스냅숏, 2026년 9월. 막대 여섯 개가 0부터 30만&nbsp;8천 토큰까지 같은 눈금을 써요.</figcaption>
         <details class="numbers">
           <summary>숫자 보기</summary>
           <div class="table-wrap"><table>
-            <thead><tr><th scope="col">저장소</th><th scope="col">없이</th><th scope="col">함께</th><th scope="col">턴</th><th scope="col">조건마다 실행 수</th></tr></thead>
+            <thead><tr><th scope="col">저장소</th><th scope="col">넣지 않음</th><th scope="col">넣음</th><th scope="col">턴</th><th scope="col">조건마다 돌린 횟수</th></tr></thead>
             <tbody>
               <tr><td>baton</td><td>307,929</td><td>142,947</td><td>6 → 3</td><td>3</td></tr>
               <tr><td>게임</td><td>293,495</td><td>160,737</td><td>5 → 3</td><td>5</td></tr>
-              <tr><td>세 번째</td><td>279,086</td><td>160,377</td><td>5 → 3</td><td>3</td></tr>
+              <tr><td>Swift</td><td>279,086</td><td>160,377</td><td>5 → 3</td><td>3</td></tr>
             </tbody>
           </table></div>
         </details>
       </figure>
 
       <div class="prose">
-        <p>조건이 하나 있어요. 인계서가 다 들어가야 해요. 한 저장소에서(조건마다 3번 실행) 449줄짜리 인계서를 200줄로 잘라 넣었더니, AI는 3번 중 2번 파일로 돌아갔고 아무것도 넣지 않았을 때보다 입력 토큰을 7% 더 썼어요. baton의 인계서 규칙은 한 장을 200줄 아래로 유지하고, 훅도 9,000자에서 멈춰요.</p>
+        <p>다만 인계서가 다 들어가야 효과가 있었어요. 한 저장소에서 449줄짜리 인계서를 200줄로 잘라 넣었더니, AI는 3번 중 2번 파일을 다시 열었어요. 입력 토큰도 아무것도 넣지 않았을 때보다 7% 더 썼어요. 조건마다 3번 돌린 결과예요. baton의 인계서 규칙은 한 장을 200줄 아래로 유지하고, 훅도 9,000자까지만 넣어요.</p>
 
-        <h2>실제 사용에서는</h2>
-        <p>스냅숏 실험은 저장소 하나에서 프롬프트 하나를 되풀이해요. 실제 사용을 보려고 만든 사람의 Claude Code 기록을 읽었어요. 첫 프롬프트가 이어서 하자거나 진행 상황을 물은 대화(baton의 훅이 반응하는 프롬프트)를 골라, AI가 첫 호출 5번 안에 읽기 명령이나 Read 도구로 <code>HANDOFF.md</code>를 열었는지 봤어요. 파일 이름만 말한 건 세지 않았고, 일부만 읽은 건 따로 셌어요.</p>
+        <h2>실제로 쓸 때도 다시 여는 일은 줄었지만, 토큰은 줄지 않았어요</h2>
+        <p>스냅숏 실험은 한 저장소에서 프롬프트 하나를 되풀이해요. 실제로 쓸 때도 그런지 보려고 제 Claude Code 기록을 읽었어요. 첫 프롬프트가 이어서 하자거나 어디까지 했는지 물은 대화만 골랐어요. baton의 훅이 반응하는 프롬프트예요. 그리고 AI가 처음 다섯 번 답하는 사이에 <code>HANDOFF.md</code>를 열어 읽었는지 셌어요.</p>
       </div>
 
       <figure class="fig" aria-labelledby="f2-title">
-        <p class="fig-title" id="f2-title">그림 2. 첫 호출 5번 안에 인계서를 다시 읽은 대화</p>
+        <p class="fig-title" id="f2-title">그림 2. 처음 다섯 번 답하는 사이에 인계서를 다시 읽은 대화</p>
         <div class="bars">
           <span class="k">설치 전</span><span class="bar"><i style="--v:97.62%"></i></span><span class="v">42개 중 41개</span>
           <span class="k">설치 후</span><span class="bar is-focus"><i style="--v:27.27%"></i></span><span class="v">11개 중 3개</span>
         </div>
-        <figcaption>만든 사람의 대화 중 이어서 하자거나 진행 상황을 물으며 시작한 것. 설치 전: 2026-08-31 ~ 10-04, 41개 중 3개는 파일 일부만 읽었어요. 설치 후: 10-19 ~ 11-20, 3개 중 2개는 일부만 읽었어요. 막대 길이는 대화 비율이에요.</figcaption>
+        <figcaption>이어서 하자거나 어디까지 했는지 물으며 시작한 제 대화. 설치 전은 2026-08-31 ~ 10-04, 설치 후는 10-19 ~ 11-20이에요. 막대 길이는 대화 비율이에요.</figcaption>
       </figure>
 
       <div class="prose">
-        <p>대부분의 대화에서 AI는 더는 파일로 돌아가지 않았어요. 그런데 대화가 싸지지는 않았어요.</p>
+        <p>baton을 설치하기 전에는 42개 중 41개가 인계서를 다시 읽었어요. 설치한 뒤에는 11개 중 3개였어요. 대화 대부분에서 AI가 더는 파일을 다시 열지 않았어요. 다만 설치 후 대화가 11개뿐이라, 줄었다는 방향만 말할 수 있고 얼마나 줄었는지는 말할 수 없어요.</p>
+        <p>그런데 대화가 싸지지는 않았어요.</p>
       </div>
 
       <figure class="fig" aria-labelledby="t3-title">
-        <p class="fig-title" id="t3-title">표 3. 같은 대화, 설치 전과 후 <span>· 주별 중앙값의 범위</span></p>
+        <p class="fig-title" id="t3-title">표 3. 같은 대화, 설치 전과 후 <span>· 주별 중앙값의 범위, 토큰</span></p>
         <div class="table-wrap"><table>
-          <thead><tr><th scope="col">측정 항목</th><th scope="col">설치 전</th><th scope="col">설치 후</th></tr></thead>
+          <thead><tr><th scope="col">무엇을 쟀나</th><th scope="col">설치 전</th><th scope="col">설치 후</th></tr></thead>
           <tbody>
-            <tr><td>첫 호출 5번의 입력 토큰</td><td>339K–404K</td><td>446K–494K</td></tr>
-            <tr><td>첫 호출의 맥락</td><td>61K–71K</td><td>77K–87K</td></tr>
+            <tr><td>처음 다섯 번 답할 때 든 입력 토큰</td><td>33.9만–40.4만</td><td>44.6만–49.4만</td></tr>
+            <tr><td>첫 답에서 읽는 양</td><td>6.1만–7.1만</td><td>7.7만–8.7만</td></tr>
           </tbody>
         </table></div>
-        <figcaption>주별 중앙값, 2026-11-20에 측정. K는 천 단위예요. 설치 전: 2026-08-31부터 다섯 주, 설치 후: 10-19부터 다섯 주.</figcaption>
+        <figcaption>설치 전은 2026-08-31부터, 설치 후는 10-19부터 다섯 주씩이에요. 2026-11-20에 셌어요.</figcaption>
       </figure>
 
       <div class="prose">
-        <p>두 가지가 한꺼번에 일어났어요. 먼저 첫 호출 자체가 약 16K 토큰 커졌어요. 모든 대화에 실리는 다른 플러그인과 지침 때문인데, 이건 baton의 효과와 떼어 낼 수 없어요. 다른 하나는 우리 탓이었어요. 2026-10-04부터 11-19까지 baton은 대화 39개에 인계서를 269번 넣었는데, 그중 대화의 첫 프롬프트에 넣은 건 32번뿐이었어요. 나머지는 같은 한 장을 다시 넣은 거예요. 지금 baton은 대화마다 한 번만 넣어요. 이 변화의 효과는 아직 재지 않았어요.</p>
+        <p>처음 다섯 번 답할 때 든 입력 토큰은 주별 중앙값이 설치 전 33만&nbsp;9천~40만&nbsp;4천에서 설치 후 44만&nbsp;6천~49만&nbsp;4천으로 늘었어요. AI가 첫 답을 하려고 읽는 양도 6만&nbsp;1천~7만&nbsp;1천에서 7만&nbsp;7천~8만&nbsp;7천으로 늘었어요.</p>
+        <p>두 가지가 한꺼번에 일어났어요. 하나는 첫 답 자체가 1만&nbsp;6천 토큰쯤 커진 거예요. 모든 대화에 실리는 다른 플러그인과 지침이 늘었기 때문이에요. 이 몫은 baton의 효과와 떼어 낼 수 없어요. 다른 하나는 제 탓이었어요. 2026년 10월 4일부터 11월 19일까지 baton은 대화 39개에 인계서를 269번 넣었어요. 그중 대화의 첫 프롬프트에 넣은 건 32번뿐이고, 나머지는 같은 한 장을 다시 넣은 거예요. 지금 baton은 대화마다 한 번만 넣어요. 다만 이렇게 바꾼 효과는 아직 재지 않았어요.</p>
 
-        <h2>한계</h2>
+        <h2>이 결과로 말할 수 없는 것</h2>
         <ul>
-          <li><strong>수가 적어요.</strong> 스냅숏 실험은 조건마다 3–5번 돌렸고, 설치 후 표본은 대화 11개예요.</li>
-          <li><strong>한 사람의 기록이에요.</strong> 실제 사용 데이터는 모두 만든 사람의 것이고, 자기 저장소에서 돌린 긴 에이전트 대화예요.</li>
-          <li><strong>지워진 기록이 있어요.</strong> Claude Code는 기본 설정에서 30일이 지난 대화 기록을 지워요. 그래서 설치 전 수치는 다시 셀 수 없어요.</li>
-          <li><strong>표끼리 비용을 비교할 수 없어요.</strong> 표마다 실험의 저장소, 프롬프트, 턴 제한이 달랐어요.</li>
-          <li><strong>다시 읽었는지와 맞게 했는지는 달라요.</strong> 이 숫자는 AI가 파일로 돌아갔는지를 말할 뿐, 일을 제대로 했는지는 말하지 않아요.</li>
+          <li><strong>수가 적어요.</strong> 스냅숏 실험은 조건마다 3~5번 돌렸고, 설치 후 대화는 11개예요. 줄어든 크기가 실제보다 크게 나왔는지 작게 나왔는지는 몰라요.</li>
+          <li><strong>한 사람의 기록이에요.</strong> 실제 사용 데이터는 모두 제 것이고, 제 저장소에서 길게 돌린 에이전트 대화예요. 다른 사람이 쓸 때도 같게 나올지는 몰라요.</li>
+          <li><strong>카드 실험은 돌린 순서가 섞였어요.</strong> 아무것도 넣지 않은 조건과 3개 절 카드는 번갈아 돌렸어요. 4개 절 카드와 인계서 전체는 같은 날 그 뒤에 돌려서, 시간에 따른 차이를 걸러 내지 못했어요.</li>
+          <li><strong>설치 전 숫자는 다시 셀 수 없어요.</strong> Claude Code는 기본 설정에서 30일이 지난 대화 기록을 지워요.</li>
+          <li><strong>표끼리 비용을 비교하면 안 돼요.</strong> 실험마다 저장소, 프롬프트, 턴 제한이 달랐어요.</li>
+          <li><strong>다시 읽지 않았다고 일을 맞게 한 건 아니에요.</strong> 이 숫자는 AI가 파일로 돌아갔는지만 셌어요. 일을 제대로 했는지는 말하지 않아요.</li>
         </ul>
+        <p>남은 질문은 인계서를 대화마다 한 번만 넣는 지금, 실제로 쓸 때 무엇이 달라지느냐예요. 방향뿐 아니라 크기까지 말할 수 있을 만큼 대화를 모아 다시 잴 거예요.</p>
 
-        <h2>다음에 할 일</h2>
-        <p>인계서가 대화마다 한 번만 들어가는 지금, 실제 사용을 다시 잴 계획이에요. 방향뿐 아니라 크기도 말할 수 있을 만큼 대화를 모아서요.</p>
+        <h2>부록: 어떻게 셌나요</h2>
+        <ul>
+          <li><strong>스냅숏 실험:</strong> 저장소를 복사해 원격 저장소를 없앴고, 실행마다 처음 상태로 되돌렸어요. 같은 조건에서는 첫 프롬프트를 똑같이 두었어요. 비용은 API 단가로 셌어요.</li>
+          <li><strong>표 1:</strong> 제 비공개 문서 저장소에서 조건마다 5번, 6턴까지 돌렸어요. 읽은 파일과 인계서를 다시 열었는지는 첫 5턴만 봤어요. 비용은 대화당 평균이에요.</li>
+          <li><strong>표 2와 그림 1:</strong> 게임 저장소는 조건마다 5번, baton 저장소와 Swift 저장소는 3번씩 돌렸어요. 입력 토큰과 턴은 대화당 중앙값이에요. 표 2의 프롬프트는 한국어였어요.</li>
+          <li><strong>실제 사용:</strong> 제 Claude Code 기록에서 첫 프롬프트가 이어서 하자거나 어디까지 했는지 물은 대화를 골랐어요. AI가 처음 다섯 번 답하는 사이에 읽기 명령이나 Read 도구로 <code>HANDOFF.md</code>를 열었는지 셌어요. 파일 이름만 말한 건 세지 않았어요. 파일 일부만 읽은 대화는 따로 표시했는데, 설치 전 41개 중 3개, 설치 후 3개 중 2개였어요.</li>
+          <li><strong>표 3:</strong> 같은 대화를 주별로 나눠 중앙값을 내고, 다섯 주의 범위를 적었어요. 2026-11-20에 셌어요.</li>
+        </ul>
 
         <h2>출처</h2>
         <ul class="refs">
-          <li><a href="https://github.com/sulabo/baton/blob/main/docs/research/round2-E-ab.md">한 장 전체와 요약 카드 비교</a><span>docs/research/round2-E-ab.md.</span></li>
+          <li><a href="https://github.com/sulabo/baton/blob/main/docs/research/round2-E-ab.md">인계서 전체와 요약 카드 비교</a><span>docs/research/round2-E-ab.md. 표 1의 원자료예요.</span></li>
           <li><a href="https://github.com/sulabo/baton/blob/main/docs/research/LOOP_PLAN.md#L97">스냅숏 루프 1–3과 실제 사용 기준선</a><span>docs/research/LOOP_PLAN.md.</span></li>
-          <li><a href="https://github.com/sulabo/baton/blob/main/docs/GUIDE.ko.md#지금까지-잰-것">지금까지 잰 것</a><span>docs/GUIDE.ko.md. 실제 사용 수치와, 같은 인계서를 거듭 넣은 문제를 담았어요.</span></li>
-          <li><a href="https://github.com/sulabo/baton/blob/main/observer/research/usage_week.py">usage_week.py</a><span>실제 사용 숫자를 센 코드, 테스트 포함.</span></li>
+          <li><a href="https://github.com/sulabo/baton/blob/main/docs/GUIDE.ko.md#지금까지-잰-것">지금까지 잰 것</a><span>docs/GUIDE.ko.md. 실제 사용 숫자와, 같은 인계서를 거듭 넣은 문제를 적었어요.</span></li>
+          <li><a href="https://github.com/sulabo/baton/blob/main/observer/research/usage_week.py">usage_week.py</a><span>실제 사용 숫자를 센 코드와 테스트.</span></li>
         </ul>
       </div>
 
-      <p><strong>써 보기.</strong> Claude Code에서 <code>/plugin marketplace add sulabo/baton</code>, 이어서 <code>/plugin install baton@baton</code>을 실행하고 새 대화를 여세요. 무료 오픈소스예요. <a href="../../#install">Codex 설치와 다른 방법 보기</a></p>
+      <p><strong>써 보기.</strong> Claude Code에서 <code>/plugin marketplace add sulabo/baton</code>, <code>/plugin install baton@baton</code>을 차례로 실행하고 새 대화를 여세요. 무료 오픈소스예요. <a href="../../#install">Codex 설치와 다른 방법 보기</a></p>
       <nav class="next" aria-label="다른 연구">
         <a href="../">← 모든 연구</a>
         <a href="../handoff-vs-compact/">인계서와 /compact →</a>

@@ -31,10 +31,10 @@
   "inLanguage": "ko",
   "isPartOf": { "@type": "WebSite", "name": "baton", "url": "https://sulabo.github.io/baton/ko/" },
   "hasPart": [
-    { "@type": "TechArticle", "headline": "긴 AI 코딩 대화의 비용은 어디서 나갈까요", "url": "https://sulabo.github.io/baton/ko/research/long-session-cost/", "datePublished": "2026-11-30" },
-    { "@type": "TechArticle", "headline": "인계서로 새 대화 시작하기", "url": "https://sulabo.github.io/baton/ko/research/handoff-start/", "datePublished": "2026-11-30" },
-    { "@type": "TechArticle", "headline": "인계서와 /compact, 세 차례 비교", "url": "https://sulabo.github.io/baton/ko/research/handoff-vs-compact/", "datePublished": "2026-11-30" },
-    { "@type": "TechArticle", "headline": "인계서 쓰기 비용 줄이기", "url": "https://sulabo.github.io/baton/ko/research/handoff-write-cost/", "datePublished": "2026-11-30" }
+    { "@type": "TechArticle", "headline": "긴 AI 코딩 대화는 비용 대부분이 후반에 나가요", "url": "https://sulabo.github.io/baton/ko/research/long-session-cost/", "datePublished": "2026-11-30" },
+    { "@type": "TechArticle", "headline": "새 대화에 인계서를 넣어 주자 AI가 대개 다시 읽지 않았어요", "url": "https://sulabo.github.io/baton/ko/research/handoff-start/", "datePublished": "2026-11-30" },
+    { "@type": "TechArticle", "headline": "인계서와 /compact, 그날 이어 가면 /compact가 쌌고 다음 날엔 차이를 찾지 못했어요", "url": "https://sulabo.github.io/baton/ko/research/handoff-vs-compact/", "datePublished": "2026-11-30" },
+    { "@type": "TechArticle", "headline": "인계서를 쓸 때 호출은 줄었지만, 비용은 기준만큼 줄지 않았어요", "url": "https://sulabo.github.io/baton/ko/research/handoff-write-cost/", "datePublished": "2026-11-30" }
   ]
 }
 </script>
@@ -53,7 +53,7 @@
     <div class="hub-head">
       <p class="crumb"><a href="../">baton</a> · 연구</p>
       <h1>연구</h1>
-      <p>baton을 만들면서 잰 것들이에요. 보고서마다 무엇을 물었는지, 어떻게 쟀는지, 숫자, 그리고 그 숫자가 말해 주지 않는 것까지 적었어요. 대부분 한 사람의 대화 기록에서 나왔고, 보고서마다 그 점을 밝혀 뒀어요.</p>
+      <p>baton을 만들면서 제가 잰 것들이에요. 보고서마다 무엇을 물었고 어떻게 쟀는지, 그리고 숫자가 말해 주지 않는 것까지 적었어요. 대부분 제 대화 기록에서 나온 결과라, 다른 사람에게도 그대로 맞는지는 아직 몰라요.</p>
     </div>
 
     <ul class="reports">
@@ -61,9 +61,9 @@
         <a class="entry" href="long-session-cost/">
           <time datetime="2026-11-30">2026-11-30</time>
           <div class="body">
-            <h2>긴 AI 코딩 대화의 비용은 어디서 나갈까요</h2>
-            <p>AI를 부를 때마다 다시 보내는 대화 내용이 중앙값으로 첫 호출 67K 토큰에서 100번째 호출 289K 토큰까지 불어났어요. 비용 대부분은 대화마다 그 양이 첫 호출의 두 배가 된 뒤에 나갔고요. 어느 크기부터 새 대화가 더 쌌을지 계산했어요.</p>
-            <p class="facts">만든 사람의 대화 60개와 50개 · 기록만 읽음, 비용 $0</p>
+            <h2>긴 AI 코딩 대화는 비용 대부분이 후반에 나가요</h2>
+            <p>AI가 한 번 답할 때 읽는 양이 첫 답 6만&nbsp;7천 토큰에서 100번째 답 28만&nbsp;9천 토큰으로 늘었어요. 비용 대부분은 그 양이 두 배를 넘은 뒤에 나갔어요. 언제 새 대화로 넘어갔으면 쌌을지도 계산했어요.</p>
+            <p class="facts">제 대화 60개와 50개 · 기록만 읽음, 비용 $0</p>
           </div>
         </a>
       </li>
@@ -71,9 +71,9 @@
         <a class="entry" href="handoff-start/">
           <time datetime="2026-11-30">2026-11-30</time>
           <div class="body">
-            <h2>인계서로 새 대화 시작하기</h2>
-            <p>"이어서"나 진행 상황을 물은 뒤 AI가 인계서를 다시 열어 읽은 대화는 설치 전 42개 중 41개, 설치 후 11개 중 3개였어요.</p>
-            <p class="facts">만든 사람의 실제 사용, 2026-08-31 ~ 11-20</p>
+            <h2>새 대화에 인계서를 넣어 주자 AI가 대개 다시 읽지 않았어요</h2>
+            <p>"이어서"라고 하거나 어디까지 했는지 물었을 때 AI가 인계서를 다시 연 대화가 설치 전 42개 중 41개, 설치 후 11개 중 3개였어요. 다만 실제로 쓸 때 토큰은 줄지 않았어요.</p>
+            <p class="facts">제 실제 사용, 2026-08-31 ~ 11-20</p>
           </div>
         </a>
       </li>
@@ -81,9 +81,9 @@
         <a class="entry" href="handoff-vs-compact/">
           <time datetime="2026-11-30">2026-11-30</time>
           <div class="body">
-            <h2>인계서와 <code>/compact</code>, 세 차례 비교</h2>
-            <p>기준을 미리 정해 두고 비교했는데, 한 저장소에서 어긋나 바로잡고 다시 돌렸어요. 다음 날 아침에 압축하는 쪽과는 차이를 찾지 못했고, 그날 일을 마칠 때 압축하는 쪽과 비교하면 <code>/compact</code>가 더 쌌어요.</p>
-            <p class="facts">약 220–240K 토큰짜리 스크립트로 만든 대화 · 2026-11-23 ~ 11-25</p>
+            <h2>인계서와 <code>/compact</code>, 그날 이어 가면 <code>/compact</code>가 쌌고 다음 날엔 차이를 찾지 못했어요</h2>
+            <p>판정 규칙부터 정해 두고 비교했어요. 그날 바로 압축하는 쪽과 비교하면 인계서 쪽 비용이 <code>/compact</code>의 1.32배였고, 다음 날 아침에 압축하는 쪽과는 차이를 찾지 못했어요.</p>
+            <p class="facts">스크립트로 만든 22만~24만 토큰 대화 · 2026-11-23 ~ 11-25</p>
           </div>
         </a>
       </li>
@@ -91,15 +91,15 @@
         <a class="entry" href="handoff-write-cost/">
           <time datetime="2026-11-30">2026-11-30</time>
           <div class="body">
-            <h2>인계서 쓰기 비용 줄이기</h2>
-            <p>모델 호출은 5번에서 3번, 6번에서 4번으로 줄었지만 비용은 5–7%만 줄어 미리 정한 10%에 못 미쳤어요. 그래서 더 싸다고 말하지 않아요.</p>
+            <h2>인계서를 쓸 때 호출은 줄었지만, 비용은 기준만큼 줄지 않았어요</h2>
+            <p>인계서를 쓸 때 AI를 부르는 횟수는 두 번씩 줄었지만, 비용은 5–7% 내려가는 데 그쳐 미리 정한 10%에 못 미쳤어요. 그래서 더 싸졌다고 말하지 않아요.</p>
             <p class="facts">저장소 2곳 × 5번 쓰기 · 2026-11-26</p>
           </div>
         </a>
       </li>
     </ul>
 
-    <p class="hub-note">원본 기록·스크립트·테스트는 저장소의 <a href="https://github.com/sulabo/baton/tree/main/docs/research">docs/research</a>와 <a href="https://github.com/sulabo/baton/tree/main/observer/research">observer/research</a>에 있어요(영어·한국어 문서가 섞여 있어요).</p>
+    <p class="hub-note">원본 기록과 스크립트, 테스트는 저장소의 <a href="https://github.com/sulabo/baton/tree/main/docs/research">docs/research</a>와 <a href="https://github.com/sulabo/baton/tree/main/observer/research">observer/research</a>에 있어요. 영어 문서와 한국어 문서가 섞여 있어요.</p>
   </div>
 </main>
 

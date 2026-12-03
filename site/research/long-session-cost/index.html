@@ -14,7 +14,7 @@
 <meta property="og:site_name" content="baton">
 <meta property="og:url" content="https://sulabo.github.io/baton/research/long-session-cost/">
 <meta property="og:title" content="Where the cost of a long AI coding session goes">
-<meta property="og:description" content="Median median context per call grew from 67K to 289K tokens by the 100th call, and most of the cost came after it had doubled. Data from 60 of the author's sessions.">
+<meta property="og:description" content="Median context per call grew from 67K to 289K tokens by the 100th call, and most of the cost came after it had doubled. Data from 60 of the author's sessions.">
 <meta property="og:image" content="https://sulabo.github.io/baton/og.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -196,7 +196,7 @@
       </figure>
 
       <div class="prose">
-        <p>At 150K, switching lost money in three of four sessions on the fitted prices. From 250K it started to win in most of the sessions that got that far. That is why baton's first context threshold is 250K tokens. The second, 450K, is where the author felt a 1M-token window getting heavy, and the table backs it as well.</p>
+        <p>At 150K, switching lost money in three of four sessions on the fitted prices. From 250K it started to win in most of the sessions that got that far. That is why baton's first context threshold is 250K tokens. The second, 450K, is where the author felt a 1M-token window getting heavy, and the table backs it as well. Since Claude Code 2.1.334, though, a 1M-window conversation is auto-compacted at about 367K tokens by default, so with default settings it never reaches 450K.</p>
         <p>An earlier estimate, from 2026-09-30, put the saving at 35–45%. It left out the cost of writing the handoff, and it is withdrawn.</p>
 
         <h2>The same rule on the last 30 days</h2>
