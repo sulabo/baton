@@ -128,13 +128,17 @@ class FolderTest(unittest.TestCase):
         self.assertEqual(f(["hooks/split-notice.py"]), "hooks")
         self.assertEqual(f(["hooks/split-notice.py", "hooks/hooks.json"]), "hooks")
         self.assertEqual(f(["lib/a/x.py", "lib/a/y.py"]), "lib/a")
-        self.assertEqual(f(["lib/a/x.py", "lib/b/y.py"]), "lib")
-        self.assertEqual(f(["hooks/x.py", "lib/y.py"]), "")             # 여러 폴더 → 루트
-        self.assertEqual(f([".claude-plugin/plugin.json"]), "")          # 점 폴더 → 루트
+        self.assertEqual(f(["lib/a/x.py", "lib/b/y.py"]), "lib/a")      # 첫 파일(주 파일)의 폴더
+        self.assertEqual(f(["hooks/x.py", "lib/y.py"]), "hooks")         # 여러 폴더여도 첫 파일을 따른다
+        self.assertEqual(f(["lib/y.py", "hooks/x.py"]), "lib")
+        self.assertEqual(f([".claude-plugin/plugin.json", "hooks/x.py"]), "")  # 첫 파일이 점 폴더 → 루트
         self.assertEqual(f([".github/workflows/ci.yml"]), "")
         self.assertEqual(f([]), "")                                      # files 비었음 → 루트
-        self.assertEqual(f([".gitignore", "lib/handoff_check.py"]), "")  # 루트 파일이 섞임
+        self.assertEqual(f([".gitignore", "lib/handoff_check.py"]), "")  # 첫 파일이 루트에 있음 → 루트
+        self.assertEqual(f(["README.md", "lib/x.py"]), "")
+        self.assertEqual(f(["lib/handoff_check.py", ".gitignore"]), "lib")
         self.assertEqual(f(["./lib/x.py"]), "lib")
+        self.assertEqual(f(["", " lib/x.py"]), "lib")                    # 빈 항목은 건너뛴다
 
     def test_empty_files_note_goes_to_root(self):
         text = MAP.replace("파일=`src/level/map.py`", "파일=없음(규칙 개념)")
@@ -163,6 +167,14 @@ class CheckTest(unittest.TestCase):
     def test_alias_equal_to_other_title(self):
         out = notes.check(edit(self.ns, S1, '"저장"', '"레벨"'))
         self.assertTrue(any("'레벨'가 노트끼리 겹친다" in p for p in out), out)
+
+    def test_folder_follows_first_file(self):
+        text = MAP.replace("파일=`src/level/map.py`", "파일=`src/level/map.py`,`src/save/x.py`")
+        ns = notes.to_notes(text)
+        self.assertIn(S2, ns)
+        self.assertEqual(notes.check(ns), [])
+        out = notes.check(edit(ns, S2, '"src/level/map.py", "src/save/x.py"', '"src/save/x.py", "src/level/map.py"'))
+        self.assertTrue(any("노트 폴더가 'src/level'인데" in p and "'src/save'" in p for p in out), out)
 
     def test_folder_differs(self):
         ns = dict(self.ns)
