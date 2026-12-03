@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""개념 지도 ↔ 옵시디언 노트 (docs/CONCEPT_GRAPH.md 3~5절, 소유자 승인 전 설계안의 도구). 결정론·표준 라이브러리만.
+"""개념 지도 ↔ 옵시디언 노트 (docs/CONCEPT_GRAPH.md 3~5절, 2026-12-04 소유자 승인 — 노트가 정본). 결정론·표준 라이브러리만.
 
   notes.py export <CONCEPTS.md> <노트 폴더>   지도를 노트로 쓴다. 다시 만든 지도가 원본과 한 바이트라도 다르면 아무것도 안 쓴다.
                                                이미 있는 파일은 덮어쓰지 않는다
@@ -14,7 +14,7 @@ export가 거절하면(손으로 정한 요약표·절 순서, ` · ` 이음, �
   제목·메타 줄·본문 사이 빈 줄 하나.
 
 노트 폴더는 옵시디언 볼트(설계안의 `concepts/`)다. 경로는 모두 그 폴더 기준.
-- 개념 하나 = 노트 하나: `<계산한 폴더>/<파일 이름>.md`. 머리 항목(frontmatter)은 아래 KEYS, 본문은 `# 제목`, 지도의
+- 개념 하나 = 노트 하나: `<계산한 폴더>/<파일 이름>.md`(계산한 폴더 = files: 첫 파일의 폴더, folder()). 머리 항목(frontmatter)은 아래 KEYS, 본문은 `# 제목`, 지도의
   메타 줄 뒤 본문 그대로, `## 이웃`. 문자열·목록은 JSON 꼴로 쓴다(YAML로도 맞는 꼴 — 한 줄에 `: `·`#`가 있어도 안 깨진다).
   읽을 때는 따옴표 없는 값, `[a, b]`(설계안 3절 예시 꼴), 옵시디언이 고쳐 쓰는 `- 항목` 목록(들여쓰기 있든 없든)도 받는다.
 - 설계안 3절 목록에 없는 머리 항목 하나(선택): `table_name` — 요약표의 개념 칸이 제목과 다를 때만
@@ -85,20 +85,15 @@ def stem(title, no):
 
 
 def folder(files):
-    """설계안 3절: 모든 파일의 가장 긴 공통 폴더. 첫 칸이 점 폴더이거나, 공통 폴더가 없거나, 파일이 없으면 루트("")."""
-    parts = [posixpath.dirname(posixpath.normpath(f.strip().lstrip("/"))).split("/") for f in files if f.strip()]
-    if not parts:
+    """설계안 3절(2026-12-04 소유자 결정): files:의 첫 파일(주 파일)이 든 폴더. 첫 파일이 점 폴더 안이거나 저장소 루트에
+    있거나 파일이 없으면 루트(""). 여러 폴더에 걸친 개념이 루트로 몰리지 않게 공통 폴더 대신 첫 파일을 따른다."""
+    first = next((f.strip() for f in files if f.strip()), None)
+    if first is None:
         return ""
-    common = parts[0]
-    for p in parts[1:]:
-        n = 0
-        while n < min(len(common), len(p)) and common[n] == p[n]:
-            n += 1
-        common = common[:n]
-    common = [c for c in common if c and c != "."]
-    if not common or common[0].startswith("."):
+    parts = [c for c in posixpath.dirname(posixpath.normpath(first.lstrip("/"))).split("/") if c and c != "."]
+    if not parts or parts[0].startswith("."):
         return ""
-    return "/".join(common)
+    return "/".join(parts)
 
 
 # ── CONCEPTS.md → 노트 ────────────────────────────────────────────────
@@ -453,7 +448,7 @@ def check(notes, private_terms=()):
         want = folder(as_list(n["fm"].get("files", [])))
         have = posixpath.dirname(n["path"])
         if nfc(have) != nfc(want):
-            out.append("%s: 노트 폴더가 '%s'인데 files:로 계산한 폴더는 '%s'다 — 옮긴다" % (n["path"], have or "(루트)", want or "(루트)"))
+            out.append("%s: 노트 폴더가 '%s'인데 files: 첫 파일의 폴더는 '%s'다 — 옮긴다" % (n["path"], have or "(루트)", want or "(루트)"))
     nos = {}
     for n in parsed:
         if n["no"] is not None:

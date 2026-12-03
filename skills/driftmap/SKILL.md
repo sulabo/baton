@@ -22,6 +22,10 @@ The scripts read CONCEPTS.md in both languages, whatever language they print in.
 | References in prose: `개념 12`, `개념 1·3` | `Concept 12`, `Concept 1·3` |
 | `DECISIONS.md` line `- 관련:` | `- Related:` |
 
+### When `concepts/` exists — the notes are the source
+
+If a `concepts/` folder with `_색인.md` sits next to `CONCEPTS.md`, `CONCEPTS.md` is **generated** from those Obsidian notes (one note per concept) — don't edit it by hand. Make every change in the notes: metadata-line values are the note's frontmatter (`status`, `checked` and `checked_commit` for a check stamp, `files`, `docs`, `aliases`), neighbors are the links under `## 이웃`, and parts that belong to no concept are in `concepts/_색인.md`. The first file in `files` decides the note's folder. Then run `python3 "${CLAUDE_PLUGIN_ROOT}/lib/notes.py" build concepts > CONCEPTS.md.new && mv CONCEPTS.md.new CONCEPTS.md` and `python3 "${CLAUDE_PLUGIN_ROOT}/lib/notes.py" check concepts`, and commit the notes and `CONCEPTS.md` together. Everything below that says "edit `CONCEPTS.md`" means the notes in such a repo. Without `concepts/`, edit `CONCEPTS.md` directly.
+
 ## The two jobs of this skill
 
 | Job | What | Output |
@@ -546,7 +550,7 @@ After a person picks:
 
 | The person's answer | What to do |
 |---|---|
-| Promote an alias | `python3 ${CLAUDE_PLUGIN_ROOT}/lib/candidates.py promote-alias <number> "<phrase>" <repo root>` — **always quote** the phrase (if a two-word phrase is split, the argument count is wrong and it is refused). It is added only to `aliases=` (`별칭=` in a Korean map) on that concept's metadata line. If the person rephrases it (for example, drops a particle), add the rephrased words. If the phrase contains a secret, a home path, the user name, or a word from the private-words list in the config, it is refused and not written (the map may be public). It also refuses a phrase with `Concept N` in it (it would become a false edge), a section with two metadata lines or whose first metadata line is inside a code fence, and a map the parser can't read to the end — a person cleans those up first |
+| Promote an alias | `python3 ${CLAUDE_PLUGIN_ROOT}/lib/candidates.py promote-alias <number> "<phrase>" <repo root>` — **always quote** the phrase (if a two-word phrase is split, the argument count is wrong and it is refused). It is added only to `aliases=` (`별칭=` in a Korean map) on that concept's metadata line — or, if `concepts/` exists, to that note's `aliases` frontmatter, and `CONCEPTS.md` is rebuilt (a hand-edited `CONCEPTS.md` is refused first). If the person rephrases it (for example, drops a particle), add the rephrased words. If the phrase contains a secret, a home path, the user name, or a word from the private-words list in the config, it is refused and not written (the map may be public). It also refuses a phrase with `Concept N` in it (it would become a false edge), a section with two metadata lines or whose first metadata line is inside a code fence, and a map the parser can't read to the end — a person cleans those up first |
 | Promote a new concept | The script doesn't write it. **Actually open** the candidate files, draft the four faces and the metadata line with steps 3–5 of mode ③, show it, and write it after approval. The name is picked by the person from the suggested phrases, or made up anew |
 | Discard | `python3 ${CLAUDE_PLUGIN_ROOT}/lib/candidates.py dismiss <candidate id> <repo root>` — it won't show from the next scan on |
 | No answer, or later | Do nothing |
