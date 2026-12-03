@@ -167,6 +167,10 @@ claims the next action depends on. The writer has three jobs.
 - **Next actions the next session can do without asking.** In a 2026-11-24 experiment, every failed handoff run was a
   new session that stopped to ask the questions its handoff told it to ask. Hence the **Owner decisions** sub-list,
   with a recommended default and whether the action is reversible.
+- **Next actions are not requests.** In a 2026-11-30 seven-session experiment, sessions given a different task read
+  the handoff's next actions as instructions and built (2 of 3 chains) or released (3 of 3) ahead of the request.
+  So the template and the injected header say: do next actions when asked to continue; otherwise do only what was
+  asked. This keeps the 11-24 rule (no stopping to ask) for "continue" prompts.
 
 Each verified fact says how it was checked (command, file, date), so the reader can check it again the same way.
 

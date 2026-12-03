@@ -91,7 +91,7 @@ Claude Code에서 설치해요. `git`과 `python3`가 필요해요. Codex에서 
 
 - **대화가 길어질수록 맥락이 커져요.** 맥락은 AI를 호출할 때마다 다시 보내는 대화 내용이에요. 만든 사람의 대화 60개(AI 호출 20번 이상, 메인 대화만, 2026-08-31–09-30)를 보면, 호출 한 번에 담기는 맥락의 중앙값이 첫 호출에서 약 **67K 토큰**이었어요. 50번째에는 **192K**, 100번째에는 **289K**가 됐어요. 늘어난 양의 절반쯤은 Bash 명령을 실행한 직후에 생겼어요(바로 앞 도구 호출의 몫으로 셌어요).
 - **비용은 대부분 뒤쪽에서 나가요.** 같은 대화들에서 비용(API 가격 기준)의 <strong>대부분</strong>이, 맥락이 첫 호출 크기의 2배를 넘은 뒤에 나갔어요.
-- **입력이 길면 답이 나빠져요.** Chroma가 모델 18개로 시험했어요. 전체 기록(약 113K 토큰) 대신 관련 있는 부분만 추린 입력(약 300토큰)을 줬더니, 모든 모델이 훨씬 잘 답했어요. 원문은 "significantly higher performance on focused prompts compared to full prompts"예요([Context Rot, 2025](https://www.trychroma.com/research/context-rot)).
+- **입력이 길면 답이 나빠져요.** Chroma가 긴 대화 기록을 주고 시험했어요. 전체 기록(약 113K 토큰) 대신 관련 있는 부분만 추린 입력(약 300토큰)을 줬더니, Claude·GPT·Gemini·Qwen 계열 모두 훨씬 잘 답했어요. 원문은 "significantly higher performance on focused prompts compared to full prompts"예요([Context Rot, 2025](https://www.trychroma.com/research/context-rot)).
 - **Anthropic 자료도 새로 시작하는 쪽을 가리켜요.** Claude Code 가이드는 관련 없는 작업 사이에 `/clear`를 쓰라고 권해요. 요청할 때마다 대화 전체를 보내기 때문이에요([Best practices](https://code.claude.com/docs/en/best-practices)). Anthropic이 Sonnet 4.5로 오래 걸리는 작업을 돌릴 때는, 맥락을 비우고 정리된 인계 문서를 넘겨받은 새 에이전트로 다시 시작했어요. 압축(compaction)으로는 "깨끗한 출발점이 생기지 않는다(doesn't give the agent a clean slate)"는 이유였어요. Opus 4.5부터는 이 리셋을 뺐어요([Harness design, 2026](https://www.anthropic.com/research/harness-design-long-running-apps)).
 
 ## 자세한 설치
@@ -131,6 +131,8 @@ git clone https://github.com/sulabo/baton ~/baton-relay
 cd 내-저장소-경로
 ~/baton-relay/relay/baton          # Codex 없이: ~/baton-relay/relay/baton --solo
 ```
+
+진짜 한도 없이 넘기는 장면을 직접 볼 수 있는 한 화면 안내: [릴레이 빠른 시작](relay/README.ko.md).
 
 - **내 가지는 그대로예요.** 커밋은 새 작업 가지 `baton/<시각>`에만 해요. 마음에 들면 직접 합쳐요.
 - **밖으로 나가거나 되돌리기 어려운 일은 먼저 물어요.** push, 네트워크, 배포, 저장소 밖 쓰기, 저장소의 Claude 설정 고치기예요. `rm -r` 같은 저장소 안 정리는 나에게 묻지 않고, 다른 방법으로 하라는 말과 함께 AI에게 돌려줘요(같은 명령이 세 번째면 물어요).

@@ -50,7 +50,7 @@ say exactly which part is left. Base what you write on files and command results
   conversation.
 - **First line: the written date** (`written: YYYY-MM-DD`; `작성: YYYY-MM-DD` in Korean).
 - **Each next action is a pair, "current state (evidence) → what to do"**, that the next session can do without
-  asking. What truly needs the owner goes under **Owner decisions** (Korean: **소유자 확인**) in "Risks and next
+  asking when told to continue (not a request). What truly needs the owner goes under **Owner decisions** (Korean: **소유자 확인**) in "Risks and next
   actions": one item each, with a **recommended default** and whether it is reversible. The next session takes the
   default when reversible and asks only when irreversible, destructive or outward-facing (pushing, publishing,
   deleting, sending, spending money). Nothing for the owner: write "None".
@@ -133,7 +133,7 @@ English:
 
 ## Risks and next actions
 - Risks/blockers:
-- Next action: current state (evidence) → what to do (the next session does it without asking)
+- Next action: current state (evidence) → what to do (not a request; do it when told to continue)
 - Owner decisions:
   - None, or: what / recommended default / reversible: yes or no
 
@@ -173,7 +173,7 @@ Korean (한국어):
 
 ## 남은 리스크와 다음 행동
 - 리스크/블로커:
-- 다음 행동: 지금 상태(근거) → 할 일 (다음 세션이 묻지 않고 바로 한다)
+- 다음 행동: 지금 상태(근거) → 할 일 (요청 아님. 이어서 하라면 묻지 않고 한다)
 - 소유자 확인:
   - 없음, 또는: 무엇 / 권장 기본값 / 되돌릴 수 있나: 예·아니오
 

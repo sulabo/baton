@@ -85,7 +85,7 @@ The [relay engine](#relay-engine-one-conversation-across-fresh-sessions) is the 
 
 - **Context keeps growing inside a session.** In 60 of the author's sessions (20+ model calls, main thread only, 2026-08-31 to 09-30), the median context per model call went from about **67K tokens** at the 1st call to **192K** at the 50th and **289K** at the 100th. About half of that growth followed Bash commands (growth attributed to the tool call just before).
 - **Most of the cost comes late.** In the same sessions, **most of the cost** (weighted by API prices) came from calls made after the context had passed 2× its size at the first call.
-- **Longer input, worse answers.** Chroma tested 18 models and saw "significantly higher performance on focused prompts compared to full prompts" across all of them: about 300 tokens of relevant history versus the full ~113K ([Context Rot, 2025](https://www.trychroma.com/research/context-rot)).
+- **Longer input, worse answers.** In Chroma's test on long chat histories, models from the Claude, GPT, Gemini and Qwen families all showed "significantly higher performance on focused prompts compared to full prompts": about 300 tokens of relevant history versus the full ~113K ([Context Rot, 2025](https://www.trychroma.com/research/context-rot)).
 - **Anthropic's own guidance points to fresh starts.** Claude Code's guide suggests `/clear` between unrelated tasks, because every request sends the whole conversation ([Best practices](https://code.claude.com/docs/en/best-practices)). Anthropic's long-running harness for Sonnet 4.5 cleared the context and started a fresh agent with a structured handoff, since compaction "doesn't give the agent a clean slate". With Opus 4.5 it dropped those resets ([Harness design, 2026](https://www.anthropic.com/research/harness-design-long-running-apps)).
 
 ## Install in detail
@@ -125,6 +125,8 @@ git clone https://github.com/sulabo/baton ~/baton-relay
 cd path/to/your-repo
 ~/baton-relay/relay/baton          # without Codex: ~/baton-relay/relay/baton --solo
 ```
+
+One-screen walk-through, including a hand-over you can trigger without a real limit: [relay quick start](relay/README.md).
 
 - **Your branch stays as it is.** Commits go to a new work branch `baton/<time>`. Merge it yourself when you are happy with it.
 - **It asks before anything leaves your machine or is hard to undo:** push, network, deploys, writes outside the repo, edits to the repo's Claude settings. Clean-up inside the repo, such as `rm -r`, is handed back to the agent with a note to do the work another way, without asking you (the third time for the same command, it asks).
