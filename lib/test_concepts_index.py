@@ -56,7 +56,7 @@ class CautionTest(unittest.TestCase):
         self.assertIn("엔딩 판정 (낡은 문서: 코드와 개념 2가 기준) — ", self.one("낡은 문서", "개념 2(정본), 개념 3(전제)"))
         self.assertIn("엔딩 판정 (중복 정본: 개념 2·3이 기준) — ", self.one("중복 정본", "개념 2·3(정본)"))
         self.assertIn("엔딩 판정 (중복 정본: 어느 쪽이 기준인지 확인) — ", self.one("중복 정본"))
-        self.assertIn("엔딩 판정 (미구현: 문서에만 있음) — ", self.one("미구현"))
+        self.assertIn("엔딩 판정 (미구현: 문서가 코드보다 앞섬) — ", self.one("미구현"))
 
     def test_no_mark_for_settled_states(self):
         for state in ("일치", "해소됨(2026-11-21)", "확인 못 함", ""):
@@ -65,6 +65,26 @@ class CautionTest(unittest.TestCase):
     def test_english_words_both_ways(self):
         self.assertIn("(stale doc: the code and concept 2 decide)", self.one("stale doc", "Concept 2(source of truth)", lang="en"))
         self.assertIn("(two sources of truth: check which one decides)", self.one("중복 정본", lang="en"))
+
+    def test_stale_docs_reads_only_live_cited_docs(self):
+        sd = concepts.stale_docs
+        self.assertEqual(sd(["- **어긋남**:", "  - 가이드(`docs/a.md:3`)가 옛 값 → 해소됨(2026-11-21).", "  - 남음 `docs/live.md:4`"]),
+                         ["docs/live.md"])  # 해소됨이 줄 끝에 있어도
+        self.assertEqual(sd(["- **어긋남**:", "  - 해소됨 — 고쳤다.", "    - 근거 `docs/b.md:9`", "  - 남음 `docs/live.md:4`"]),
+                         ["docs/live.md"])  # 해소된 항목의 하위 줄
+        self.assertEqual(sd(["- **어긋남** (모두 해소됨): `docs/j.md:2`", "  - `docs/k.md:1`"]), [])  # 머리표가 해소됨
+        self.assertEqual(sd(["- **어긋남:** x", "\t- `docs/d.md:5`", "\t- `docs/e.md:12~30` `docs/f.md:3–9`"]),
+                         ["docs/d.md", "docs/e.md", "docs/f.md"])  # 탭 들여쓰기·물결·대시 범위·굵게 안 콜론
+        self.assertEqual(sd(["- **어긋남**: 없음", "- **실제**: x", "- **어긋남**: `docs/n.md:1`"]), ["docs/n.md"])
+        self.assertEqual(sd(["- **Mismatch**:", "  - resolved `docs/r.md:1`", "  - `docs/s.md:2` is old"]), ["docs/s.md"])
+        self.assertEqual(sd(["- **어긋남**: `DECISIONS.md`에 없다"]), [])  # 줄 번호 없는 이름은 인용이 아니다
+
+    def test_stale_doc_caution_skips_code_and_falls_back(self):
+        row = "| # | 개념 | 상태 | 심각도 | 한 줄 |\n|---|---|---|---|---|\n| 1 | A | 낡은 문서 | 낮음 | 왜 |\n\n"
+        base = "# m\n\n" + row + "## 1. A\n\n- **메타**: 상태=낡은 문서 · 파일=`lib/x.py`\n"
+        c = concepts.cautions(base + "- **어긋남**: `docs/f.md:3`는 A, 코드(`lib/x.py:10`)는 B\n")[0]
+        self.assertEqual((c["files"], c["why"], c["line"]), (["docs/f.md"], "왜", 7))
+        self.assertEqual(concepts.cautions(base + "- **어긋남**: 안내서가 옛 값\n")[0]["files"], ["lib/x.py"])
 
     def test_mark_survives_shrinking(self):
         out = concepts.index(MAP.replace("상태=일치", "상태=낡은 문서"), max_chars=len(HEAD) + 120)
@@ -142,8 +162,8 @@ class EnglishIndexTest(unittest.TestCase):
 
     def test_head_matches_the_guide(self):
         self.assertEqual(EN_HEAD, "[baton] Index of this repo's concept map (CONCEPTS.md). Open the files of the concept that fits "
-                                  "the task first. A concept is a navigation anchor — check actual behavior in the code. The "
-                                  "evidence is in that section of CONCEPTS.md.")
+                                  "the task first. A concept is a navigation anchor — check actual behavior in the code. For "
+                                  "evidence read only its `## N.` section.")
         with open(os.path.join(os.path.dirname(HERE), "docs", "GUIDE.md"), encoding="utf-8") as f:
             self.assertIn(EN_HEAD, f.read())
 
