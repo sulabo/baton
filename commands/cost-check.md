@@ -5,7 +5,12 @@ allowed-tools: Bash(python3 ${CLAUDE_PLUGIN_ROOT}/lib/cost_check.py), Bash(pytho
 
 Run `python3 ${CLAUDE_PLUGIN_ROOT}/lib/cost_check.py` exactly in this form (pre-approved, read only). Claude Code fills in
 the plugin path when it loads this file; don't replace it with a shell variable. If `$ARGUMENTS` is given, append it
-(`--days N`, `--tokens N`, `--min-calls N`).
+(`--days N`, `--tokens N`, `--min-calls N`, `--where`).
+
+With `--where` the script prints a different report: where the limit goes (what filled the context most, subagents,
+files read again). Pass it on as it is, with its assumptions block and the line saying the records never leave this
+computer. Call it an estimate, not a measurement, and don't turn it into advice the script did not print. Rules 1 and 2
+below are for the cost report; 3 and 4 hold for both.
 
 Reply in the user's language. The script prints in English or Korean (`BATON_LANG`, then the system locale).
 
