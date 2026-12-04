@@ -48,6 +48,19 @@ class ExploreTest(unittest.TestCase):
         finally:
             os.unlink(f.name)
 
+    def test_calls_reads_main_thread_or_subagent_lines_not_both(self):
+        rows = [call("a", 1000, ("Read", {})), dict(call("s", 50, ("Edit", {})), isSidechain=True), call("b", 1500, ("Edit", {}))]
+        with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False) as f:
+            f.write("\n".join(json.dumps(r) for r in rows) + "\n")
+        try:
+            self.assertEqual([c for c, _ in ec.calls(f.name)], [1000, 1500])
+            self.assertEqual([c for c, _ in ec.calls(f.name, side=True)], [50])
+            self.assertEqual(ec.segment(f.name), (1, 500))  # 서브에이전트의 수정은 본선의 첫 수정이 아니다
+        finally:
+            os.unlink(f.name)
+        self.assertIsNone(ec.calls(f.name))
+        self.assertIsNone(ec.segment(f.name))
+
     def test_no_edit_is_none(self):
         with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False) as f:
             f.write(json.dumps(call("a", 1000, ("Read", {}))) + "\n")

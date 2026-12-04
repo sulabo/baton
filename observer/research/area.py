@@ -1,0 +1,180 @@
+#!/usr/bin/env python3
+"""면적 진단: 한도 사용이 어디서 쌓이는지 나눠 본다. 판정에는 쓰지 않는다(docs/research/LOOP_PLAN.md "진단 — 2026-12-04 면적" 절).
+
+  area.py [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--scout-base N]
+
+한도 사용 ≈ 호출마다 맥락 크기의 합. 그래서 맥락에 들어온 토큰은 그 뒤 남은 호출 수만큼 다시 읽힌다(면적 = 토큰 × 남은 호출 수).
+세션 고르기·맥락·탐색 정의는 explore_cost와 같다. 맥락이 직전의 절반 아래로 떨어지면 압축으로 보고 구간을 나눈다.
+근사: 맥락이 늘어난 만큼을 직전 호출의 몫으로 돌린다(도구 결과와 그 사이 사람 글·훅 주입이 섞인다).
+맥락이 압축 없이 줄어든 만큼은 "맥락이 줄어든 만큼"에 음수로 적어, 몫을 다 더하면 본선 맥락 합과 같다.
+"""
+import argparse, collections, glob, os, statistics, sys
+from datetime import date
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import explore_cost as ec
+import usage_week
+
+START, SUMMARY, SHRINK = "고정 시작 맥락", "압축 뒤 남은 요약", "맥락이 줄어든 만큼"
+TALK, EDIT, AGENT, SKILL, EXPLORE, MCP, RUN, OTHER = ("대화(사람 글·훅 주입·답글)", "파일 수정", "서브에이전트 결과", "스킬 불러오기",
+                                                      "탐색(읽기·검색)", "MCP 도구", "실행(테스트·git·빌드)", "그 밖 도구")
+BIG = 10000  # 한 번에 이보다 많이 늘린 호출을 "큰 호출"로 센다
+SCOUT_BASE = 26000  # 읽기 전용 탐색 에이전트의 시작 맥락 어림(기록의 Explore 중앙값, 표본이 적다) — --scout-base로 바꾼다
+SCOUT_MIN = (2, 3, 5, 8)
+
+
+def category(tools):
+    """호출 하나의 범주. 여러 도구가 섞이면 위에서부터 먼저 맞는 것."""
+    if not tools: return TALK
+    names = [str(n) for n, _ in tools]
+    if any(n in ec.EDIT for n in names): return EDIT
+    if any(n in ("Agent", "Task") for n in names): return AGENT
+    if "Skill" in names: return SKILL
+    if all(ec.is_explore(*t) for t in tools): return EXPLORE
+    if any(n.startswith("mcp__") for n in names): return MCP
+    if "Bash" in names: return RUN
+    return OTHER
+
+
+def segments(ctxs):
+    """압축으로 나눈 구간 [(시작, 끝), …]. 끝은 포함하지 않는다."""
+    out, start = [], 0
+    for i in range(1, len(ctxs)):
+        if ctxs[i] < ctxs[i - 1] * 0.5:
+            out.append((start, i)); start = i
+    out.append((start, len(ctxs)))
+    return out
+
+
+def breakdown(rows):
+    """세션 하나(ec.calls 결과)의 면적. area를 다 더하면 맥락 합과 같다.
+    runs: 탐색이 이어진 구간마다 (탐색 호출 수 n, 그 구간이 늘린 맥락 E, 시작할 때 본선 맥락 C, 구간 뒤 남은 호출 수 R)."""
+    r = {"area": collections.Counter(), "tokens": collections.Counter(), "big": 0, "pre": 0, "post": 0, "reads": 0, "rereads": 0,
+         "partial": 0, "edited": False, "runs": [], "agent": []}
+    if not rows:
+        return r
+    seen = set()
+    for k, (a, b) in enumerate(segments([c for c, _ in rows])):
+        base = START if k == 0 else SUMMARY
+        r["area"][base] += rows[a][0] * (b - a); r["tokens"][base] += rows[a][0]
+        run = None
+        for i in range(a, b):
+            c = category(rows[i][1])
+            for n, inp in rows[i][1]:
+                inp = usage_week.obj(inp); fp = inp.get("file_path") if n == "Read" else None
+                if fp:
+                    r["reads"] += 1
+                    if fp in seen:
+                        r["rereads"] += 1; r["partial"] += inp.get("offset") is not None or inp.get("limit") is not None
+                    seen.add(fp)
+            d = rows[i + 1][0] - rows[i][0] if i + 1 < b else 0
+            left = b - i - 1
+            if d < 0:
+                r["area"][SHRINK] += d * left; d = 0
+            w = d * left
+            r["area"][c] += w; r["tokens"][c] += d
+            if d > BIG: r["big"] += w
+            if c == EXPLORE:
+                r["post" if r["edited"] else "pre"] += w
+                run = [run[0] + 1, run[1] + d, run[2]] if run else [1, d, rows[i][0]]
+            elif run:
+                r["runs"].append((run[0], run[1], run[2], b - i)); run = None
+            if c == AGENT and left: r["agent"].append(d)
+            if c == EDIT: r["edited"] = True
+        if run:
+            r["runs"].append((run[0], run[1], run[2], 0))
+    return r
+
+
+def scout_gain(n, E, C, R, B, r):
+    """탐색 n번을 정찰에 맡길 때 줄어드는 면적(음수면 손해). 정찰이 본선과 같은 n번만 호출한다고 치는 후한 어림.
+    본선: n번이 본선 맥락 C를 다시 읽고(n×C) 결과 E가 남은 R번 다시 읽힌다. 구간 안에서 쌓이는 몫(E×n/2)은 양쪽이 같아 뺀다.
+    정찰: n번이 시작 맥락 B를 읽고(n×B), 답을 쓰는 호출 한 번(B), 본선이 부르는 호출 한 번(C + r), 답 r이 R번 다시 읽힌다.
+    답을 쓰는 호출은 실제로 B + E를 읽는다 — 그 E만큼 이득을 크게 잡는다(C에 견주면 작다)."""
+    return (n * C + E * R) - (n * B + B + C + r + r * R)
+
+
+def scout_report(parts, main_total, B=SCOUT_BASE):
+    runs = [x for p in parts for x in p["runs"]]; agent = [x for p in parts for x in p["agent"]]
+    if not runs or not agent:
+        return ["  정찰 어림: 탐색 구간이나 서브에이전트 호출 기록이 없어 셀 수 없다"]
+    r = statistics.median(agent)
+    out = [f"  정찰 어림(대입, 후한 상한 · 시작 맥락 {B:,} · 돌아온 답 중앙값 {r:,.0f}, 답 하나로는 상한): 탐색이 이어진 구간 {len(runs):,}개"
+           f" · 길이 중앙값 {statistics.median(x[0] for x in runs):g} · 구간 시작 때 본선 맥락 중앙값 {statistics.median(x[2] for x in runs):,.0f}"]
+    for m in SCOUT_MIN:
+        g = [scout_gain(*x, B, r) for x in runs if x[0] >= m]
+        out.append(f"    {m}번 이상 이어진 구간 {len(g)}개를 옮기면: 이득 구간 {sum(x > 0 for x in g)}개 · 줄어드는 면적 {sum(g) / 1e6:,.0f}M"
+                   f" (본선의 {sum(g) / (main_total or 1) * 100:.1f}%)")
+    return out
+
+
+def subagents(session_file):
+    """그 세션이 부른 서브에이전트마다 (기본 맥락, 호출 수, 맥락 합). 기록은 <세션>/subagents/agent-*.jsonl."""
+    out = []
+    for f in sorted(glob.glob(os.path.join(glob.escape(session_file[:-len(".jsonl")]), "subagents", "agent-*.jsonl"))):
+        rows = ec.calls(f, side=True)
+        if rows:
+            out.append((rows[0][0], len(rows), sum(c for c, _ in rows)))
+    return out
+
+
+def sub_report(subs, main_total):
+    if not subs:
+        return ["  서브에이전트 0개 — 기록이 없거나 부르지 않았다"]
+    total = sum(s[2] for s in subs); base = sum(s[0] * s[1] for s in subs)
+    return [f"  서브에이전트 {len(subs)}개 · 기본 맥락 중앙값 {statistics.median(s[0] for s in subs):,.0f} · 호출 수 중앙값 {statistics.median(s[1] for s in subs):g}",
+            f"  서브에이전트 맥락 합 {total / 1e6:,.0f}M = 본선 {main_total / 1e6:,.0f}M의 {total / (main_total or 1) * 100:.0f}% · 그중 기본 맥락을 다시 읽은 몫 {base / (total or 1) * 100:.0f}%"]
+
+
+def pre_share(parts):
+    """첫 수정 전 탐색이 맥락 합에서 차지하는 몫(%)."""
+    return sum(p["pre"] for p in parts) / (sum(sum(p["area"].values()) for p in parts) or 1) * 100
+
+
+def report(parts, mapped=()):
+    """breakdown 결과 여러 개를 합쳐 글 줄 목록으로. mapped: 지도 있는 저장소의 고친 세션(사전 등록 주 지표와 같은 범위)."""
+    if not parts:
+        return ["세션 0개 — 0이 아니라 셀 것이 없다"]
+    area, tok = collections.Counter(), collections.Counter()
+    for p in parts:
+        area.update(p["area"]); tok.update(p["tokens"])
+    S = sum(area.values()) or 1
+    tot = lambda k: sum(p[k] for p in parts)
+    out = [f"  {k:<24} 면적 {v / S * 100:5.1f}%   들어온 토큰 {tok[k] / 1e6:6.1f}M" for k, v in sorted(area.items(), key=lambda kv: -kv[1])]
+    out.append(f"  한 번에 {BIG:,} 토큰 넘게 늘린 호출의 몫 {tot('big') / S * 100:.1f}%")
+    out.append(f"  탐색: 첫 수정 전 {tot('pre') / S * 100:.1f}% · 첫 수정 뒤 {tot('post') / S * 100:.1f}%"
+               + (f" · 지도 있는 저장소의 고친 세션 {len(mapped)}개만 보면 첫 수정 전 {pre_share(mapped):.1f}%" if mapped else ""))
+    reads, re_ = tot("reads"), tot("rereads")
+    out.append(f"  Read {reads:,}번 중 같은 세션에서 읽었던 파일 {re_:,}번" + (f" ({re_ / reads * 100:.0f}%)" if reads else "")
+               + f" — 그중 {tot('partial'):,}번은 범위를 정한 읽기(나눠 읽기일 수 있다)")
+    return out
+
+
+def main(argv):
+    p = argparse.ArgumentParser()
+    p.add_argument("--since", default="2026-11-04")
+    p.add_argument("--until")
+    p.add_argument("--scout-base", type=int, default=SCOUT_BASE)
+    a = p.parse_args(argv)
+    sessions, _ = usage_week.collect("*", date.fromisoformat(a.since))
+    until = date.fromisoformat(a.until) if a.until else None
+    parts, lens, subs, mapped, main_total = [], [], [], [], 0
+    for s in sessions:
+        if until and s.get("start") and s["start"].date() > until: continue
+        rows = ec.calls(s["file"])
+        if not rows or len(rows) < 2: continue
+        parts.append(breakdown(rows)); lens.append(len(rows))
+        if parts[-1]["edited"] and s.get("cwd") and os.path.isfile(os.path.join(s["cwd"], "CONCEPTS.md")):
+            mapped.append(parts[-1])
+        main_total += sum(c for c, _ in rows); subs += subagents(s["file"])
+    print(f"[MEASURED·근사] 면적 진단(판정에 안 씀) · {a.since}~{a.until or '오늘'} · 메인 스레드만")
+    if lens:
+        print(f"  세션 {len(lens)}개 · 호출 {sum(lens):,} · 호출 수 중앙값 {statistics.median(lens):g} · 맥락 합 {main_total / 1e6:,.0f}M")
+    print("\n".join(report(parts, mapped)))
+    print("  — 위 표는 본선만이다. 서브에이전트는 따로(모델이 달라 한도 무게가 다를 수 있다):")
+    print("\n".join(sub_report(subs, main_total)))
+    print("\n".join(scout_report(parts, main_total, a.scout_base)))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

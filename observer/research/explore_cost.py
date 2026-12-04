@@ -35,15 +35,15 @@ def is_explore(name, inp):
     return all(NEUTRAL.match(p) or CMD.match(p) for p in parts)
 
 
-def segment(path):
-    """(탐색 호출 수, 탐색 토큰). 파일을 고친 적 없는 세션은 None."""
+def calls(path, side=False):
+    """메인 스레드 호출을 순서대로 [(맥락 토큰, [(도구 이름, 입력), …]), …]. 못 읽으면 None. side=True면 서브에이전트 기록 파일을 읽는다."""
     order, ctx, tools = [], {}, {}
     try:
         with open(path, encoding="utf-8", errors="ignore") as fh:
             for ln in fh:
                 try: d = json.loads(ln)
                 except json.JSONDecodeError: continue
-                if not isinstance(d, dict) or d.get("isSidechain") or d.get("type") != "assistant": continue
+                if not isinstance(d, dict) or bool(d.get("isSidechain")) != side or d.get("type") != "assistant": continue
                 m = usage_week.obj(d.get("message"))
                 if m.get("model") == "<synthetic>": continue
                 mid = m.get("id") or d.get("uuid")
@@ -58,14 +58,22 @@ def segment(path):
                         tools[mid].append((b.get("name"), b.get("input")))
     except OSError:
         return None
+    return [(ctx[m], tools[m]) for m in order]
+
+
+def segment(path):
+    """(탐색 호출 수, 탐색 토큰). 파일을 고친 적 없는 세션은 None."""
+    rows = calls(path)
+    if rows is None:
+        return None
     n = toks = 0
-    for i, mid in enumerate(order):
-        if any(name in EDIT for name, _ in tools[mid]):
+    for i, (ctx, tools) in enumerate(rows):
+        if any(name in EDIT for name, _ in tools):
             return n, toks
-        if tools[mid] and all(is_explore(*t) for t in tools[mid]):
+        if tools and all(is_explore(*t) for t in tools):
             n += 1
-            if i + 1 < len(order):
-                toks += max(0, ctx[order[i + 1]] - ctx[mid])
+            if i + 1 < len(rows):
+                toks += max(0, rows[i + 1][0] - ctx)
     return None
 
 
