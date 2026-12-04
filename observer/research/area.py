@@ -89,7 +89,8 @@ def breakdown(rows):
 def scout_gain(n, E, C, R, B, r):
     """탐색 n번을 정찰에 맡길 때 줄어드는 면적(음수면 손해). 정찰이 본선과 같은 n번만 호출한다고 치는 후한 어림.
     본선: n번이 본선 맥락 C를 다시 읽고(n×C) 결과 E가 남은 R번 다시 읽힌다. 구간 안에서 쌓이는 몫(E×n/2)은 양쪽이 같아 뺀다.
-    정찰: n번이 시작 맥락 B를 읽고(n×B), 답을 쓰는 호출 한 번(B), 본선이 부르는 호출 한 번(C + r), 답 r이 R번 다시 읽힌다."""
+    정찰: n번이 시작 맥락 B를 읽고(n×B), 답을 쓰는 호출 한 번(B), 본선이 부르는 호출 한 번(C + r), 답 r이 R번 다시 읽힌다.
+    답을 쓰는 호출은 실제로 B + E를 읽는다 — 그 E만큼 이득을 크게 잡는다(C에 견주면 작다)."""
     return (n * C + E * R) - (n * B + B + C + r + r * R)
 
 
@@ -98,7 +99,7 @@ def scout_report(parts, main_total, B=SCOUT_BASE):
     if not runs or not agent:
         return ["  정찰 어림: 탐색 구간이나 서브에이전트 호출 기록이 없어 셀 수 없다"]
     r = statistics.median(agent)
-    out = [f"  정찰 어림(대입, 후한 상한 · 시작 맥락 {B:,} · 돌아온 답 중앙값 {r:,.0f}): 탐색이 이어진 구간 {len(runs):,}개"
+    out = [f"  정찰 어림(대입, 후한 상한 · 시작 맥락 {B:,} · 돌아온 답 중앙값 {r:,.0f}, 답 하나로는 상한): 탐색이 이어진 구간 {len(runs):,}개"
            f" · 길이 중앙값 {statistics.median(x[0] for x in runs):g} · 구간 시작 때 본선 맥락 중앙값 {statistics.median(x[2] for x in runs):,.0f}"]
     for m in SCOUT_MIN:
         g = [scout_gain(*x, B, r) for x in runs if x[0] >= m]
