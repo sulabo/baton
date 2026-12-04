@@ -24,7 +24,10 @@ import unicodedata
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-SECTION = re.compile(r"^##\s*(\d+)\.\s*(.*)$")
+# 개념 번호: 1~999 — 바로 뒤에 숫자가 없어야 한다. 연도·날짜(2026, 2026.12.04)·판 번호는 번호가 아니고, 범위(개념 1~N)도 999를 못 넘는다.
+# 색인은 개념 200개까지라(INDEX_MAX_CONCEPTS) 자리를 더 늘려도 얻는 것이 없다. 번호를 읽는 곳(아래·compiler·notes)은 모두 이것을 쓴다
+NUM = r"\d{1,3}(?!\d)"
+SECTION = re.compile(r"^##\s*(" + NUM + r")\.(?!\d)\s*(.*)$")  # '## 1.2.0 릴리스'는 개념 1이 아니다
 # 숫자 없는 #·## 제목(일치 확인된 것·유지 규칙 등)은 개념 절을 닫는다. 안 닫으면 마지막 개념 본문에 붙는다(2026-11-21 baton CONCEPTS.md)
 OTHER_HEADING = re.compile(r"^#{1,2}\s")
 # 코드 펜스(``` · ~~~). 펜스 안의 '# 주석'·'## 1.'은 제목이 아니다(PR #11 리뷰가 잡은 회귀)
@@ -36,11 +39,11 @@ KEY_KO = {v: k for k, v in KEY_EN.items()}
 # 개념을 부르는 말: "개념 12" · "Concept 12"(영어 지도). 영어는 낱말 경계에서만 — 'subconcept 2'는 아니다
 CONCEPT_WORD = r"(?:개념|\b[Cc]oncepts?)"
 # "개념 12", "개념 1·3" 만 잡는다. 문장 안의 일반 · 구분자는 먹지 않는다.
-REF = re.compile(CONCEPT_WORD + r"\s*(\d+(?:\s*[·,]\s*\d+)*)")
+REF = re.compile(CONCEPT_WORD + r"\s*(" + NUM + r"(?:\s*[·,]\s*" + NUM + r")*)")
 # `경로.확장자:줄번호` 형태의 근거
 EVIDENCE = re.compile(r"`([A-Za-z0-9_./가-힣-]+\.[a-z][a-z0-9]*):[0-9][0-9,~-]*`")
 # related 전용: '관련' 뒤의 개념 가리킴. 개수("개념 35개")·부정("개념 1은 변경 없음")은 가리킴이 아니다
-REL_NUM = re.compile(CONCEPT_WORD + r"\s*(\d+(?:\s*[·,~]\s*\d+)*)(?!\d|\s*(?:개|종|가지))")
+REL_NUM = re.compile(CONCEPT_WORD + r"\s*(" + NUM + r"(?:\s*[·,~]\s*" + NUM + r")*)(?!\d|\s*(?:개|종|가지))")
 REL_NEG = re.compile(r"^\S{0,3}\s*(?:은|는)?\s*(?:변경\s*없|그대로|무관)"
                      r"|^\s*(?:is\s+|was\s+)?(?:unchanged|not\s+changed|no\s+change|unaffected|not\s+affected|unrelated)", re.I)
 # 개념 "A"·"B" 처럼 이름으로 가리킨 것. 개념 뒤 따옴표 묶음을 다음 '개념' 전까지 전부 잡는다
@@ -48,7 +51,7 @@ REL_NAME_RUN = re.compile(CONCEPT_WORD + r"\s*([\"“'‘].*?)(?=" + CONCEPT_WOR
 # 영어 결정 기록의 'Related:' 줄. 영어 'related'는 흔한 낱말이라 콜론까지 붙은 것만 본다(한국어 '관련'은 지금처럼 어디서든)
 REL_EN = re.compile(r"\b[Rr]elated\s*:")
 QUOTED = re.compile(r"[\"“'‘]([^\"”'’]{2,40})[\"”'’]")
-TABLE_ROW = re.compile(r"^\|\s*\*{0,2}(\d+)\*{0,2}\s*\|")
+TABLE_ROW = re.compile(r"^\|\s*\*{0,2}(" + NUM + r")\*{0,2}\s*\|")
 TABLE_SEP = re.compile(r"^\|[\s:-]+\|")
 META_KEY = re.compile(r"^[가-힣A-Za-z_]+$")
 
@@ -134,12 +137,8 @@ def cmd_sections(lines):
 
 
 def cmd_table(lines):
-    for line in lines:
-        m = TABLE_ROW.match(line)
-        if m:
-            cells = [c.strip() for c in line.split("|")]
-            state = cells[3] if len(cells) > 3 else ""
-            print("%s\t%s" % (m.group(1), state))
+    for num, row in table_cells(lines).items():   # 요약표만 — 본문의 다른 표 행('| 150 | 4 |')은 개념이 아니다
+        print("%s\t%s" % (num, row.get("상태", row.get("status", ""))))
 
 
 def cmd_rows(lines):
@@ -322,13 +321,24 @@ def meta_fields(line):
     return out
 
 
+PATHLIKE = re.compile(r"^[^\s]*[./][^\s]*$")
+
+
 def meta_files(value):
     """'파일=' 값 → 경로 목록. 백틱 안은 통째로 경로 하나다 — 먼저 꺼낸다(`a.py:12,30`의 쉼표에서 끊지 않게). 백틱 밖에 남은 것만
     쉼표(전각 '，' 포함)·' · '로 나눈다(뒤에 붙은 '(코드)' 같은 설명은 뗀다). 줄 번호(':12')는 뗀다. '없음(규칙 개념)'·'-'는 파일이
-    없다는 뜻이다. 홈 절대경로·'~/'는 뺀다(HOME_PATH). 파일·문서 목록을 읽는 곳(색인·주의 훅·fresh.sh·check.sh·조립기)은 모두 이것을 쓴다."""
+    없다는 뜻이다. ' · ' 뒤에 백틱 없이 적은 조각은 경로처럼 보일 때만(PATHLIKE) 받는다. 홈 절대경로·'~/'는 뺀다(HOME_PATH). 파일·문서 목록을 읽는 곳(색인·주의 훅·fresh.sh·check.sh·조립기)은 모두 이것을 쓴다."""
     out, cands = [], []
-    for m in re.finditer(r"`([^`]+)`|([^`]+)", value):  # 적힌 순서를 지킨다 — 첫 파일이 그 개념의 입구다
-        cands += [m.group(1)] if m.group(1) else [re.sub(r"\s*\(.*\)$", "", x) for x in re.split(r"\s*[,，·]\s*", m.group(2))]
+    for i, piece in enumerate(re.split(r"\s+·\s*|\s*·\s+", value)):   # meta_fields와 같은 ' · '
+        for m in re.finditer(r"`([^`]+)`|([^`]+)", piece):  # 적힌 순서를 지킨다 — 첫 파일이 그 개념의 입구다
+            if m.group(1):
+                cands.append(m.group(1))
+                continue
+            for x in re.split(r"\s*[,，·]\s*", m.group(2)):
+                x = re.sub(r"\s*\(.*\)$", "", x).strip()
+                # ' · ' 뒤 백틱 없는 조각은 경로처럼 보일 때만(공백 없이 '/'나 '.'이 있음) — '`a.py` · 코드 참고'의 설명을 경로로 읽지 않게
+                if i == 0 or PATHLIKE.match(x):
+                    cands.append(x)
     for x in cands:
         x = re.sub(r":[0-9][0-9,~-]*$", "", x.strip())
         if x and x != "-" and not no_files(x) and not x.startswith("(") and not HOME_PATH.match(x) and x not in out:
@@ -358,7 +368,8 @@ def table_states(lines):
 
 def table_cells(lines):
     """요약표 → {번호: {칸 이름: 값}}. 칸 이름은 머리 줄 그대로(소문자, ** 뗌) — 표마다 칸 순서가 달라 이름으로 찾는다.
-    머리 줄을 못 찾은 표는 읽지 않는다. 색인(index)은 '상태'만 쓴다(폐기된 개념 빼기). '한 줄' 칸은 어긋남의 경과를 적어
+    머리 줄을 못 찾은 표와 머리 줄 첫 칸이 '#'이 아닌 표(skills/driftmap 요약표 꼴 '| # | 개념 | 상태 | …')는 읽지 않는다 —
+    본문에 든 다른 표의 숫자 행을 개념으로 세지 않게. 색인(index)은 '상태'만 쓴다(폐기된 개념 빼기). '한 줄' 칸은 어긋남의 경과를 적어
     파일 찾기에는 쓸모가 없었고(2026-11-22 실측), 주의 한 줄(cautions)에서 무엇이 어긋났는지로만 쓴다."""
     cols, out = None, {}
     for line in lines:
@@ -367,7 +378,7 @@ def table_cells(lines):
             continue
         cells = [c.strip() for c in re.split(r"(?<!\\)\|", line)[1:-1]]
         m = TABLE_ROW.match(line)
-        if m and cols:
+        if m and cols and cols[0] == "#":
             row = {}
             for i, c in enumerate(cols[:len(cells)]):
                 row.setdefault(c, cells[i])   # 이름이 겹치는 칸은 앞 칸(전과 같다)

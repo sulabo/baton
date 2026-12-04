@@ -223,6 +223,11 @@ class IndexQuirkTest(unittest.TestCase):
                              capture_output=True, text=True).stdout
         self.assertEqual(sorted(out.split("\n")[:-1]), ["100\t99", "99\t100"])
 
+    def test_dates_years_and_versions_are_not_concept_numbers(self):  # PR #85 리뷰 2와 낮음
+        lines = ["## 1. 하나", "## 2026.12.04 회고", "본문", "## 1.2.0 릴리스", "## 1000. 너무 큼", "## 999. 끝"]
+        self.assertEqual([n for n, _, _ in concepts.walk(lines)], ["1", "999"])
+        self.assertEqual(concepts.REF.findall("개념 2026년판, 개념 3, 2026-12-04"), ["3"])
+
     def test_files_with_and_without_backticks_line_numbers_and_notes(self):
         text = ("## 1. 하나\n- **메타**: 상태=일치 · 파일=`a.py:12`(코드), b/c.py, `a.py` · 이웃=없음\n\n"
                 "## 2. 규칙\n- **메타**: 상태=일치 · 파일=없음(규칙 개념) · 이웃=없음\n\n"

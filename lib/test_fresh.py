@@ -253,6 +253,35 @@ class FilesListLikeIndexTest(RepoCase):
         self.assertEqual((meta[5], meta[7].strip()), ("src/a.ts,src/b.ts", "README.md"))
 
 
+class ReviewRegressionTest(RepoCase):
+    """PR #85 리뷰(12-04)가 잡은 회귀. 각 테스트는 그 리뷰 전 코드(8c8bc27)에서 실패했다."""
+
+    def test_prose_after_middle_dot_in_files_is_not_a_path(self):  # 리뷰 1
+        self.write("CONCEPTS.md", f"## 1. 세이브\n- **메타**: 상태=일치 · 확인=2026-12-04(`{self.base}`) · 파일=`src/a.ts` · 코드 참고 · 이웃=없음\n")
+        self.commit("map")
+        self.assertIn("신선", self.line(self.fresh(), "1"))
+
+    def test_numbers_in_other_body_tables_are_not_concepts(self):  # 리뷰 4
+        self.write("CONCEPTS.md", "| # | 개념 | 상태 | 심각도 | 한 줄 |\n|---|---|---|---|---|\n| 1 | 세이브 | 일치 | — | x |\n\n"
+                                  f"## 1. 세이브\n- **메타**: 상태=일치 · 확인=2026-12-04(`{self.base}`) · 파일=`src/a.ts` · 이웃=없음\n\n"
+                                  "| 크기 | 개수 |\n|---|---|\n| 150 | 4 |\n| 12 | 3 |\n")
+        self.commit("map")
+        r = subprocess.run(["bash", CHECK, os.path.join(self.root, "CONCEPTS.md")], capture_output=True, text=True,
+                           env=dict(os.environ, BATON_LANG="ko"))
+        self.assertNotIn("개념 150", r.stdout); self.assertNotIn("개념 12", r.stdout)
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_related_numbers_stop_at_three_digits(self):  # 리뷰 3과 낮음: 범위·날짜·연도
+        import sys, time
+        self.write("CONCEPTS.md", "## 1. 세이브\n본문\n\n## 3. 셋\n본문\n")
+        t = time.monotonic()
+        out = subprocess.run([sys.executable, os.path.join(os.path.dirname(FRESH), "concepts.py"), os.path.join(self.root, "CONCEPTS.md"),
+                              "related"], input="+- 관련: 개념 1~3000000\n+- 관련: 개념 3, 2026-12-04 회의 결정\n",
+                             capture_output=True, text=True, env=dict(os.environ, BATON_LANG="ko")).stdout
+        self.assertLess(time.monotonic() - t, 2.0)
+        self.assertEqual(out, "1\n3\n")
+
+
 class ParserFenceTest(unittest.TestCase):
     """코드 펜스 안의 '# 주석'은 제목이 아니다(PR #11 리뷰: OTHER_HEADING이 펜스 안에서 개념 절을 닫았다)."""
 
