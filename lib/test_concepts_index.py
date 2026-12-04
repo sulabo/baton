@@ -201,6 +201,62 @@ class IndexQuirkTest(unittest.TestCase):
         text = "## 1. 하나\n- **메타**: 상태=일치 · 파일=src/a.py · src/b.py · 이웃=없음\n"
         self.assertIn("1. 하나 · 파일: src/a.py, src/b.py\n", concepts.index(text))
 
+    def test_loose_middle_dot_like_field_but_not_inside_numbers(self):
+        # field()처럼 '·' 한쪽에만 공백이 있어도 항목을 나눈다. '개념 1·2'의 붙은 '·'는 값 안의 글자다
+        line = "- **메타**: 상태=일치 ·파일=`a.py` · 이웃=개념 1·2(정본)"
+        self.assertEqual(concepts.meta_fields(line), {"상태": "일치", "파일": "`a.py`", "이웃": "개념 1·2(정본)"})
+        self.assertIn("1. 하나 · 파일: a.py\n", concepts.index("## 1. 하나\n" + line + "\n"))
+
+    def test_three_digit_concept_numbers(self):
+        # 번호가 두 자리를 넘어도 절·요약표·참조·이웃이 같은 개념이다. 전에는 '## 100.'이 절로 안 읽혀 조용히 사라졌다
+        text = ("| # | 개념 | 상태 | 한 줄 |\n|---|---|---|---|\n| 100 | 백 | 미결 | x |\n\n"
+                "## 99. 구십구\n- **메타**: 상태=일치 · 이웃=개념 100\n\n## 100. 백\n- **메타**: 상태=일치 · 파일=`b.py` · 이웃=개념 99\n")
+        lines = text.splitlines()
+        self.assertEqual([n for n, _, _ in concepts.walk(lines)], ["99", "100"])
+        self.assertEqual(concepts.table_states(lines), {"100": "미결"})
+        self.assertIn("100. 백 · 파일: b.py", concepts.index(text))
+        import compiler
+        self.assertEqual(compiler.NUM.findall("이웃=개념 100·101"), ["100·101"])
+        import notes
+        self.assertEqual(notes.NEIGHBOR_GROUP.fullmatch("개념 100").group(1), "100")
+        out = subprocess.run([sys.executable, os.path.join(HERE, "concepts.py"), "/dev/stdin", "refs"], input=text,
+                             capture_output=True, text=True).stdout
+        self.assertEqual(sorted(out.split("\n")[:-1]), ["100\t99", "99\t100"])
+
+    def test_dates_years_and_versions_are_not_concept_numbers(self):  # PR #85 리뷰 2와 낮음
+        lines = ["## 1. 하나", "## 2026.12.04 회고", "본문", "## 1.2.0 릴리스", "## 1000. 너무 큼", "## 999. 끝"]
+        self.assertEqual([n for n, _, _ in concepts.walk(lines)], ["1", "999"])
+        self.assertEqual(concepts.REF.findall("개념 2026년판, 개념 3, 2026-12-04"), ["3"])
+
+    def test_middle_dot_inside_backticks_or_before_unknown_word_is_not_a_separator(self):  # PR #85 리뷰 LOW B
+        self.assertEqual(concepts.meta_fields("- **메타**: 상태=일치 · 파일=`docs/a ·b.md` · 이웃=없음")["파일"], "`docs/a ·b.md`")
+        self.assertEqual(concepts.meta_fields("- **메타**: 상태=낡은 문서 ·README=옛 설명 · 파일=`a.py`"),
+                         {"상태": "낡은 문서 ·README=옛 설명", "파일": "`a.py`"})
+        self.assertEqual(concepts.meta_files("docs/결정·기록.md, `docs/a ·b.md`"), ["docs/결정·기록.md", "docs/a ·b.md"])
+        self.assertEqual(concepts.meta_files("a.py ·b.py"), ["a.py", "b.py"])  # 공백 붙은 '·'는 여전히 나눈다
+
+    def test_meta_and_states_read_every_key_with_one_parser(self):  # PR #85 리뷰 LOW F
+        with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as fh:
+            fh.write("| # | 개념 | 상태 |\n|---|---|---|\n| 1 | a | 구현 |\n\n| 크기 | 수 | 비고 |\n|---|---|---|\n| 150 | 4 | 이상한값 |\n\n"
+                     "## 1. a\n- **메타**:상태=구현 ·확인=2026-12-04(`abc1234`) ·파일=`a.py` ·이웃=개념 1·2\n")
+        try:
+            run = lambda cmd: subprocess.run([sys.executable, os.path.join(HERE, "concepts.py"), fh.name, cmd],
+                                             capture_output=True, text=True, check=True).stdout
+            self.assertEqual(run("meta"), "1\ta\t구현\t2026-12-04\tabc1234\ta.py\t개념 1·2\t-\n")
+            self.assertEqual(run("states"), "구현\n")   # 본문 표의 '이상한값'은 상태가 아니다
+        finally:
+            os.unlink(fh.name)
+
+    def test_related_reads_three_digit_numbers(self):  # PR #85 리뷰 LOW D — REL_NUM의 세 자리
+        with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as fh:
+            fh.write("## 100. 백\n본문\n")
+        try:
+            out = subprocess.run([sys.executable, os.path.join(HERE, "concepts.py"), fh.name, "related"],
+                                 input="+- 관련: 개념 100·101\n", capture_output=True, text=True, check=True).stdout
+            self.assertEqual(out, "100\n?\t개념 101(절 없음)\n")
+        finally:
+            os.unlink(fh.name)
+
     def test_files_with_and_without_backticks_line_numbers_and_notes(self):
         text = ("## 1. 하나\n- **메타**: 상태=일치 · 파일=`a.py:12`(코드), b/c.py, `a.py` · 이웃=없음\n\n"
                 "## 2. 규칙\n- **메타**: 상태=일치 · 파일=없음(규칙 개념) · 이웃=없음\n\n"
@@ -247,7 +303,7 @@ class IndexReviewTest(unittest.TestCase):
     def test_huge_map_is_capped_and_fast(self):
         import time
         text = "\n".join("## %d. 개념%d — 설명\n- **메타**: 상태=일치 · 파일=`a%d.py`,`b.py`,`c.py`,`d.py`" % (i, i, i)
-                         for i in range(1, 5001))  # SECTION은 두 자리 번호만 읽는다 — 99개 + 나머지는 절이 아니다
+                         for i in range(1, 5001))  # 5,000개 + 아래 3,000개 — 상한(INDEX_MAX_CONCEPTS) 밖은 세기만 한다
         text += "\n" + "\n".join("## 9%d. x\n" % (i % 10) for i in range(3000))
         t = time.monotonic()
         out = concepts.index(text)

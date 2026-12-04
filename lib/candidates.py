@@ -265,7 +265,7 @@ def build(repo, turns, dismissed=(), lang=None):
     def matched(text):
         p = text.lower()
         return {num for num, n in nodes.items()
-                if any(w in p for w in rules.title_words(n["name"])) or any(a.lower() in p for a in n["aliases"])}
+                if any(w in p for w in rules.title_words(n["name"])) or any(concepts.alias_in(a, p) for a in n["aliases"])}
 
     out = compiler.git(repo, "ls-files", "-z")
     # 안 묶인 파일은 git이 추적하는 파일만 — .omc/·작업 트리 같은 운영 파일이 새 개념 후보를 차지하지 않게. git이 없으면 지금 있는 파일
@@ -503,7 +503,7 @@ def promote_alias(repo, num, phrase, lang=None):
     cr = lines[idx][len(line):]
     m = ALIAS_KEY.search(line)
     if m:
-        have = compiler.split_list(m.group(1))
+        have = concepts.split_list(m.group(1))
         if phrase.casefold() in {a.casefold() for a in have}:
             raise ValueError(w["dup_alias"].format(num=num, phrase=phrase))
         old = m.group(1).rstrip()

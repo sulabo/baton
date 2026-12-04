@@ -139,8 +139,12 @@ def concept_sections(repo):
 
 
 def concept_hits(sections, prompt):
+    """프롬프트가 제목 낱말이나 별칭(메타 줄 '별칭=')을 품은 개념. 개념 후보(candidates.py)가 '이미 맞음'으로 치는 것과 같은 규칙 —
+    전에는 별칭을 안 봐서 승격한 별칭이 판단·개념 절 주입(BATON_CONCEPT_INJECT)에 아무 효과가 없었다."""
     p = prompt.lower()
-    return [(num, name) for num, name, _ in sections if any(w in p for w in title_words(name))]
+    return [(num, name) for num, name, body in sections
+            if any(w in p for w in title_words(name))
+            or any(concepts.alias_in(a, p) for a in concepts.meta_aliases(next((l for l in body if concepts.META.match(l)), "")))]
 
 
 def decide(repo, prompt):
@@ -180,19 +184,29 @@ def index_line(repo, machine, lang="ko"):
         return ("개념 색인 넣지 않는다 — 다른 세션·작업 알림이 보낸 메시지다" if ko
                 else "concept index  not injected — the message came from another session or a task notification")
     try:
-        text = concepts.index(concepts.read_text(path), concepts.INDEX_LIMIT_CHARS, rel, lang=lang)
+        src = concepts.read_text(path)
+        text = concepts.index(src, concepts.INDEX_LIMIT_CHARS, rel, lang=lang)
+        full = len(concepts.index(src, 10 ** 9, rel, lang=lang))   # 상한이 없을 때의 길이 — 요약·파일을 뗀 줄임을 드러낸다
     except Exception as e:
         return (f"개념 색인 못 만들었다({type(e).__name__}) — 훅은 색인 없이 간다" if ko
                 else f"concept index  could not be built ({type(e).__name__}) — the hook goes on without it")
     if not text:
         return f"개념 색인 넣지 않는다 — {rel}에 넣을 개념이 없다" if ko else f"concept index  not injected — {rel} has no concepts to list"
-    n = sum(1 for l in text.splitlines()[1:] if re.match(r"\d{1,2}\. ", l))
+    n = sum(1 for l in text.splitlines()[1:] if re.match(r"\d+\. ", l))
+    cap = concepts.INDEX_LIMIT_CHARS
+    m = re.match(r"… (\d+)", text.splitlines()[-1])   # 색인 끝의 '… N개 더' — 개념을 통째로 뺐다
+    k = int(m.group(1)) if m else 0
     if ko:
+        why = f"요약·파일을 떼고도 넘쳐 뒤쪽 개념 {k}개를 뺐다(색인 끝 '… {k}개 더')" if k else "뒤쪽 개념부터 요약·파일을 뗐다"
+        cut = f" 상한 {cap:,}자에 맞춰 이미 줄였다(줄이지 않으면 {full:,}자) — {why}." if full > len(text) else ""
         return (f"개념 색인 넣는다 — {len(text):,}자·개념 {n}개, 세션의 첫 사람 프롬프트에 한 번(압축 뒤 다시). "
-                f"이 세션에 이미 넣었으면 안 넣는다. 인계서와 같이 들어가 자리가 모자라면 줄인다")
+                f"이 세션에 이미 넣었으면 안 넣는다. 인계서와 같이 들어가 자리가 모자라면 줄인다.{cut}")
+    why = (f"summaries and files were dropped and the last {k} concept{'' if k == 1 else 's'} left out (the index ends with "
+           f"'… {k} more')" if k else "summaries and files are dropped from the last concepts first")
+    cut = f" Already shortened to fit the {cap:,}-char cap ({full:,} chars unshortened) — {why}." if full > len(text) else ""
     return (f"concept index  injected — {len(text):,} chars, {n} concept{'' if n == 1 else 's'}, once on the session's first human prompt "
             f"(again after compaction). Not injected if this session already has it. Shortened if there is not enough room "
-            f"next to the handoff")
+            f"next to the handoff.{cut}")
 
 
 def explain(repo, prompt):

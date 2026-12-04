@@ -37,7 +37,7 @@ PATH_TOKEN = re.compile(r"`([^`\s]+)`")
 DEC_HEAD = re.compile(r"^##\s+(\d{4}-\d{2}-\d{2})\s*(.*)$")
 DEC_ROW = re.compile(r"^\|\s*\**([A-Z]+[0-9]+)\**\s*\|\s*([^|]*)\|")
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
-NUM = re.compile(concepts.CONCEPT_WORD + r"\s*(\d{1,2}(?:\s*[·,]\s*\d{1,2})*)")
+NUM = concepts.REF
 # 사람(과 모델)이 보는 낱말. 이유 문자열은 로그(summary)에 안 남고 render·explain에만 나온다
 WORDS = {
     "ko": {"title": "제목 '%s'", "alias": "별칭 '%s'", "file": "작업 파일 %s", "neighbor_of": "개념 %s의 이웃",
@@ -82,17 +82,6 @@ def rel_in(repo, path):
 
 # ── 개념 그래프 ────────────────────────────────────────────────────────
 
-def split_list(v):
-    """메타 값 '`a`,`b`' 또는 'a, b' → [a, b]. '없음'·괄호 설명은 버린다."""
-    v = re.sub(r"\(.*?\)", "", v or "")
-    out = []
-    for x in re.split(r"[,，]", v):
-        x = x.strip().strip("`").strip()
-        if x and x != "없음" and x.lower() != "none" and x != "-":
-            out.append(x)
-    return out
-
-
 def graph(repo, lang=None):
     """{"rel": 지도 경로, "nodes": {번호: {name, title, files, neighbors, aliases}}, "warnings": 파서가 못 읽은 부분}
     또는 None(지도 없음·못 읽음). 절 나누기는 concepts.walk(코드 펜스 안 제목은 무시) 그대로.
@@ -107,13 +96,14 @@ def graph(repo, lang=None):
     nodes = {}
     for num, name, body in concepts.walk(lines):
         meta = next((l for l in body if concepts.META.match(l)), "")
+        # 파일 목록은 색인·fresh.sh와 같은 규칙(concepts.meta_files — 줄 번호·설명 괄호를 뗀다).
         # 저장소 밖(`../x`·`/etc/x`)은 버리고 `./a`는 `a`로 — 인계서 경로와 같은 rel_in을 거친다
-        files = [r for r in (rel_in(repo, f) for f in split_list(concepts.field(meta, "파일"))) if r]
+        files = [r for r in (rel_in(repo, f) for f in concepts.meta_files(concepts.meta_fields(meta).get("파일", ""))) if r]
         neighbors = []
-        for group in NUM.findall(concepts.field(meta, "이웃")):
+        for group in NUM.findall(concepts.meta_fields(meta).get("이웃", "")):
             neighbors += [n.strip() for n in re.split(r"[·,]", group) if n.strip() and n.strip() != num]
         nodes[num] = {"name": name, "title": name.split("—")[0].strip(), "files": files,
-                      "neighbors": neighbors, "aliases": [a for a in split_list(concepts.field(meta, "별칭")) if len(a) >= 2]}
+                      "neighbors": neighbors, "aliases": concepts.meta_aliases(meta)}
     return {"rel": rel, "nodes": nodes, "warnings": concepts.warnings(lines, lang)}
 
 
@@ -131,7 +121,7 @@ def concept_matches(g, prompt, seed_files, lang=None):
     direct, kind = {}, {}
     for num, n in g["nodes"].items():
         why = [w["title"] % t for t in rules.title_words(n["name"]) if t in p][:1]
-        why += [w["alias"] % a for a in n["aliases"] if a.lower() in p][:1]
+        why += [w["alias"] % a for a in n["aliases"] if concepts.alias_in(a, p)][:1]
         by_file = [w["file"] % f for f in seed_files
                    if f in n["files"] and not is_hub(f) and len(owners.get(f, [])) <= SHARED_MAX][:1]
         if why or by_file:

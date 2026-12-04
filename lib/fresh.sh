@@ -63,15 +63,14 @@ say() {                     # row와 같되, 가리킴(PT)이면 판정을 재�
   row "$1" "$2" "$3" "$v"
 }
 N_STALE=0; N_FRESH=0; N_RULE=0; N_DOCS=0
-# 경로 목록(`a`,`b c`, `d/*.md`)을 배열 P로 나눈다. 쉼표로만 나누므로 공백이 든 경로가 쪼개지지 않고,
+# 경로 목록(a,b c,d/*.md)을 배열 P로 나눈다. 목록은 concepts.py meta가 색인과 같은 규칙(meta_files)으로 이미 풀어
+# 쉼표로 이은 것이다(백틱·줄 번호·설명 괄호 없음). 쉼표로만 나누므로 공백이 든 경로가 쪼개지지 않고,
 # 셸 글롭으로 펼치지 않는다 — 글롭은 그대로 git pathspec으로 넘겨 저장소 루트 기준으로 맞춘다(PR #11 리뷰)
 paths_of() {                # $1=목록
   P=()
   local part parts=()
   IFS=, read -ra parts <<< "$1"
   for part in ${parts[@]+"${parts[@]}"}; do
-    part=${part//\`/}
-    part="${part#"${part%%[![:space:]]*}"}"; part="${part%"${part##*[![:space:]]}"}"
     [ -n "$part" ] && P+=("$part")
   done
   return 0

@@ -71,6 +71,18 @@ class DecideTest(unittest.TestCase):
         self.assertEqual(rules.decide(r, "저장 규칙 고쳐줘")["concepts"]["state"], "NO_MATCH")  # 제목의 — 뒤 설명은 매칭에 안 쓴다
         self.assertEqual(rules.decide(repo({}), "세이브")["concepts"]["state"], "NO_MAP")  # 지도 없음은 0이 아니라 못 셈
 
+    def test_promoted_alias_matches_like_candidates_do(self):
+        # 별칭(메타 줄 별칭=·aliases=)도 제목 낱말처럼 맞는다 — 개념 후보가 '이미 맞음'으로 치는 규칙과 같다
+        r = repo({"CONCEPTS.md": "## 1. 세이브 — 저장 규칙\n- **메타**: 상태=일치 · 파일=`a.py` · 별칭=저장 슬롯\n\n"
+                                 "## 2. 카메라 — 시점\n- **Meta**: status=agrees · aliases=viewport, x\n"})
+        d = rules.decide(r, "저장 슬롯이 이상해")["concepts"]
+        self.assertEqual((d["state"], d["candidates"]), ("MATCHED", [{"num": "1", "name": "세이브"}]))
+        self.assertEqual(rules.decide(r, "the Viewport jumps")["concepts"]["candidates"], [{"num": "2", "name": "카메라"}])
+        self.assertEqual(rules.decide(r, "x 고쳐줘")["concepts"]["state"], "NO_MATCH")  # 한 글자 별칭은 안 쓴다(조립기와 같다)
+        import compiler
+        g = compiler.graph(r)
+        self.assertEqual([g["nodes"][n]["aliases"] for n in ("1", "2")], [["저장 슬롯"], ["viewport"]])
+
     def test_task_type_states(self):
         self.assertEqual(rules.classify_task_type("버그 고쳐줘")[:2], ("MATCHED", "debugging"))
         self.assertEqual(rules.classify_task_type("버그 고쳐서 테스트 돌려")[0], "AMBIGUOUS")
@@ -334,11 +346,60 @@ class ExplainIndexTest(unittest.TestCase):
         r = repo({"CONCEPTS.md": MAP})
         out = rules.explain(r, "카메라 어디서 돌려?")
         self.assertRegex(out, r"개념 색인 넣는다 — [0-9,]+자·개념 2개")
+        self.assertNotIn("이미 줄였다", out)
         self.assertIn("넣지 않는다 — 다른 세션", rules.explain(r, '<agent-message from="a">x'))
         with mock.patch.dict(os.environ, {"BATON_CONCEPT_INDEX": "off"}):
             self.assertIn("개념 색인 넣지 않는다 — BATON_CONCEPT_INDEX=off", rules.explain(r, "x"))
         self.assertIn("개념 색인 넣지 않는다 — 개념 지도(CONCEPTS.md)가 없다", rules.explain(repo({}), "x"))
         self.assertIn("넣을 개념이 없다", rules.explain(repo({"CONCEPTS.md": "# 빈 지도\n"}), "x"))
+
+    def test_explain_says_when_the_index_was_shortened(self):
+        # 상한에 맞춰 요약·파일을 뗀 것은 색인에 표시가 없다 — explain이 줄이지 않은 길이와 함께 알린다
+        big = "".join("## %d. 개념%d — %s\n- **메타**: 상태=일치 · 파일=`src/a%d.py`,`src/b%d.py`,`src/c%d.py`\n\n"
+                      % (i, i, "설명" * 20, i, i, i) for i in range(1, 21))
+        out = rules.explain(repo({"CONCEPTS.md": big}), "x")
+        m = re.search(r"개념 색인 넣는다 — ([0-9,]+)자·개념 20개.*상한 1,500자에 맞춰 이미 줄였다\(줄이지 않으면 ([0-9,]+)자\)", out)
+        self.assertIsNotNone(m, out)
+        self.assertLess(int(m.group(1).replace(",", "")), int(m.group(2).replace(",", "")))
+        with mock.patch.dict(os.environ, {"BATON_LANG": "en"}):
+            self.assertRegex(rules.explain(repo({"CONCEPTS.md": big}), "x"),
+                             r"Already shortened to fit the 1,500-char cap \([0-9,]+ chars unshortened\)")
+
+
+class ReviewLowTest(unittest.TestCase):
+    """PR #85 리뷰 LOW(12-04). 각 테스트는 c8623c7에서 실패했다."""
+
+    def test_notice_says_concepts_were_left_out(self):  # A — 개념을 통째로 뺐으면 그렇게 말한다
+        big = "".join("## %d. 개념%d — 설명\n- **메타**: 상태=일치 · 파일=`src/a%d.py`,`src/b%d.py`\n\n" % (i, i, i, i)
+                      for i in range(1, 121))
+        out = rules.explain(repo({"CONCEPTS.md": big}), "x")
+        m = re.search(r"개념 색인 넣는다 — [0-9,]+자·개념 (\d+)개.*요약·파일을 떼고도 넘쳐 뒤쪽 개념 (\d+)개를 뺐다\(색인 끝 '… \2개 더'\)", out)
+        self.assertIsNotNone(m, out)
+        self.assertEqual(int(m.group(1)) + int(m.group(2)), 120)
+        self.assertNotIn("뒤쪽 개념부터 요약·파일을 뗐다", out)
+        with mock.patch.dict(os.environ, {"BATON_LANG": "en"}):
+            self.assertRegex(rules.explain(repo({"CONCEPTS.md": big}), "x"), r"the last \d+ concepts left out \(the index ends with '… \d+ more'\)")
+
+    def test_three_digit_concepts_are_counted(self):  # D — index_line의 '\d+\. ' 셈
+        m = "".join("## %d. 개념%d\n" % (i, i) for i in range(101, 111))
+        self.assertRegex(rules.explain(repo({"CONCEPTS.md": m}), "x"), r"개념 색인 넣는다 — [0-9,]+자·개념 10개")
+
+    def test_ascii_alias_matches_whole_words_only(self):  # E — 'ui'가 build·quit에, 'api'가 rapid에 걸리지 않는다
+        r = repo({"CONCEPTS.md": "## 1. 화면\n- **메타**: 상태=일치 · 별칭=UI, api, 저장 슬롯\n"})
+        for p in ("build is broken", "quit 버튼", "rapid fix please"):
+            self.assertEqual(rules.decide(r, p)["concepts"]["state"], "NO_MATCH", p)
+        for p in ("the UI is slow", "UI가 느려", "api 고쳐", "저장 슬롯이 이상해"):
+            self.assertEqual(rules.decide(r, p)["concepts"]["state"], "MATCHED", p)
+        self.assertEqual(rules.decide(r, "ui_button 고쳐")["concepts"]["state"], "NO_MATCH")  # '_'도 낱말 글자다
+        import compiler, candidates  # 조립기·개념 후보도 같은 규칙(concepts.alias_in)
+        g = compiler.graph(r)
+        self.assertEqual(compiler.concept_matches(g, "build is broken", []), [])
+        self.assertEqual([x[0] for x in compiler.concept_matches(g, "the UI is slow", [])], ["1"])
+        # 개념 후보: 그 개념 파일을 고친 턴의 프롬프트가 별칭으로 '이미 맞음'이면 별칭 관찰이 없다. 'build'는 'ui'로 맞지 않는다
+        r2 = repo({"CONCEPTS.md": "## 1. 화면\n- **메타**: 상태=일치 · 파일=`src/view.ts` · 별칭=UI\n", "src/view.ts": "x\n"})
+        obs = lambda p: candidates.build(r2, [{"day": d, "text": p, "files": {"src/view.ts"}} for d in ("2026-09-01", "2026-09-03")])
+        self.assertEqual(obs("the UI is slow")["counts"]["alias_observed"], 0)
+        self.assertGreater(obs("build is broken")["counts"]["alias_observed"], 0)
 
 
 class EnglishRulesTest(unittest.TestCase):
