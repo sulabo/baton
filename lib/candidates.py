@@ -503,7 +503,7 @@ def promote_alias(repo, num, phrase, lang=None):
     cr = lines[idx][len(line):]
     m = ALIAS_KEY.search(line)
     if m:
-        have = compiler.split_list(m.group(1))
+        have = concepts.split_list(m.group(1))
         if phrase.casefold() in {a.casefold() for a in have}:
             raise ValueError(w["dup_alias"].format(num=num, phrase=phrase))
         old = m.group(1).rstrip()

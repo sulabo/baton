@@ -234,6 +234,25 @@ class FreshReviewFixTest(RepoCase):
         self.assertIn("문서 못 봄", self.line(out, "1")); self.assertIn("문서 못 봄", self.line(out, "2"))
 
 
+class FilesListLikeIndexTest(RepoCase):
+    """'파일='·'문서='를 fresh.sh도 색인과 같은 규칙(concepts.meta_files)으로 읽는다. 전에는 날 값을 쉼표로만 나눠
+    `src/a.ts:12,30`을 'src/a.ts:12'와 '30'(둘 다 소실)으로, ' · ' 뒤 경로는 아예 안 보고, '(코드)'를 경로에 붙여 읽었다."""
+
+    def test_line_numbers_notes_and_middle_dot_list(self):
+        import sys
+        self.write("src/b.ts", "b\n"); self.write("README.md", "r\n"); base = self.commit("b")
+        self.write("CONCEPTS.md", f"## 1. 세이브\n- **메타**: 상태=일치 · 확인=2026-12-04(`{base}`) · 파일=`src/a.ts:12,30` · "
+                                  f"src/b.ts (코드) · 이웃=없음 · 문서=README.md (설명)\n")
+        self.commit("map")
+        l = self.line(self.fresh(), "1")
+        self.assertIn("신선", l); self.assertNotIn("소실", l)
+        self.write("src/b.ts", "c\n"); self.commit("edit b")       # ' · ' 뒤 경로도 센다
+        self.assertIn("재확인 필요 — 커밋 1건", self.line(self.fresh(), "1"))
+        meta = subprocess.run([sys.executable, os.path.join(os.path.dirname(FRESH), "concepts.py"),
+                               os.path.join(self.root, "CONCEPTS.md"), "meta"], capture_output=True, text=True).stdout.split("\t")
+        self.assertEqual((meta[5], meta[7].strip()), ("src/a.ts,src/b.ts", "README.md"))
+
+
 class ParserFenceTest(unittest.TestCase):
     """코드 펜스 안의 '# 주석'은 제목이 아니다(PR #11 리뷰: OTHER_HEADING이 펜스 안에서 개념 절을 닫았다)."""
 

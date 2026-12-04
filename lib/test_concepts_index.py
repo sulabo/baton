@@ -201,6 +201,28 @@ class IndexQuirkTest(unittest.TestCase):
         text = "## 1. 하나\n- **메타**: 상태=일치 · 파일=src/a.py · src/b.py · 이웃=없음\n"
         self.assertIn("1. 하나 · 파일: src/a.py, src/b.py\n", concepts.index(text))
 
+    def test_loose_middle_dot_like_field_but_not_inside_numbers(self):
+        # field()처럼 '·' 한쪽에만 공백이 있어도 항목을 나눈다. '개념 1·2'의 붙은 '·'는 값 안의 글자다
+        line = "- **메타**: 상태=일치 ·파일=`a.py` · 이웃=개념 1·2(정본)"
+        self.assertEqual(concepts.meta_fields(line), {"상태": "일치", "파일": "`a.py`", "이웃": "개념 1·2(정본)"})
+        self.assertIn("1. 하나 · 파일: a.py\n", concepts.index("## 1. 하나\n" + line + "\n"))
+
+    def test_three_digit_concept_numbers(self):
+        # 번호가 두 자리를 넘어도 절·요약표·참조·이웃이 같은 개념이다. 전에는 '## 100.'이 절로 안 읽혀 조용히 사라졌다
+        text = ("| # | 개념 | 상태 | 한 줄 |\n|---|---|---|---|\n| 100 | 백 | 미결 | x |\n\n"
+                "## 99. 구십구\n- **메타**: 상태=일치 · 이웃=개념 100\n\n## 100. 백\n- **메타**: 상태=일치 · 파일=`b.py` · 이웃=개념 99\n")
+        lines = text.splitlines()
+        self.assertEqual([n for n, _, _ in concepts.walk(lines)], ["99", "100"])
+        self.assertEqual(concepts.table_states(lines), {"100": "미결"})
+        self.assertIn("100. 백 · 파일: b.py", concepts.index(text))
+        import compiler
+        self.assertEqual(compiler.NUM.findall("이웃=개념 100·101"), ["100·101"])
+        import notes
+        self.assertEqual(notes.NEIGHBOR_GROUP.fullmatch("개념 100").group(1), "100")
+        out = subprocess.run([sys.executable, os.path.join(HERE, "concepts.py"), "/dev/stdin", "refs"], input=text,
+                             capture_output=True, text=True).stdout
+        self.assertEqual(sorted(out.split("\n")[:-1]), ["100\t99", "99\t100"])
+
     def test_files_with_and_without_backticks_line_numbers_and_notes(self):
         text = ("## 1. 하나\n- **메타**: 상태=일치 · 파일=`a.py:12`(코드), b/c.py, `a.py` · 이웃=없음\n\n"
                 "## 2. 규칙\n- **메타**: 상태=일치 · 파일=없음(규칙 개념) · 이웃=없음\n\n"
@@ -247,7 +269,7 @@ class IndexReviewTest(unittest.TestCase):
     def test_huge_map_is_capped_and_fast(self):
         import time
         text = "\n".join("## %d. 개념%d — 설명\n- **메타**: 상태=일치 · 파일=`a%d.py`,`b.py`,`c.py`,`d.py`" % (i, i, i)
-                         for i in range(1, 5001))  # SECTION은 두 자리 번호만 읽는다 — 99개 + 나머지는 절이 아니다
+                         for i in range(1, 5001))  # 5,000개 + 아래 3,000개 — 상한(INDEX_MAX_CONCEPTS) 밖은 세기만 한다
         text += "\n" + "\n".join("## 9%d. x\n" % (i % 10) for i in range(3000))
         t = time.monotonic()
         out = concepts.index(text)

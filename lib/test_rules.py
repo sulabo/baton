@@ -71,6 +71,18 @@ class DecideTest(unittest.TestCase):
         self.assertEqual(rules.decide(r, "저장 규칙 고쳐줘")["concepts"]["state"], "NO_MATCH")  # 제목의 — 뒤 설명은 매칭에 안 쓴다
         self.assertEqual(rules.decide(repo({}), "세이브")["concepts"]["state"], "NO_MAP")  # 지도 없음은 0이 아니라 못 셈
 
+    def test_promoted_alias_matches_like_candidates_do(self):
+        # 별칭(메타 줄 별칭=·aliases=)도 제목 낱말처럼 맞는다 — 개념 후보가 '이미 맞음'으로 치는 규칙과 같다
+        r = repo({"CONCEPTS.md": "## 1. 세이브 — 저장 규칙\n- **메타**: 상태=일치 · 파일=`a.py` · 별칭=저장 슬롯\n\n"
+                                 "## 2. 카메라 — 시점\n- **Meta**: status=agrees · aliases=viewport, x\n"})
+        d = rules.decide(r, "저장 슬롯이 이상해")["concepts"]
+        self.assertEqual((d["state"], d["candidates"]), ("MATCHED", [{"num": "1", "name": "세이브"}]))
+        self.assertEqual(rules.decide(r, "the Viewport jumps")["concepts"]["candidates"], [{"num": "2", "name": "카메라"}])
+        self.assertEqual(rules.decide(r, "x 고쳐줘")["concepts"]["state"], "NO_MATCH")  # 한 글자 별칭은 안 쓴다(조립기와 같다)
+        import compiler
+        g = compiler.graph(r)
+        self.assertEqual([g["nodes"][n]["aliases"] for n in ("1", "2")], [["저장 슬롯"], ["viewport"]])
+
     def test_task_type_states(self):
         self.assertEqual(rules.classify_task_type("버그 고쳐줘")[:2], ("MATCHED", "debugging"))
         self.assertEqual(rules.classify_task_type("버그 고쳐서 테스트 돌려")[0], "AMBIGUOUS")
@@ -334,11 +346,24 @@ class ExplainIndexTest(unittest.TestCase):
         r = repo({"CONCEPTS.md": MAP})
         out = rules.explain(r, "카메라 어디서 돌려?")
         self.assertRegex(out, r"개념 색인 넣는다 — [0-9,]+자·개념 2개")
+        self.assertNotIn("이미 줄였다", out)
         self.assertIn("넣지 않는다 — 다른 세션", rules.explain(r, '<agent-message from="a">x'))
         with mock.patch.dict(os.environ, {"BATON_CONCEPT_INDEX": "off"}):
             self.assertIn("개념 색인 넣지 않는다 — BATON_CONCEPT_INDEX=off", rules.explain(r, "x"))
         self.assertIn("개념 색인 넣지 않는다 — 개념 지도(CONCEPTS.md)가 없다", rules.explain(repo({}), "x"))
         self.assertIn("넣을 개념이 없다", rules.explain(repo({"CONCEPTS.md": "# 빈 지도\n"}), "x"))
+
+    def test_explain_says_when_the_index_was_shortened(self):
+        # 상한에 맞춰 요약·파일을 뗀 것은 색인에 표시가 없다 — explain이 줄이지 않은 길이와 함께 알린다
+        big = "".join("## %d. 개념%d — %s\n- **메타**: 상태=일치 · 파일=`src/a%d.py`,`src/b%d.py`,`src/c%d.py`\n\n"
+                      % (i, i, "설명" * 20, i, i, i) for i in range(1, 21))
+        out = rules.explain(repo({"CONCEPTS.md": big}), "x")
+        m = re.search(r"개념 색인 넣는다 — ([0-9,]+)자·개념 20개.*상한 1,500자에 맞춰 이미 줄였다\(줄이지 않으면 ([0-9,]+)자\)", out)
+        self.assertIsNotNone(m, out)
+        self.assertLess(int(m.group(1).replace(",", "")), int(m.group(2).replace(",", "")))
+        with mock.patch.dict(os.environ, {"BATON_LANG": "en"}):
+            self.assertRegex(rules.explain(repo({"CONCEPTS.md": big}), "x"),
+                             r"Already shortened to fit the 1,500-char cap \([0-9,]+ chars unshortened\)")
 
 
 class EnglishRulesTest(unittest.TestCase):

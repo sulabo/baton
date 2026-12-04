@@ -137,7 +137,7 @@ class GraphTest(Base):
             fh.write("## 1. 세이브\n- **메타**:상태=구현 · 확인=2026-09-01(`abc1234`) · 파일=`a.py` · 이웃=없음\n")
         out = subprocess.run([sys.executable, os.path.join(HERE, "concepts.py"), path, "meta"],
                              capture_output=True, text=True, check=True).stdout
-        self.assertEqual(out, "1\t세이브\t구현\t2026-09-01\tabc1234\t`a.py`\t없음\t-\n")
+        self.assertEqual(out, "1\t세이브\t구현\t2026-09-01\tabc1234\ta.py\t없음\t-\n")  # 파일 칸은 meta_files로 푼 목록
 
     def test_uses_main_parser_fences_and_warnings(self):
         # 닫힌 펜스 안의 예시 절은 노드가 아니고, 숫자 없는 제목이 절을 닫는다(lib/concepts.py walk)

@@ -24,7 +24,7 @@ import unicodedata
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-SECTION = re.compile(r"^##\s*(\d{1,2})\.\s*(.*)$")
+SECTION = re.compile(r"^##\s*(\d+)\.\s*(.*)$")
 # 숫자 없는 #·## 제목(일치 확인된 것·유지 규칙 등)은 개념 절을 닫는다. 안 닫으면 마지막 개념 본문에 붙는다(2026-11-21 baton CONCEPTS.md)
 OTHER_HEADING = re.compile(r"^#{1,2}\s")
 # 코드 펜스(``` · ~~~). 펜스 안의 '# 주석'·'## 1.'은 제목이 아니다(PR #11 리뷰가 잡은 회귀)
@@ -36,11 +36,11 @@ KEY_KO = {v: k for k, v in KEY_EN.items()}
 # 개념을 부르는 말: "개념 12" · "Concept 12"(영어 지도). 영어는 낱말 경계에서만 — 'subconcept 2'는 아니다
 CONCEPT_WORD = r"(?:개념|\b[Cc]oncepts?)"
 # "개념 12", "개념 1·3" 만 잡는다. 문장 안의 일반 · 구분자는 먹지 않는다.
-REF = re.compile(CONCEPT_WORD + r"\s*(\d{1,2}(?:\s*[·,]\s*\d{1,2})*)")
+REF = re.compile(CONCEPT_WORD + r"\s*(\d+(?:\s*[·,]\s*\d+)*)")
 # `경로.확장자:줄번호` 형태의 근거
 EVIDENCE = re.compile(r"`([A-Za-z0-9_./가-힣-]+\.[a-z][a-z0-9]*):[0-9][0-9,~-]*`")
 # related 전용: '관련' 뒤의 개념 가리킴. 개수("개념 35개")·부정("개념 1은 변경 없음")은 가리킴이 아니다
-REL_NUM = re.compile(CONCEPT_WORD + r"\s*(\d{1,2}(?:\s*[·,~]\s*\d{1,2})*)(?!\d|\s*(?:개|종|가지))")
+REL_NUM = re.compile(CONCEPT_WORD + r"\s*(\d+(?:\s*[·,~]\s*\d+)*)(?!\d|\s*(?:개|종|가지))")
 REL_NEG = re.compile(r"^\S{0,3}\s*(?:은|는)?\s*(?:변경\s*없|그대로|무관)"
                      r"|^\s*(?:is\s+|was\s+)?(?:unchanged|not\s+changed|no\s+change|unaffected|not\s+affected|unrelated)", re.I)
 # 개념 "A"·"B" 처럼 이름으로 가리킨 것. 개념 뒤 따옴표 묶음을 다음 '개념' 전까지 전부 잡는다
@@ -48,7 +48,7 @@ REL_NAME_RUN = re.compile(CONCEPT_WORD + r"\s*([\"“'‘].*?)(?=" + CONCEPT_WOR
 # 영어 결정 기록의 'Related:' 줄. 영어 'related'는 흔한 낱말이라 콜론까지 붙은 것만 본다(한국어 '관련'은 지금처럼 어디서든)
 REL_EN = re.compile(r"\b[Rr]elated\s*:")
 QUOTED = re.compile(r"[\"“'‘]([^\"”'’]{2,40})[\"”'’]")
-TABLE_ROW = re.compile(r"^\|\s*\*{0,2}(\d{1,2})\*{0,2}\s*\|")
+TABLE_ROW = re.compile(r"^\|\s*\*{0,2}(\d+)\*{0,2}\s*\|")
 TABLE_SEP = re.compile(r"^\|[\s:-]+\|")
 META_KEY = re.compile(r"^[가-힣A-Za-z_]+$")
 
@@ -152,6 +152,11 @@ def cmd_meta(lines):
         for line in body:
             if META.match(line):
                 date_hash = field(line, "확인")
+                # 파일·문서 목록은 색인과 같은 규칙(meta_fields·meta_files)으로 풀어 쉼표로 잇는다 — fresh.sh paths_of는 쉼표로만
+                # 나눈다. 전에는 날 값을 넘겨 줄 번호(`a.py:12,30`)·설명 괄호·' · ' 뒤 경로를 색인과 다르게 읽었다.
+                # 규칙 개념의 '없음…'은 그대로 낸다(fresh.sh가 그 낱말로 가른다). ponytail: 쉼표가 든 경로는 둘로 쪼개진다
+                m = meta_fields(line)
+                files = m.get("파일", "")
                 d = re.search(r"(\d{4}-\d{2}-\d{2})", date_hash)
                 h = re.search(r"`([0-9a-f]{7,40})`", date_hash)
                 # 빈 칸은 "-" 로 채운다. 탭은 IFS 공백이라 연속되면 bash가 합쳐 버린다.
@@ -161,11 +166,11 @@ def cmd_meta(lines):
                     field(line, "상태") or "?",
                     d.group(1) if d else "",
                     h.group(1) if h else "",
-                    field(line, "파일"),
+                    files if no_files(files) else ",".join(meta_files(files)),
                     field(line, "이웃"),
                     # 문서=없음 · docs=none은 '설명된 문서가 없다'이지 경로가 아니다 — 경로로 넘기면 fresh.sh가 '문서 경로 소실'을
-                    # 영영 낸다(그 개념이 재확인에 묶인다). 빈 칸으로 낸다
-                    "" if no_files(field(line, "문서")) else field(line, "문서"),
+                    # 영영 낸다(그 개념이 재확인에 묶인다). meta_files가 빈 목록으로 낸다
+                    ",".join(meta_files(m.get("문서", ""))),
                 ]
                 print("\t".join(c if c else "-" for c in cells))
                 break
@@ -303,9 +308,10 @@ HOME_PATH = re.compile(r"^(?:~/|(?:/Users/|/home/)(?!Shared(?:/|$))[^/\s]+|/root
 
 def meta_fields(line):
     """메타 줄 → {키: 값}. 값 안의 ' · '도 받는다 — '키='로 시작하지 않는 조각은 앞 키 값의 이어짐이다
-    (lib/notes.py parse_meta의 이음 규칙, concept-notes 브랜치). field()는 ' · '에서 값을 끊는다."""
+    (lib/notes.py parse_meta의 이음 규칙, concept-notes 브랜치). field()는 ' · '에서 값을 끊는다.
+    구분자는 한쪽에라도 공백이 붙은 '·'다 — field()처럼 '상태=구현 ·파일=…' 같은 손글씨 줄도 읽고, '개념 1·3'은 나누지 않는다."""
     out, cur = {}, None
-    for item in META.sub("", line, 1).strip().split(" · "):
+    for item in re.split(r"\s+·\s*|\s*·\s+", META.sub("", line, 1).strip()):
         key, eq, val = item.partition("=")
         key = KEY_KO.get(key.strip().lower(), key.strip())  # 영어 키는 한국어 이름으로 맞춘다 — 읽는 쪽은 한 이름만 본다
         if eq and META_KEY.match(key) and key not in out:
@@ -318,16 +324,32 @@ def meta_fields(line):
 
 def meta_files(value):
     """'파일=' 값 → 경로 목록. 백틱 안은 통째로 경로 하나다 — 먼저 꺼낸다(`a.py:12,30`의 쉼표에서 끊지 않게). 백틱 밖에 남은 것만
-    쉼표·' · '로 나눈다(뒤에 붙은 '(코드)' 같은 설명은 뗀다). 줄 번호(':12')는 뗀다. '없음(규칙 개념)'·'-'는 파일이 없다는 뜻이다.
-    홈 절대경로·'~/'는 뺀다(HOME_PATH)."""
+    쉼표(전각 '，' 포함)·' · '로 나눈다(뒤에 붙은 '(코드)' 같은 설명은 뗀다). 줄 번호(':12')는 뗀다. '없음(규칙 개념)'·'-'는 파일이
+    없다는 뜻이다. 홈 절대경로·'~/'는 뺀다(HOME_PATH). 파일·문서 목록을 읽는 곳(색인·주의 훅·fresh.sh·check.sh·조립기)은 모두 이것을 쓴다."""
     out, cands = [], []
     for m in re.finditer(r"`([^`]+)`|([^`]+)", value):  # 적힌 순서를 지킨다 — 첫 파일이 그 개념의 입구다
-        cands += [m.group(1)] if m.group(1) else [re.sub(r"\s*\(.*\)$", "", x) for x in re.split(r"\s*[,·]\s*", m.group(2))]
+        cands += [m.group(1)] if m.group(1) else [re.sub(r"\s*\(.*\)$", "", x) for x in re.split(r"\s*[,，·]\s*", m.group(2))]
     for x in cands:
         x = re.sub(r":[0-9][0-9,~-]*$", "", x.strip())
         if x and x != "-" and not no_files(x) and not x.startswith("(") and not HOME_PATH.match(x) and x not in out:
             out.append(x)
     return out
+
+
+def split_list(v):
+    """메타 값 '`a`,`b`' 또는 'a, b' → [a, b]. '없음'·괄호 설명은 버린다. 별칭 목록용(경로는 meta_files)."""
+    v = re.sub(r"\(.*?\)", "", v or "")
+    out = []
+    for x in re.split(r"[,，]", v):
+        x = x.strip().strip("`").strip()
+        if x and x != "없음" and x.lower() != "none" and x != "-":
+            out.append(x)
+    return out
+
+
+def meta_aliases(line):
+    """메타 줄의 별칭(두 글자 이상). 조립기 그래프·개념 후보·규칙 판단(rules.concept_hits)이 같은 목록을 본다."""
+    return [a for a in split_list(field(line, "별칭")) if len(a) >= 2]
 
 
 def table_states(lines):
