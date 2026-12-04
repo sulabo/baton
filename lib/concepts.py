@@ -264,9 +264,9 @@ INDEX_SUMMARY = 60   # 한 줄 요약의 최대 글자(넘으면 "…")
 INDEX_MAX_CONCEPTS = 200  # 이보다 많은 개념은 '… N개 더'로만 센다 — 아주 큰 지도로 훅 시한을 넘겨 인계서까지 잃지 않게
 # 인계서·개념 절 머리말과 같은 입장: 지도는 가설이다. "그 파일만"이라고 하면 탐색을 너무 일찍 멈춘다(리뷰 MEDIUM-5)
 INDEX_HEAD = ("[baton] 이 저장소 개념 지도({path}) 색인이다. 작업에 맞는 개념의 파일부터 연다. "
-              "개념은 탐색 앵커다 — 실제 동작은 코드로 확인한다. 자세한 근거는 {path}의 그 절에.")
+              "개념은 탐색 앵커다 — 실제 동작은 코드로 확인한다. 근거는 지도 전체가 아니라 그 개념의 `## N.` 절만 읽는다.")
 INDEX_HEAD_EN = ("[baton] Index of this repo's concept map ({path}). Open the files of the concept that fits the task first. "
-                 "A concept is a navigation anchor — check actual behavior in the code. The evidence is in that section of {path}.")
+                 "A concept is a navigation anchor — check actual behavior in the code. For evidence read only its `## N.` section.")
 RETIRED = ("폐기", "폐기됨", "retired")  # 상태의 첫 낱말이 정확히 이것일 때만(스킬 어휘는 '폐기됨(날짜)')
 # 쓰는 순간 착각을 막는 상태(색인 줄에 붙이고, 줄일 때도 떼지 않는다). 영어 지도 어휘(skills/driftmap 대응표)도 읽는다
 CAUTION = {"낡은 문서": "낡은 문서", "stale doc": "낡은 문서", "중복 정본": "중복 정본", "two sources of truth": "중복 정본",
@@ -274,10 +274,14 @@ CAUTION = {"낡은 문서": "낡은 문서", "stale doc": "낡은 문서", "중�
 CANON = re.compile(REF.pattern + r"\s*\(\s*(?:정본|source of truth)\s*\)", re.I)
 
 
+def caution_key(state):
+    s = state.strip().lower()
+    return next((v for k, v in CAUTION.items() if s.startswith(k)), None)
+
+
 def caution(state, neighbors, ko=True):
     """상태가 착각을 부를 때만 ' (…)' 한 토막. 겹치는 사실의 기준은 메타 줄의 정본 이웃(skills/driftmap Edges 절)."""
-    s = state.strip().lower()
-    key = next((v for k, v in CAUTION.items() if s.startswith(k)), None)
+    key = caution_key(state)
     if not key:
         return ""
     canon = "·".join(n for m in CANON.finditer(neighbors or "") for n in re.split(r"\s*[·,]\s*", m.group(1)))
@@ -285,12 +289,12 @@ def caution(state, neighbors, ko=True):
         josa = "가" if canon and canon[-1] in "2459" else "이"  # 둘·넷·다섯·아홉 → 가, 나머지 숫자 → 이
         text = {"낡은 문서": "코드와 개념 %s%s 기준" % (canon, josa) if canon else "코드가 기준",
                 "중복 정본": "개념 %s%s 기준" % (canon, josa) if canon else "어느 쪽이 기준인지 확인",
-                "미구현": "문서에만 있음", "미결": "정해지지 않음"}[key]
+                "미구현": "문서가 코드보다 앞섬", "미결": "정해지지 않음"}[key]
         return " (%s: %s)" % (key, text)
     word = {"낡은 문서": "stale doc", "중복 정본": "two sources of truth", "미구현": "not built yet", "미결": "undecided"}[key]
     text = {"낡은 문서": "the code and concept %s decide" % canon if canon else "the code decides",
             "중복 정본": "concept %s decides" % canon if canon else "check which one decides",
-            "미구현": "only in docs", "미결": "nothing decided yet"}[key]
+            "미구현": "docs ahead of code", "미결": "nothing decided yet"}[key]
     return " (%s: %s)" % (word, text)
 # 색인에 내지 않는 경로: 홈 절대경로(lib/handoff_check.py SECRETS의 '홈 절대경로'와 같은 범위)와 '~/'. 공개 저장소의 지도에
 # 남아 있어도 다른 사람 컴퓨터에서는 열리지 않고 사용자 이름을 드러낸다. 같은 범위인지는 lib/test_concepts_index.py가 묶는다
@@ -327,9 +331,13 @@ def meta_files(value):
 
 
 def table_states(lines):
-    """요약표 → {번호: 상태}. 폐기된 개념을 빼는 데만 쓴다. 칸 위치는 머리 줄의 이름('상태')으로 찾는다 — 표마다 칸 순서가 다르다.
-    머리 줄을 못 찾은 표는 읽지 않는다. '한 줄' 칸은 읽지 않는다 — 실제 지도(이 저장소)에서 그 칸은 개념이 무엇인지가 아니라
-    어긋남의 경과("…를 고쳤다")를 적어 파일 찾기에 쓸모가 없었다(2026-11-22 실측)."""
+    return {n: c.get("상태", c.get("status", "")) for n, c in table_cells(lines).items()}
+
+
+def table_cells(lines):
+    """요약표 → {번호: {칸 이름: 값}}. 칸 이름은 머리 줄 그대로(소문자, ** 뗌) — 표마다 칸 순서가 달라 이름으로 찾는다.
+    머리 줄을 못 찾은 표는 읽지 않는다. 색인(index)은 '상태'만 쓴다(폐기된 개념 빼기). '한 줄' 칸은 어긋남의 경과를 적어
+    파일 찾기에는 쓸모가 없었고(2026-11-22 실측), 주의 한 줄(cautions)에서 무엇이 어긋났는지로만 쓴다."""
     cols, out = None, {}
     for line in lines:
         if not line.startswith("|"):
@@ -338,23 +346,83 @@ def table_states(lines):
         cells = [c.strip() for c in re.split(r"(?<!\\)\|", line)[1:-1]]
         m = TABLE_ROW.match(line)
         if m and cols:
-            i = next((cols.index(n) for n in ("상태", "status") if n in cols), None)
-            out.setdefault(m.group(1), cells[i] if i is not None and i < len(cells) else "")
+            row = {}
+            for i, c in enumerate(cols[:len(cells)]):
+                row.setdefault(c, cells[i])   # 이름이 겹치는 칸은 앞 칸(전과 같다)
+            out.setdefault(m.group(1), row)
         elif not m and not TABLE_SEP.match(line):
             cols = [c.strip("* ").lower() for c in cells]
     return out
 
 
+MISMATCH = re.compile(r"^- \*\*(?:어긋남|Mismatch)\**:?\**", re.I)
+SETTLED = re.compile(r"해소됨|resolved", re.I)
+CITED = re.compile(r"`([^`\s]+?):\d[\d,·~–-]*`")   # 줄 번호를 붙여 인용한 경로 — 그 줄이 무엇을 말하는지 적은 자리다
+WHY_COLS = ("한 줄", "one line", "one-line", "summary")
+CAUTION_WHY = 100
+
+
+def stale_docs(body):
+    """낡은 문서 개념의 '어긋남' 항목에서, 해소되지 않은 항목이 줄 번호로 인용한 경로들(적힌 순서, 겹침 없음).
+    해소됨은 항목 첫 줄 어디에 적혀도 그 항목(과 더 깊이 들여 쓴 하위 줄)을 빼고, 머리에 적히면 블록 전체를 뺀다.
+    ponytail: 어떤 문서가 낡았는지는 메타 줄에 따로 없어서 본문 인용에서 읽는다 — 줄 번호 없이 이름만 적은 파일은 못 잡고,
+    살아 있는 항목이 '해소됨'이라는 낱말을 그냥 언급해도 빠진다. 낡은 문서를 메타 항목으로 따로 두면 이 추정을 지운다."""
+    out, on, skip = [], False, None   # skip: 해소된 항목의 들여쓰기 — 그보다 깊은 줄은 같은 항목이다
+    for line in body:
+        line = line.replace("\t", "    ")
+        if MISMATCH.match(line):
+            head = MISMATCH.sub("", line).strip()
+            label = head.split(":", 1)[0] if head.startswith("(") else ""   # '- **어긋남** (모두 해소됨):' 꼴의 머리표
+            on, skip = not SETTLED.search(label), None
+            parts = [head] if on and not SETTLED.search(head) else []
+        elif on and line.startswith(" ") and line.strip():
+            depth = len(line) - len(line.lstrip())
+            if skip is not None and depth > skip:
+                continue
+            skip = None
+            item = line.strip()
+            if item.startswith(("- ", "* ")) and SETTLED.search(item):
+                skip = depth
+                continue
+            parts = [item]
+        elif on and line.strip():
+            on = False   # 다음 최상위 항목 — 같은 절에 '어긋남'이 또 나오면 다시 켠다
+            continue
+        else:
+            continue
+        for part in parts:
+            for p in CITED.findall(part):
+                if p not in out:
+                    out.append(p)
+    return out
+
+
 def cautions(text, ko=True):
-    """[(번호, 제목, ' (…)' 표시, 파일 목록)] — 착각을 부르는 상태(CAUTION)의 개념만. 파일을 열 때 한 줄 알리는 훅이 쓴다."""
+    """착각을 부르는 상태(CAUTION)의 개념만 [dict(num, title, mark, files, why, line)]. 파일을 열 때 한 줄 알리는 훅이 쓴다.
+    files: 그 개념을 알릴 파일. 낡은 문서는 코드가 맞으니 코드가 아니라 '어긋남'이 인용한 낡은 문서를 연 순간 알린다
+    (인용을 못 찾으면 예전처럼 '파일'). why: 요약표 '한 줄' 칸(무엇이 어긋났는지, 잘라서). line: 지도에서 그 절 제목의 줄 번호."""
     lines = unicodedata.normalize("NFC", text).splitlines()
-    table = table_states(lines)
+    table = table_cells(lines)
+    heads = {}
+    raw = unicodedata.normalize("NFC", text).split("\n")   # 편집기가 세는 줄(splitlines는 \x0c 같은 것에서도 나눈다)
+    for i, (line, (fenced, _)) in enumerate(zip(raw, fences(raw)), 1):
+        m = None if fenced else SECTION.match(line)
+        if m:
+            heads.setdefault(m.group(1), i)
     out = []
     for num, name, body in walk(lines):
         meta = next((meta_fields(l) for l in body if META.match(l)), {})
-        mark = caution((meta.get("상태", "") or table.get(num, "")), meta.get("이웃", ""), ko)
-        if mark:
-            out.append((num, name.partition(" — ")[0].strip(), mark, meta_files(meta.get("파일", ""))))
+        row = table.get(num, {})
+        state = meta.get("상태", "") or row.get("상태", row.get("status", ""))
+        mark = caution(state, meta.get("이웃", ""), ko)
+        if not mark:
+            continue
+        files = meta_files(meta.get("파일", ""))
+        if caution_key(state) == "낡은 문서":   # 코드는 맞다 — 인용에 코드가 섞여도 코드 파일은 빼고 문서만
+            files = [p for p in stale_docs(body) if p not in files] or files
+        why = next((row[c] for c in WHY_COLS if row.get(c)), "")
+        out.append({"num": num, "title": name.partition(" — ")[0].strip(), "mark": mark, "files": files,
+                    "why": clip(why, CAUTION_WHY) if why else "", "line": heads.get(num, 0)})
     return out
 
 

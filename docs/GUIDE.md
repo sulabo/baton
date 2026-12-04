@@ -10,7 +10,7 @@ This is the full reference for baton; the short overview is in the [README](../R
 - [Relay engine](#relay-engine)
 - [Language](#language)
 - [Measured so far](#measured-so-far)
-- [In development: the concept graph as Obsidian notes](#in-development-the-concept-graph-as-obsidian-notes)
+- [Keeping the concept map as Obsidian notes](#keeping-the-concept-map-as-obsidian-notes)
 - [Limitations](#limitations)
 - [Privacy and what runs on your machine](#privacy-and-what-runs-on-your-machine)
 - [FAQ](#faq)
@@ -84,13 +84,13 @@ Ask "Build a concept map for this repo". The `driftmap` skill picks the 8–12 i
 - **Cost.** At most 1,500 characters per session, and they stay in context on every turn after that. It is on by default; `BATON_CONCEPT_INDEX=off` turns it off.
 - **When.** Once per session, and again after a compaction. Never on messages from other sessions or task notifications. Not at all when the hook can't keep its per-session memory (no session id, or an unwritable cache).
 - **With the handoff.** When the handoff goes in on the same prompt, the index comes after it and gives way. A handoff that passes the check is never cut for it. If the index doesn't fit, the subtitles go first, then all but the first file, then the last concepts, and a closing line says how many were left out.
-- **Cautions.** A concept whose state can mislead the agent gets a short note next to its name: stale doc, two sources of truth, not built yet, or undecided. When the map names the concept that decides overlapping facts, the note names it too. In Claude Code, opening one of that concept's files with Read adds one line about it as well, once per concept per session; `BATON_CONCEPT_CAUTION=off` turns that line off. Codex has no Read tool, so there the note in the index is all you get.
+- **Cautions.** A concept whose state can mislead the agent gets a short note next to its name: stale doc, two sources of truth, not built yet, or undecided. When the map names the concept that decides overlapping facts, the note names it too. In Claude Code, opening a file with Read adds one line as well: for a stale doc, when you open the doc the map says is stale; otherwise, when you open one of the concept's files. The line says what disagrees and where to read (the concept's note, or its line in `CONCEPTS.md`). It comes once per concept per session; `BATON_CONCEPT_CAUTION=off` turns that line off. Codex has no Read tool, so there the note in the index is all you get.
 - **Effect.** Still being measured. In 24 runs (4 everyday questions, 3 runs each, with and without the index), it helped on 2 questions and did worse on the other 2.
 
 The index from the same demo repo, on a first prompt that doesn't ask to continue:
 
 ```
-[baton] Index of this repo's concept map (CONCEPTS.md). Open the files of the concept that fits the task first. A concept is a navigation anchor — check actual behavior in the code. The evidence is in that section of CONCEPTS.md.
+[baton] Index of this repo's concept map (CONCEPTS.md). Open the files of the concept that fits the task first. A concept is a navigation anchor — check actual behavior in the code. For evidence read only its `## N.` section.
 1. lives — starting number of lives · files: src/lives.ts
 2. score — points per coin · files: src/score.ts
 3. levels — level list, still empty · files: src/levels.ts
@@ -100,7 +100,7 @@ The index from the same demo repo, on a first prompt that doesn't ask to continu
 <summary>The same index in Korean</summary>
 
 ```
-[baton] 이 저장소 개념 지도(CONCEPTS.md) 색인이다. 작업에 맞는 개념의 파일부터 연다. 개념은 탐색 앵커다 — 실제 동작은 코드로 확인한다. 자세한 근거는 CONCEPTS.md의 그 절에.
+[baton] 이 저장소 개념 지도(CONCEPTS.md) 색인이다. 작업에 맞는 개념의 파일부터 연다. 개념은 탐색 앵커다 — 실제 동작은 코드로 확인한다. 근거는 지도 전체가 아니라 그 개념의 `## N.` 절만 읽는다.
 1. 목숨 — 시작할 때 목숨 수 · 파일: src/lives.ts
 2. 점수 — 코인 하나당 점수 · 파일: src/score.ts
 3. 레벨 — 레벨 목록, 아직 비어 있음 · 파일: src/levels.ts
@@ -401,25 +401,21 @@ All numbers come from one person's use (the author), on their own repositories. 
 
 - **Handoff re-reads and snapshot runs**: see the table in the [README](../README.md#what-changed-with-baton), with each result's conditions.
 - **Tokens did not go down in real use so far.** The first calls of a session cost more after install. Over the same period the fixed context (other plugins and instructions) also grew, so the two effects can't be separated. One cause was ours. From 2026-10-04 to 11-19 the usage log shows **269 injections in 39 sessions, and only 32 of them on a session's first prompt**; the rest put the same handoff in again ([LOOP_PLAN](research/LOOP_PLAN.md)).[^count] The once-per-session rule is meant to fix this. Its effect hasn't been measured yet.
-- **Concept index: cost and effect not established yet.** In 24 runs (4 everyday questions × 3 × with and without, isolated), the first tool call aimed at the right file was, on average, call number 1.50 with the index and 2.33 without, with 11% fewer input tokens and 6% lower cost. But the index was better on only 2 of the 4 questions, so the result is inconclusive. In this repo the index takes 1,118 characters per session.
+- **Concept index: cost and effect not established yet.** In 24 runs (4 everyday questions × 3 × with and without, isolated), the first tool call aimed at the right file was, on average, call number 1.50 with the index and 2.33 without, with 11% fewer input tokens and 6% lower cost. But the index was better on only 2 of the 4 questions, so the result is inconclusive. In this repo (15 concepts) the index takes 1,410 characters in Korean and 1,487 in English per session (2026-12-04).
 - **Where the cost goes.** We looked at 60 of the author's sessions with 20 or more model calls (2026-08-31 to 09-30, main thread only). **Most of the cost** (weighted by API prices) came from calls made after the context had grown past 2× its size at the first call. A later recount of 50 of the author's sessions (2026-10-01 on, 20 or more calls, up to the first compaction) also counted the cost of writing the handoff. With prices fitted to our experiment, starting fresh at 150K tokens came out ahead in only 24% of the sessions that got that far; at 250K it was 64%, and at 450K 60%. That is why the defaults are 250K and 450K tokens. It is an estimate from one person's sessions that assumes the same work after the split; what starting fresh saves in real use hasn't been measured. Since Claude Code 2.1.334, with default settings the conversation is auto-compacted at about 367K: cutting each session there, a recount on 2026-12-03 (58 sessions) put 250K at 56% (median gain $0.16), a thinner margin than before.
 
-## In development: the concept graph as Obsidian notes
+## Keeping the concept map as Obsidian notes
 
-The concept graph (Obsidian notes, the context compiler) doesn't change what the agent sees yet. Some of its code exists. The concept index above is shipped; the graph is not.
+**You can keep the concept map as Obsidian notes.** Each concept is one note. `CONCEPTS.md` is generated from the notes, and the index, the cautions and `/drift` read that `CONCEPTS.md`. This repo has worked this way since 2026-12-04.
 
-The problem it targets is vocabulary. People ask for work in their own words, and those words rarely match concept titles. We tried matching prompt words to concept titles on the author's usage log (one person, one repo). When the matcher picked exactly one concept, it was the right one **0–1% of the time**, across nine variants. The right concept was among the candidates in only 6 of 54 cases. So the experimental concept injection (`BATON_CONCEPT_INJECT`) stays off.
+- The notes live in a `concepts/` folder next to the map. Each note sits in the folder of its concept's first file, so where a note is tells you where the code is.
+- `[[links]]` between notes are the edges between concepts (premise, source of truth). You can see them in [Obsidian](https://obsidian.md)'s graph view.
+- `aliases` in a note's frontmatter hold the words you use for that concept. Promoting an alias with `driftmap` writes it to the note too.
+- After editing notes, rebuild the map: `python3 lib/notes.py build concepts > CONCEPTS.md.new && mv CONCEPTS.md.new CONCEPTS.md`. Check them with `python3 lib/notes.py check concepts` (paths are relative to the plugin folder). Hand edits to `CONCEPTS.md` are lost on the next rebuild.
 
-The fix has to come from people. `driftmap` can list alias candidates from your past sessions, and a person picks which ones go into `CONCEPTS.md` as `별칭=` (aliases). Candidates stay in a cache outside the repo (`~/.cache/baton/candidates/`), and prompt text is not kept. On the author's logs this found no usable aliases: too few prompts were followed by opening a concept's files. So the words have to be aliases you add yourself. A context compiler (`python3 lib/compiler.py explain "<prompt>"`) shows which concepts, files and decisions the graph would pick for a prompt. Its code exists, but it is not wired into the hook.
+**Getting started.** Turn an existing map into notes: `python3 lib/notes.py export CONCEPTS.md concepts`. If the map rebuilt from the notes would differ from the original by even one character, it writes nothing. Then compare the output of `python3 lib/notes.py normalize CONCEPTS.md` with the original, carry the changes over, and run it again. For now only Korean maps can be turned into notes.
 
-The plan is to keep one note per concept, in a format that also opens in [Obsidian](https://obsidian.md):
-
-- `aliases` in each note's frontmatter hold the words you add for that concept, so the vocabulary is unified (none are learned automatically);
-- `[[links]]` between notes are the edges of the graph;
-- note folders mirror the code folders, so a note's location says where the code lives;
-- `CONCEPTS.md` is generated from the notes, so `/drift` keeps working.
-
-Retrieval would match a prompt against aliases, go to that note, follow one hop of links, and then read the files. None of this works yet. The targets were set before measuring, and the first alias-matching test did not meet them. Design draft: [docs/CONCEPT_GRAPH.md](CONCEPT_GRAPH.md) (Korean, awaiting owner approval).
+**Not done yet.** baton does not match prompts against aliases to pick concepts. In the author's own logs (one person, one repo), matching prompt words to concept titles picked the right concept <strong>0–1%</strong> of the time when it found a single candidate. So the experimental concept injection (`BATON_CONCEPT_INJECT`) stays off, and the agent picks from the index itself. Aliases are not in the index yet. The context compiler, which would pick concepts, files and decisions per prompt (`python3 lib/compiler.py explain "<prompt>"`), exists as code but is not wired to a hook. Design: [docs/CONCEPT_GRAPH.md](CONCEPT_GRAPH.md) (Korean).
 
 ## Limitations
 
