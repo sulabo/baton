@@ -282,6 +282,44 @@ class ReviewRegressionTest(RepoCase):
         self.assertEqual(out, "1\n3\n")
 
 
+class ReReviewTest(RepoCase):
+    """PR #85 재리뷰(12-04)가 잡은 회귀. 각 테스트는 a23b556에서 실패했다."""
+
+    def check(self):
+        return subprocess.run(["bash", CHECK, os.path.join(self.root, "CONCEPTS.md")], capture_output=True, text=True,
+                              env=dict(os.environ, BATON_LANG="ko"))
+
+    def test_prose_after_status_is_not_part_of_it(self):  # 재리뷰 A — #84 코드처럼 상태는 첫 ' · ' 조각
+        import sys
+        self.write("CONCEPTS.md", "## 1. 가\n- **메타**: 상태=미구현 · 설계만 있음 · 확인=2026-12-04 · 파일=없음 · 이웃=없음\n")
+        self.commit("map")
+        run = lambda cmd: subprocess.run([sys.executable, os.path.join(os.path.dirname(FRESH), "concepts.py"),
+                                          os.path.join(self.root, "CONCEPTS.md"), cmd], capture_output=True, text=True).stdout
+        self.assertEqual(run("meta").split("\t")[2], "미구현")
+        self.assertEqual(run("states"), "미구현\n")
+        r = self.check()
+        self.assertNotIn("닫힌 어휘 밖", r.stdout)
+
+    def test_summary_table_is_found_by_position_not_by_header_name(self):  # 재리뷰 B
+        import sys
+        sys.path.insert(0, os.path.dirname(FRESH)); import concepts
+        for head in ("번호", "No.", "ID", "#"):
+            with self.subTest(head=head):
+                text = (f"| {head} | 개념 | 상태 |\n|---|---|---|\n| 1 | 가 | 일치 |\n| 2 | 옛것 | 폐기됨 |\n\n"
+                        "## 1. 가\n본문\n\n## 2. 옛것\n본문\n")
+                self.write("CONCEPTS.md", text)
+                out = subprocess.run([sys.executable, os.path.join(os.path.dirname(FRESH), "concepts.py"),
+                                      os.path.join(self.root, "CONCEPTS.md"), "table"], capture_output=True, text=True).stdout
+                self.assertEqual(out, "1\t일치\n2\t폐기됨\n")
+                self.assertEqual(concepts.index(text).splitlines()[1:], ["1. 가"])   # 폐기된 개념은 색인에 없다
+                self.assertIn("요약표와 본문 절이 일대일인가\n[2]", self.check().stdout)   # [1]이 번호로 대조하고 지적 없음
+
+    def test_files_after_middle_dot_keep_plain_names(self):  # 재리뷰 LOW — Makefile·LICENSE는 #84 색인처럼 읽는다
+        import sys
+        sys.path.insert(0, os.path.dirname(FRESH)); import concepts
+        self.assertEqual(concepts.meta_files("`a.py` · Makefile · LICENSE · 코드 참고"), ["a.py", "Makefile", "LICENSE"])
+
+
 class ParserFenceTest(unittest.TestCase):
     """코드 펜스 안의 '# 주석'은 제목이 아니다(PR #11 리뷰: OTHER_HEADING이 펜스 안에서 개념 절을 닫았다)."""
 

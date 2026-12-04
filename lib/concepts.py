@@ -161,7 +161,7 @@ def cmd_meta(lines):
                 cells = [
                     num,
                     name.split("—")[0].strip()[:20],
-                    m.get("상태") or "?",
+                    m.get("상태", "").split(" · ")[0] or "?",   # 상태 뒤 ' · ' 설명은 상태가 아니다(field()처럼 첫 조각)
                     d.group(1) if d else "",
                     h.group(1) if h else "",
                     files if no_files(files) else ",".join(meta_files(files)),
@@ -193,7 +193,7 @@ def cmd_evidence(lines):
 
 
 def cmd_states(lines):
-    out = {meta_fields(l).get("상태", "") for l in lines if META.match(l)} | set(table_states(lines).values())
+    out = {meta_fields(l).get("상태", "").split(" · ")[0] for l in lines if META.match(l)} | set(table_states(lines).values())
     for s in sorted(x for x in out if x):
         print(s)
 
@@ -328,7 +328,7 @@ def dot_split(text):
     return [re.sub(r"\x00(\d+)\x00", lambda m: spans[int(m.group(1))], p) for p in DOT.split(hidden)]
 
 
-PATHLIKE = re.compile(r"^[^\s]*[./][^\s]*$")
+PATHLIKE = re.compile(r"^(?:\S*[./]\S*|[A-Za-z0-9_.\-/]+)$")   # '/'·'.'이 든 토막, 또는 공백 없는 영문 이름(Makefile·LICENSE)
 
 
 def meta_files(value):
@@ -374,8 +374,8 @@ def alias_in(alias, text):
     """별칭이 글에 있는가(대소문자 무시). 영숫자로 시작·끝나는 쪽은 낱말 경계에서만 — 'ui'가 'build'·'quit'에, 'api'가 'rapid'에
     걸리지 않게. 한글 쪽은 조사가 붙으므로('저장 슬롯이') 부분 문자열 그대로다. 규칙 판단·개념 후보·조립기가 같이 쓴다."""
     a = alias.lower()
-    edge = lambda c: c.isascii() and c.isalnum()
-    pat = ("(?<![0-9a-z])" if edge(a[:1]) else "") + re.escape(a) + ("(?![0-9a-z])" if edge(a[-1:]) else "")
+    edge = lambda c: c.isascii() and (c.isalnum() or c == "_")
+    pat = ("(?<![0-9a-z_])" if edge(a[:1]) else "") + re.escape(a) + ("(?![0-9a-z_])" if edge(a[-1:]) else "")
     return re.search(pat, text.lower()) is not None
 
 
@@ -385,24 +385,30 @@ def table_states(lines):
 
 def table_cells(lines):
     """요약표 → {번호: {칸 이름: 값}}. 칸 이름은 머리 줄 그대로(소문자, ** 뗌) — 표마다 칸 순서가 달라 이름으로 찾는다.
-    머리 줄을 못 찾은 표와 머리 줄 첫 칸이 '#'이 아닌 표(skills/driftmap 요약표 꼴 '| # | 개념 | 상태 | …')는 읽지 않는다 —
-    본문에 든 다른 표의 숫자 행을 개념으로 세지 않게. 색인(index)은 '상태'만 쓴다(폐기된 개념 빼기). '한 줄' 칸은 어긋남의 경과를 적어
+    요약표는 번호 행이 든 표 하나다: 개념 절 밖의 첫 표(lib/notes.py가 요약표 자리를 고르는 규칙과 같다), 그런 표가 없으면 맨 앞의
+    번호 표(지도 끝에 붙인 요약표). 다른 표의 숫자 행('| 150 | 4 |')은 개념으로 세지 않는다. 코드 펜스 안의 표와 머리 줄을 못 찾은 표는
+    읽지 않는다. 색인(index)은 '상태'만 쓴다(폐기된 개념 빼기). '한 줄' 칸은 어긋남의 경과를 적어
     파일 찾기에는 쓸모가 없었고(2026-11-22 실측), 주의 한 줄(cautions)에서 무엇이 어긋났는지로만 쓴다."""
-    cols, out = None, {}
-    for line in lines:
-        if not line.startswith("|"):
+    cols, inside, blocks = None, False, []   # blocks: [(개념 절 안인가, {번호: 행})]
+    for line, (fenced, _) in zip(lines, fences(lines)):
+        if not fenced and (SECTION.match(line) or OTHER_HEADING.match(line)):
+            inside = bool(SECTION.match(line))
+        if fenced or not line.startswith("|"):
             cols = None
             continue
         cells = [c.strip() for c in re.split(r"(?<!\\)\|", line)[1:-1]]
         m = TABLE_ROW.match(line)
-        if m and cols and cols[0] == "#":
+        if m and cols:
+            if not blocks or blocks[-1][2] is not cols:
+                blocks.append((inside, {}, cols))
             row = {}
             for i, c in enumerate(cols[:len(cells)]):
                 row.setdefault(c, cells[i])   # 이름이 겹치는 칸은 앞 칸(전과 같다)
-            out.setdefault(m.group(1), row)
+            blocks[-1][1].setdefault(m.group(1), row)
         elif not m and not TABLE_SEP.match(line):
             cols = [c.strip("* ").lower() for c in cells]
-    return out
+    pick = next((b for b in blocks if not b[0]), blocks[0] if blocks else None)
+    return pick[1] if pick else {}
 
 
 MISMATCH = re.compile(r"^- \*\*(?:어긋남|Mismatch)\**:?\**", re.I)

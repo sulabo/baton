@@ -390,11 +390,16 @@ class ReviewLowTest(unittest.TestCase):
             self.assertEqual(rules.decide(r, p)["concepts"]["state"], "NO_MATCH", p)
         for p in ("the UI is slow", "UI가 느려", "api 고쳐", "저장 슬롯이 이상해"):
             self.assertEqual(rules.decide(r, p)["concepts"]["state"], "MATCHED", p)
+        self.assertEqual(rules.decide(r, "ui_button 고쳐")["concepts"]["state"], "NO_MATCH")  # '_'도 낱말 글자다
         import compiler, candidates  # 조립기·개념 후보도 같은 규칙(concepts.alias_in)
         g = compiler.graph(r)
         self.assertEqual(compiler.concept_matches(g, "build is broken", []), [])
         self.assertEqual([x[0] for x in compiler.concept_matches(g, "the UI is slow", [])], ["1"])
-        self.assertIn("concepts.alias_in(a, p)", open(candidates.__file__, encoding="utf-8").read())
+        # 개념 후보: 그 개념 파일을 고친 턴의 프롬프트가 별칭으로 '이미 맞음'이면 별칭 관찰이 없다. 'build'는 'ui'로 맞지 않는다
+        r2 = repo({"CONCEPTS.md": "## 1. 화면\n- **메타**: 상태=일치 · 파일=`src/view.ts` · 별칭=UI\n", "src/view.ts": "x\n"})
+        obs = lambda p: candidates.build(r2, [{"day": d, "text": p, "files": {"src/view.ts"}} for d in ("2026-09-01", "2026-09-03")])
+        self.assertEqual(obs("the UI is slow")["counts"]["alias_observed"], 0)
+        self.assertGreater(obs("build is broken")["counts"]["alias_observed"], 0)
 
 
 class EnglishRulesTest(unittest.TestCase):
