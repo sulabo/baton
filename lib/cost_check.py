@@ -21,7 +21,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(ROOT, "observer", "research"))
 import i18n  # noqa: E402
-import area, explore_cost, split_sim, usage_week  # noqa: E402
+import split_sim, usage_week  # noqa: E402
 
 
 LIST = {"read": 0.20, "write_5m": 5.00, "write_1h": 8.00, "output": 20.00}  # $/MTok, Opus 5.5 정가(2026-11 기준)
@@ -199,19 +199,26 @@ def report(r, days, tokens, min_calls, ko, is_installed=None):
     return "\n".join(lines)
 
 
-WHERE_EN = {area.START: "fixed starting context (system prompt, tool list, first injections)",
+WHERE_TOP = 3
+
+
+def where_labels(ko):
+    """area 범주 → 보일 이름. 한국어는 여기 없는 범주면 area의 이름을 그대로 쓴다."""
+    import area  # --where에서만 부른다 — 연구 코드가 깨져도 비용 보고는 돌게
+    if ko:
+        return {area.START: "고정 시작 맥락(시스템 지침·도구 목록·첫 주입)", area.TALK: "대화(사람 글·훅 주입·답글)",
+                area.RUN: "실행 출력(테스트·git·빌드)"}
+    return {area.START: "fixed starting context (system prompt, tool list, first injections)",
             area.SUMMARY: "summaries left after compaction", area.TALK: "conversation (your messages, hook text, replies)",
             area.EDIT: "file edits", area.AGENT: "subagent answers", area.SKILL: "loading skills",
             area.EXPLORE: "exploring (reading and searching)", area.MCP: "MCP tools",
             area.RUN: "command output (tests, git, builds)", area.OTHER: "other tools"}
-WHERE_KO = {area.START: "고정 시작 맥락(시스템 지침·도구 목록·첫 주입)", area.TALK: "대화(사람 글·훅 주입·답글)",
-            area.RUN: "실행 출력(테스트·git·빌드)"}
-WHERE_TOP = 3
 
 
 def where(days=30, today=None):
     """한도가 어디서 쌓이나: {"since", "seen", "counted", "calls", "top": [(범주, 몫)], "subs": (개수, 본선 대비 몫, 시작 맥락 중앙값,
     호출 수 중앙값) 또는 None, "reads", "rereads", "partial"}. 몫 = 그 범주가 늘린 맥락 × 남은 호출 수 ÷ 본선 맥락 합(area.breakdown)."""
+    import area, explore_cost
     since = (today or date.today()) - timedelta(days=days - 1)
     sessions, _ = usage_week.collect("*", since)
     parts, subs, calls, total = [], [], 0, 0
@@ -239,18 +246,24 @@ def where_report(w, days, ko):
     lines = [f"baton 비용 점검 — 한도가 어디서 쌓이나 · 어림(측정 아님) · 지난 {days}일({w['since']}~, 오늘 포함)에 시작한 세션" if ko else
              f"baton cost check — where your limit goes · an estimate, not a measurement · sessions started in the last {days} "
              f"days ({w['since']} to today)"]
-    if not w["counted"] or not w["top"]:
+    if w["counted"] and not w["top"]:
+        lines.append(f"  세션 {w['counted']}개를 봤지만 기록에 토큰 수가 없어 나눌 수 없다. 쓴 게 없다는 뜻이 아니라 못 셌다는 뜻이다." if ko else
+                     f"  Looked at {w['counted']} sessions, but their logs carry no token counts, so there is nothing to split. "
+                     "That means they could not be counted, not that nothing was used.")
+        return "\n".join(lines + ["", privacy])
+    if not w["counted"]:
         lines.append(f"  셀 세션이 0개다(찾은 세션 {w['seen']}개 중 호출이 2번 이상인 것이 없다). 쓴 게 없다는 뜻이 아니라 못 셌다는 뜻일 수 있다 — "
                      "기록 폴더 ~/.claude/projects와 --days를 확인한다." if ko else
                      f"  0 sessions counted (of {w['seen']} found, none had 2 or more calls). That may mean they could not be "
                      "counted, not that nothing was used: check ~/.claude/projects and --days.")
         return "\n".join(lines + ["", privacy])
     pct = lambda x: f"{x * 100:.0f}%"
+    label = where_labels(ko)
     if ko:
         lines += [f"  세션 {w['counted']}개 · 호출 {w['calls']:,}번을 봤다. 한도 사용은 호출마다 맥락 크기를 더한 값에 가깝다 — 맥락에 한 번 들어온"
                   " 토큰은 그 뒤 남은 호출마다 다시 읽힌다.",
                   "  대화 맥락을 가장 많이 채운 것(다시 읽힌 횟수까지 친 몫)"]
-        lines += [f"    {i}. {WHERE_KO.get(k, k)} {pct(v)}" for i, (k, v) in enumerate(w["top"], 1)]
+        lines += [f"    {i}. {label.get(k, k)} {pct(v)}" for i, (k, v) in enumerate(w["top"], 1)]
         if w["subs"]:
             n, share, base, c = w["subs"]
             lines.append(f"  서브에이전트: {n}개가 주 대화의 {pct(share)}만큼을 따로 썼다. 하나가 {base:,.0f}토큰을 안고 시작해 {c:g}번 호출한다(중앙값).")
@@ -269,7 +282,7 @@ def where_report(w, days, ko):
         lines += [f"  Looked at {w['counted']} sessions, {w['calls']:,} calls. Limit use is close to the sum of the context size of "
                   "every call, so a token that enters the context is read again on every call after it.",
                   "  What filled the main thread's context most (share, counting the re-reads)"]
-        lines += [f"    {i}. {WHERE_EN.get(k, k)} {pct(v)}" for i, (k, v) in enumerate(w["top"], 1)]
+        lines += [f"    {i}. {label.get(k, k)} {pct(v)}" for i, (k, v) in enumerate(w["top"], 1)]
         if w["subs"]:
             n, share, base, c = w["subs"]
             lines.append(f"  Subagents: {n} of them used another {pct(share)} of the main thread's total. One starts with "
@@ -301,12 +314,14 @@ def main(argv):
     p.add_argument("--where", action="store_true",
                    help="show where the limit goes (what fills the context, subagents, repeated reads) instead of the cost")
     a = p.parse_args(argv)
-    if a.days < 1 or a.tokens < 1000 or a.min_calls < 1:
-        p.error("--days and --min-calls must be 1 or more, --tokens 1000 or more")
     ko = i18n.lang(os.getcwd()) == "ko"
     if a.where:
+        if a.days < 1:
+            p.error("--days must be 1 or more")
         print(where_report(where(a.days), a.days, ko))
         return
+    if a.days < 1 or a.tokens < 1000 or a.min_calls < 1:
+        p.error("--days and --min-calls must be 1 or more, --tokens 1000 or more")
     print(report(check(a.days, a.tokens, a.min_calls), a.days, a.tokens, a.min_calls, ko))
 
 

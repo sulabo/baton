@@ -14,6 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import cost_check  # noqa: E402
 import split_sim  # noqa: E402  (cost_check가 경로를 넣어 둔다)
+import area  # noqa: E402
 
 TODAY = date(2026, 11, 29)
 LONG = [30_000 + 10_000 * i for i in range(100)]  # 30K → 1.02M, 25만을 넘고도 한참 간다
@@ -212,7 +213,7 @@ class CostCheckTest(unittest.TestCase):
         ], subagent=[2000, 3000, 2750])                 # 맥락 합 15500 → 7750은 본선의 50%
         w = cost_check.where(today=TODAY)
         self.assertEqual((w["seen"], w["counted"], w["calls"]), (1, 1, 4))
-        self.assertEqual([k for k, _ in w["top"]], [cost_check.area.RUN, cost_check.area.START, cost_check.area.EXPLORE])
+        self.assertEqual([k for k, _ in w["top"]], [area.RUN, area.START, area.EXPLORE])
         self.assertAlmostEqual(w["top"][0][1], 9000 / 15500)
         self.assertEqual(w["subs"], (1, 0.5, 2000, 3))
         self.assertEqual((w["reads"], w["rereads"], w["partial"]), (2, 1, 1))
@@ -227,7 +228,7 @@ class CostCheckTest(unittest.TestCase):
             self.assertIn(s, en)
         for text in (ko, en):  # 비용 보고의 줄은 섞이지 않는다
             self.assertNotIn("$", text); self.assertNotIn("공유용", text); self.assertNotIn("To share", text)
-            self.assertNotIn(cost_check.area.SHRINK, text)
+            self.assertNotIn(area.SHRINK, text)
 
     def test_where_without_subagents_or_sessions_says_so_not_zero(self):
         w = cost_check.where(today=TODAY)
@@ -242,9 +243,28 @@ class CostCheckTest(unittest.TestCase):
         self.tool_session([(1000, [("Bash", {"command": "make"})]), (900, []), (2000, [])])  # 줄었다 늘어남 — 줄어든 몫은 순위에 없다
         w = cost_check.where(today=TODAY)
         self.assertEqual(w["counted"], 1); self.assertIsNone(w["subs"]); self.assertEqual(w["reads"], 0)
-        self.assertTrue(all(k != cost_check.area.SHRINK and v > 0 for k, v in w["top"]))
+        self.assertTrue(all(k != area.SHRINK and v > 0 for k, v in w["top"]))
+        self.assertEqual(w["top"][0], (area.START, 3000 / 3900))  # 분모는 맥락 합 — 줄어든 몫을 뺀 뒤의 합이지 양수 면적의 합이 아니다
         text = cost_check.where_report(w, 30, ko=True)
         self.assertIn("서브에이전트: 이 기간 기록이 없다", text); self.assertNotIn("읽었던 파일 또 읽기", text)
+
+    def test_where_shows_three_at_most_and_every_category_has_an_english_name(self):
+        self.tool_session([(1000, [("Bash", {"command": "make"})]), (5000, [("Read", {"file_path": "a"})]), (8000, [("Edit", {})]),
+                           (10000, [("mcp__x__y", {})]), (11000, [])])  # 양수 범주 5개
+        w = cost_check.where(today=TODAY)
+        self.assertEqual([k for k, _ in w["top"]], [area.RUN, area.EXPLORE, area.START])
+        self.assertNotIn("4.", cost_check.where_report(w, 30, ko=False))
+        every = {v for k, v in vars(area).items() if k.isupper() and isinstance(v, str)} - {area.SHRINK}
+        self.assertEqual(len(every), 10)
+        self.assertLessEqual(every, set(cost_check.where_labels(False)))
+
+    def test_where_with_sessions_but_no_token_counts_says_could_not_count(self):
+        self.tool_session([(0, []), (0, [])])
+        w = cost_check.where(today=TODAY)
+        self.assertEqual((w["counted"], w["top"]), (1, []))
+        text = cost_check.where_report(w, 30, ko=True)
+        self.assertIn("세션 1개를 봤지만", text); self.assertNotIn("셀 세션이 0개", text)
+        self.assertIn("no token counts", cost_check.where_report(w, 30, ko=False))
 
     def test_cli_where_prints_only_the_where_report(self):
         self.tool_session([(1000, [("Bash", {"command": "make"})]), (3000, [])], on=date.today())
@@ -252,6 +272,10 @@ class CostCheckTest(unittest.TestCase):
         r = subprocess.run([sys.executable, os.path.join(HERE, "cost_check.py"), "--where", "--days", "2"], capture_output=True, text=True, env=env)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("where your limit goes", r.stdout); self.assertNotIn("At API prices", r.stdout)
+        ok = subprocess.run([sys.executable, os.path.join(HERE, "cost_check.py"), "--where", "--tokens", "5"], capture_output=True, text=True, env=env)
+        self.assertEqual(ok.returncode, 0, ok.stderr)  # --tokens는 이 출력에 쓰이지 않으니 값도 따지지 않는다
+        bad = subprocess.run([sys.executable, os.path.join(HERE, "cost_check.py"), "--where", "--days", "0"], capture_output=True, text=True, env=env)
+        self.assertEqual(bad.returncode, 2)
 
     def test_cli_follows_baton_lang_and_rejects_bad_values(self):
         self.session(LONG, on=date.today() - timedelta(days=1))  # CLI는 실제 오늘 기준

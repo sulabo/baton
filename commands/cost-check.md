@@ -1,5 +1,5 @@
 ---
-description: Works out, from your last 30 days of Claude Code sessions, what they cost at API prices and how much less (or more) they would have cost had baton's rule moved them to a fresh session. A calculation, reads only. 지난 30일 세션 기록에 baton 규칙을 대입해, API 단가로 얼마였고 계산상 얼마나 줄어드는지(또는 더 드는지) 보인다. 읽기만 한다.
+description: Works out, from your last 30 days of Claude Code sessions, what they cost at API prices and how much less (or more) they would have cost had baton's rule moved them to a fresh session. With --where it shows where the limit goes instead. A calculation, reads only. 지난 30일 세션 기록에 baton 규칙을 대입해, API 단가로 얼마였고 계산상 얼마나 줄어드는지(또는 더 드는지) 보인다. --where를 붙이면 한도를 어디에 쓰는지 보인다. 읽기만 한다.
 allowed-tools: Bash(python3 ${CLAUDE_PLUGIN_ROOT}/lib/cost_check.py), Bash(python3 ${CLAUDE_PLUGIN_ROOT}/lib/cost_check.py *)
 ---
 
