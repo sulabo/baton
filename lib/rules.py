@@ -144,7 +144,7 @@ def concept_hits(sections, prompt):
     p = prompt.lower()
     return [(num, name) for num, name, body in sections
             if any(w in p for w in title_words(name))
-            or any(a.lower() in p for a in concepts.meta_aliases(next((l for l in body if concepts.META.match(l)), "")))]
+            or any(concepts.alias_in(a, p) for a in concepts.meta_aliases(next((l for l in body if concepts.META.match(l)), "")))]
 
 
 def decide(repo, prompt):
@@ -194,12 +194,16 @@ def index_line(repo, machine, lang="ko"):
         return f"개념 색인 넣지 않는다 — {rel}에 넣을 개념이 없다" if ko else f"concept index  not injected — {rel} has no concepts to list"
     n = sum(1 for l in text.splitlines()[1:] if re.match(r"\d+\. ", l))
     cap = concepts.INDEX_LIMIT_CHARS
+    m = re.match(r"… (\d+)", text.splitlines()[-1])   # 색인 끝의 '… N개 더' — 개념을 통째로 뺐다
+    k = int(m.group(1)) if m else 0
     if ko:
-        cut = f" 상한 {cap:,}자에 맞춰 이미 줄였다(줄이지 않으면 {full:,}자) — 뒤쪽 개념부터 요약·파일을 뗐다." if full > len(text) else ""
+        why = f"요약·파일을 떼고도 넘쳐 뒤쪽 개념 {k}개를 뺐다(색인 끝 '… {k}개 더')" if k else "뒤쪽 개념부터 요약·파일을 뗐다"
+        cut = f" 상한 {cap:,}자에 맞춰 이미 줄였다(줄이지 않으면 {full:,}자) — {why}." if full > len(text) else ""
         return (f"개념 색인 넣는다 — {len(text):,}자·개념 {n}개, 세션의 첫 사람 프롬프트에 한 번(압축 뒤 다시). "
                 f"이 세션에 이미 넣었으면 안 넣는다. 인계서와 같이 들어가 자리가 모자라면 줄인다.{cut}")
-    cut = (f" Already shortened to fit the {cap:,}-char cap ({full:,} chars unshortened) — summaries and files are dropped "
-           f"from the last concepts first." if full > len(text) else "")
+    why = (f"summaries and files were dropped and the last {k} concept{'' if k == 1 else 's'} left out (the index ends with "
+           f"'… {k} more')" if k else "summaries and files are dropped from the last concepts first")
+    cut = f" Already shortened to fit the {cap:,}-char cap ({full:,} chars unshortened) — {why}." if full > len(text) else ""
     return (f"concept index  injected — {len(text):,} chars, {n} concept{'' if n == 1 else 's'}, once on the session's first human prompt "
             f"(again after compaction). Not injected if this session already has it. Shortened if there is not enough room "
             f"next to the handoff.{cut}")

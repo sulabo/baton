@@ -228,6 +228,35 @@ class IndexQuirkTest(unittest.TestCase):
         self.assertEqual([n for n, _, _ in concepts.walk(lines)], ["1", "999"])
         self.assertEqual(concepts.REF.findall("개념 2026년판, 개념 3, 2026-12-04"), ["3"])
 
+    def test_middle_dot_inside_backticks_or_before_unknown_word_is_not_a_separator(self):  # PR #85 리뷰 LOW B
+        self.assertEqual(concepts.meta_fields("- **메타**: 상태=일치 · 파일=`docs/a ·b.md` · 이웃=없음")["파일"], "`docs/a ·b.md`")
+        self.assertEqual(concepts.meta_fields("- **메타**: 상태=낡은 문서 ·README=옛 설명 · 파일=`a.py`"),
+                         {"상태": "낡은 문서 ·README=옛 설명", "파일": "`a.py`"})
+        self.assertEqual(concepts.meta_files("docs/결정·기록.md, `docs/a ·b.md`"), ["docs/결정·기록.md", "docs/a ·b.md"])
+        self.assertEqual(concepts.meta_files("a.py ·b.py"), ["a.py", "b.py"])  # 공백 붙은 '·'는 여전히 나눈다
+
+    def test_meta_and_states_read_every_key_with_one_parser(self):  # PR #85 리뷰 LOW F
+        with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as fh:
+            fh.write("| # | 개념 | 상태 |\n|---|---|---|\n| 1 | a | 구현 |\n\n| 크기 | 수 | 비고 |\n|---|---|---|\n| 150 | 4 | 이상한값 |\n\n"
+                     "## 1. a\n- **메타**:상태=구현 ·확인=2026-12-04(`abc1234`) ·파일=`a.py` ·이웃=개념 1·2\n")
+        try:
+            run = lambda cmd: subprocess.run([sys.executable, os.path.join(HERE, "concepts.py"), fh.name, cmd],
+                                             capture_output=True, text=True, check=True).stdout
+            self.assertEqual(run("meta"), "1\ta\t구현\t2026-12-04\tabc1234\ta.py\t개념 1·2\t-\n")
+            self.assertEqual(run("states"), "구현\n")   # 본문 표의 '이상한값'은 상태가 아니다
+        finally:
+            os.unlink(fh.name)
+
+    def test_related_reads_three_digit_numbers(self):  # PR #85 리뷰 LOW D — REL_NUM의 세 자리
+        with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as fh:
+            fh.write("## 100. 백\n본문\n")
+        try:
+            out = subprocess.run([sys.executable, os.path.join(HERE, "concepts.py"), fh.name, "related"],
+                                 input="+- 관련: 개념 100·101\n", capture_output=True, text=True, check=True).stdout
+            self.assertEqual(out, "100\n?\t개념 101(절 없음)\n")
+        finally:
+            os.unlink(fh.name)
+
     def test_files_with_and_without_backticks_line_numbers_and_notes(self):
         text = ("## 1. 하나\n- **메타**: 상태=일치 · 파일=`a.py:12`(코드), b/c.py, `a.py` · 이웃=없음\n\n"
                 "## 2. 규칙\n- **메타**: 상태=일치 · 파일=없음(규칙 개념) · 이웃=없음\n\n"

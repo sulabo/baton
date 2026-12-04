@@ -150,23 +150,22 @@ def cmd_meta(lines):
     for num, name, body in walk(lines):
         for line in body:
             if META.match(line):
-                date_hash = field(line, "확인")
                 # 파일·문서 목록은 색인과 같은 규칙(meta_fields·meta_files)으로 풀어 쉼표로 잇는다 — fresh.sh paths_of는 쉼표로만
                 # 나눈다. 전에는 날 값을 넘겨 줄 번호(`a.py:12,30`)·설명 괄호·' · ' 뒤 경로를 색인과 다르게 읽었다.
                 # 규칙 개념의 '없음…'은 그대로 낸다(fresh.sh가 그 낱말로 가른다). ponytail: 쉼표가 든 경로는 둘로 쪼개진다
                 m = meta_fields(line)
-                files = m.get("파일", "")
+                files, date_hash = m.get("파일", ""), m.get("확인", "")
                 d = re.search(r"(\d{4}-\d{2}-\d{2})", date_hash)
                 h = re.search(r"`([0-9a-f]{7,40})`", date_hash)
                 # 빈 칸은 "-" 로 채운다. 탭은 IFS 공백이라 연속되면 bash가 합쳐 버린다.
                 cells = [
                     num,
                     name.split("—")[0].strip()[:20],
-                    field(line, "상태") or "?",
+                    m.get("상태") or "?",
                     d.group(1) if d else "",
                     h.group(1) if h else "",
                     files if no_files(files) else ",".join(meta_files(files)),
-                    field(line, "이웃"),
+                    m.get("이웃", ""),
                     # 문서=없음 · docs=none은 '설명된 문서가 없다'이지 경로가 아니다 — 경로로 넘기면 fresh.sh가 '문서 경로 소실'을
                     # 영영 낸다(그 개념이 재확인에 묶인다). meta_files가 빈 목록으로 낸다
                     ",".join(meta_files(m.get("문서", ""))),
@@ -194,12 +193,7 @@ def cmd_evidence(lines):
 
 
 def cmd_states(lines):
-    out = {field(l, "상태") for l in lines if META.match(l)}
-    for line in lines:
-        if TABLE_ROW.match(line):
-            cells = [c.strip() for c in line.split("|")]
-            if len(cells) > 3:
-                out.add(cells[3])
+    out = {meta_fields(l).get("상태", "") for l in lines if META.match(l)} | set(table_states(lines).values())
     for s in sorted(x for x in out if x):
         print(s)
 
@@ -308,9 +302,10 @@ HOME_PATH = re.compile(r"^(?:~/|(?:/Users/|/home/)(?!Shared(?:/|$))[^/\s]+|/root
 def meta_fields(line):
     """메타 줄 → {키: 값}. 값 안의 ' · '도 받는다 — '키='로 시작하지 않는 조각은 앞 키 값의 이어짐이다
     (lib/notes.py parse_meta의 이음 규칙, concept-notes 브랜치). field()는 ' · '에서 값을 끊는다.
-    구분자는 한쪽에라도 공백이 붙은 '·'다 — field()처럼 '상태=구현 ·파일=…' 같은 손글씨 줄도 읽고, '개념 1·3'은 나누지 않는다."""
+    구분자는 dot_split — '상태=구현 ·파일=…' 같은 손글씨 줄도 읽고, '개념 1·3'·백틱 안의 '·'·'낡은 문서 ·README=…'는 나누지 않는다.
+    메타 줄의 키를 읽는 곳(cmd_meta·cmd_states·색인·주의 훅·조립기·별칭)은 모두 이것을 쓴다."""
     out, cur = {}, None
-    for item in re.split(r"\s+·\s*|\s*·\s+", META.sub("", line, 1).strip()):
+    for item in dot_split(META.sub("", line, 1).strip()):
         key, eq, val = item.partition("=")
         key = KEY_KO.get(key.strip().lower(), key.strip())  # 영어 키는 한국어 이름으로 맞춘다 — 읽는 쪽은 한 이름만 본다
         if eq and META_KEY.match(key) and key not in out:
@@ -321,6 +316,18 @@ def meta_fields(line):
     return out
 
 
+# 메타 항목 구분자: 양쪽에 공백이 있는 '·', 또는 한쪽에만 공백이 있어도 바로 뒤가 아는 키('파일='·'files=' 등)일 때.
+# 모르는 낱말 앞의 한쪽 공백 '·'('낡은 문서 ·README=옛 설명')는 값 안의 글자다 — 가짜 키를 만들지 않는다
+DOT = re.compile(r"\s+·\s+|(?:\s+·\s*|\s*·\s+)(?=(?i:%s)=)" % "|".join(map(re.escape, list(KEY_EN) + list(KEY_EN.values()))))
+
+
+def dot_split(text):
+    """text를 DOT으로 나눈다. 백틱 안('`docs/a · b.md`')은 나누지 않는다."""
+    spans = []
+    hidden = re.sub(r"`[^`]*`", lambda m: spans.append(m.group(0)) or "\x00%d\x00" % (len(spans) - 1), text)
+    return [re.sub(r"\x00(\d+)\x00", lambda m: spans[int(m.group(1))], p) for p in DOT.split(hidden)]
+
+
 PATHLIKE = re.compile(r"^[^\s]*[./][^\s]*$")
 
 
@@ -329,12 +336,13 @@ def meta_files(value):
     쉼표(전각 '，' 포함)·' · '로 나눈다(뒤에 붙은 '(코드)' 같은 설명은 뗀다). 줄 번호(':12')는 뗀다. '없음(규칙 개념)'·'-'는 파일이
     없다는 뜻이다. ' · ' 뒤에 백틱 없이 적은 조각은 경로처럼 보일 때만(PATHLIKE) 받는다. 홈 절대경로·'~/'는 뺀다(HOME_PATH). 파일·문서 목록을 읽는 곳(색인·주의 훅·fresh.sh·check.sh·조립기)은 모두 이것을 쓴다."""
     out, cands = [], []
-    for i, piece in enumerate(re.split(r"\s+·\s*|\s*·\s+", value)):   # meta_fields와 같은 ' · '
+    for i, piece in enumerate(dot_split(value)):   # meta_fields와 같은 ' · '
         for m in re.finditer(r"`([^`]+)`|([^`]+)", piece):  # 적힌 순서를 지킨다 — 첫 파일이 그 개념의 입구다
             if m.group(1):
                 cands.append(m.group(1))
                 continue
-            for x in re.split(r"\s*[,，·]\s*", m.group(2)):
+            # 쉼표와 공백 붙은 '·'에서만 나눈다 — 'docs/결정·기록.md'처럼 경로 안에 붙여 쓴 '·'는 경로의 글자다
+            for x in re.split(r"\s*[,，]\s*|\s+·\s*|\s*·\s+", m.group(2)):
                 x = re.sub(r"\s*\(.*\)$", "", x).strip()
                 # ' · ' 뒤 백틱 없는 조각은 경로처럼 보일 때만(공백 없이 '/'나 '.'이 있음) — '`a.py` · 코드 참고'의 설명을 경로로 읽지 않게
                 if i == 0 or PATHLIKE.match(x):
@@ -359,7 +367,16 @@ def split_list(v):
 
 def meta_aliases(line):
     """메타 줄의 별칭(두 글자 이상). 조립기 그래프·개념 후보·규칙 판단(rules.concept_hits)이 같은 목록을 본다."""
-    return [a for a in split_list(field(line, "별칭")) if len(a) >= 2]
+    return [a for a in split_list(meta_fields(line).get("별칭", "")) if len(a) >= 2]
+
+
+def alias_in(alias, text):
+    """별칭이 글에 있는가(대소문자 무시). 영숫자로 시작·끝나는 쪽은 낱말 경계에서만 — 'ui'가 'build'·'quit'에, 'api'가 'rapid'에
+    걸리지 않게. 한글 쪽은 조사가 붙으므로('저장 슬롯이') 부분 문자열 그대로다. 규칙 판단·개념 후보·조립기가 같이 쓴다."""
+    a = alias.lower()
+    edge = lambda c: c.isascii() and c.isalnum()
+    pat = ("(?<![0-9a-z])" if edge(a[:1]) else "") + re.escape(a) + ("(?![0-9a-z])" if edge(a[-1:]) else "")
+    return re.search(pat, text.lower()) is not None
 
 
 def table_states(lines):

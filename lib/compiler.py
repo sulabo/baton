@@ -100,7 +100,7 @@ def graph(repo, lang=None):
         # 저장소 밖(`../x`·`/etc/x`)은 버리고 `./a`는 `a`로 — 인계서 경로와 같은 rel_in을 거친다
         files = [r for r in (rel_in(repo, f) for f in concepts.meta_files(concepts.meta_fields(meta).get("파일", ""))) if r]
         neighbors = []
-        for group in NUM.findall(concepts.field(meta, "이웃")):
+        for group in NUM.findall(concepts.meta_fields(meta).get("이웃", "")):
             neighbors += [n.strip() for n in re.split(r"[·,]", group) if n.strip() and n.strip() != num]
         nodes[num] = {"name": name, "title": name.split("—")[0].strip(), "files": files,
                       "neighbors": neighbors, "aliases": concepts.meta_aliases(meta)}
@@ -121,7 +121,7 @@ def concept_matches(g, prompt, seed_files, lang=None):
     direct, kind = {}, {}
     for num, n in g["nodes"].items():
         why = [w["title"] % t for t in rules.title_words(n["name"]) if t in p][:1]
-        why += [w["alias"] % a for a in n["aliases"] if a.lower() in p][:1]
+        why += [w["alias"] % a for a in n["aliases"] if concepts.alias_in(a, p)][:1]
         by_file = [w["file"] % f for f in seed_files
                    if f in n["files"] and not is_hub(f) and len(owners.get(f, [])) <= SHARED_MAX][:1]
         if why or by_file:

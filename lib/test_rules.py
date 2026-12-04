@@ -366,6 +366,37 @@ class ExplainIndexTest(unittest.TestCase):
                              r"Already shortened to fit the 1,500-char cap \([0-9,]+ chars unshortened\)")
 
 
+class ReviewLowTest(unittest.TestCase):
+    """PR #85 리뷰 LOW(12-04). 각 테스트는 c8623c7에서 실패했다."""
+
+    def test_notice_says_concepts_were_left_out(self):  # A — 개념을 통째로 뺐으면 그렇게 말한다
+        big = "".join("## %d. 개념%d — 설명\n- **메타**: 상태=일치 · 파일=`src/a%d.py`,`src/b%d.py`\n\n" % (i, i, i, i)
+                      for i in range(1, 121))
+        out = rules.explain(repo({"CONCEPTS.md": big}), "x")
+        m = re.search(r"개념 색인 넣는다 — [0-9,]+자·개념 (\d+)개.*요약·파일을 떼고도 넘쳐 뒤쪽 개념 (\d+)개를 뺐다\(색인 끝 '… \2개 더'\)", out)
+        self.assertIsNotNone(m, out)
+        self.assertEqual(int(m.group(1)) + int(m.group(2)), 120)
+        self.assertNotIn("뒤쪽 개념부터 요약·파일을 뗐다", out)
+        with mock.patch.dict(os.environ, {"BATON_LANG": "en"}):
+            self.assertRegex(rules.explain(repo({"CONCEPTS.md": big}), "x"), r"the last \d+ concepts left out \(the index ends with '… \d+ more'\)")
+
+    def test_three_digit_concepts_are_counted(self):  # D — index_line의 '\d+\. ' 셈
+        m = "".join("## %d. 개념%d\n" % (i, i) for i in range(101, 111))
+        self.assertRegex(rules.explain(repo({"CONCEPTS.md": m}), "x"), r"개념 색인 넣는다 — [0-9,]+자·개념 10개")
+
+    def test_ascii_alias_matches_whole_words_only(self):  # E — 'ui'가 build·quit에, 'api'가 rapid에 걸리지 않는다
+        r = repo({"CONCEPTS.md": "## 1. 화면\n- **메타**: 상태=일치 · 별칭=UI, api, 저장 슬롯\n"})
+        for p in ("build is broken", "quit 버튼", "rapid fix please"):
+            self.assertEqual(rules.decide(r, p)["concepts"]["state"], "NO_MATCH", p)
+        for p in ("the UI is slow", "UI가 느려", "api 고쳐", "저장 슬롯이 이상해"):
+            self.assertEqual(rules.decide(r, p)["concepts"]["state"], "MATCHED", p)
+        import compiler, candidates  # 조립기·개념 후보도 같은 규칙(concepts.alias_in)
+        g = compiler.graph(r)
+        self.assertEqual(compiler.concept_matches(g, "build is broken", []), [])
+        self.assertEqual([x[0] for x in compiler.concept_matches(g, "the UI is slow", [])], ["1"])
+        self.assertIn("concepts.alias_in(a, p)", open(candidates.__file__, encoding="utf-8").read())
+
+
 class EnglishRulesTest(unittest.TestCase):
     """BATON_LANG=en이면 explain과 신선도 한 줄이 영어다. 판단(decide)은 언어와 무관하다."""
     TODAY = FreshnessTest.TODAY
