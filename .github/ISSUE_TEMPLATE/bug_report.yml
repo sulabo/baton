@@ -43,7 +43,7 @@ body:
     attributes:
       label: baton version
       description: The `version` in the installed plugin's `plugin.json`, or the commit you installed from.
-      placeholder: 1.2.0
+      placeholder: 1.3.0
     validations:
       required: true
   - type: input
