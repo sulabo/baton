@@ -10,15 +10,19 @@
 
 **이 도구는 스스로 도장을 옮기지 않는다.** 줄 번호를 옮기는 것은 기계 일이고, "확인했다"는 사람(이나 다시 읽은 에이전트)의 말이다.
   참조 옮김  밀린 참조를 새 줄 번호로 고친다. 도장은 그대로라 fresh.sh의 판정(재확인·문서 확인)도 그대로다.
-  사람 몫    내용이 바뀐 참조가 있다 — 노트를 건드리지 않는다(반만 옮겨 커밋하면 남은 옛 번호가 새 기준으로 읽힌다).
-  다시 봄    `--checked 3,6`으로 "이 개념은 내가 다시 봤다"고 넘긴 것 — 밀린 참조를 옮기고 도장(커밋·날짜)을 HEAD로 옮긴다.
-             내용이 바뀐 참조는 옛 번호로 남기고 목록으로 알리니, **이 실행 뒤 커밋 전에** 손으로 고친다.
+  사람 몫    내용이 바뀐 참조가 있다 — 밀린 참조는 옮기고, 바뀐 참조는 옛 번호 뒤에 ` (줄 확인 필요)`를 붙여 남긴다. 도장은 그대로.
+             표시가 남은 노트는 `notes.py check`가 막는다(틀린 번호가 조용히 굳지 않게). 맞는 줄로 고치고 표시를 지운다.
+             표시가 붙은 참조는 다음 실행에서도 옮기지 않는다.
+  다시 봄    `--checked 3,6`으로 "이 개념은 내가 다시 봤다"고 넘긴 것 — 위와 같이 옮기고 표시하되 도장(커밋·날짜)도 HEAD로 옮긴다.
   그대로     옮길 참조가 없다.
   건너뜀     도장이 이력 밖이거나, 노트나 노트가 가리키는 파일에 커밋 안 된 수정이 있다(기준을 모른다 · 두 번 밀지 않게).
 줄마다 도장 이후 코드(`files:`)·문서(`docs:`)가 바뀌었는지도 적는다 — 다시 볼 때 어디를 볼지 알려 주는 것이지 판정이 아니다.
 새 결정의 '관련' 가리킴은 여기서 보지 않는다(fresh.sh가 본다) — `--checked` 전에 fresh.sh 표를 본다.
 
 --write가 없으면 계획만 보여 준다. 쓴 뒤에는 `notes.py build`로 CONCEPTS.md를 다시 만들고 **커밋한다**(다음 실행의 기준이 된다).
+**가지에서는 마지막 커밋으로 돌린다.** 옮긴 것을 커밋한 뒤 같은 가지에서 가리키는 파일을 또 고쳤으면 머지 전에 한 번 더 돌린다 —
+스쿼시 머지 뒤에는 그 사이 기준이 사라져, 나중 수정만큼 밀린 번호가 그대로 굳는다(PR #91 재리뷰가 재현).
+ponytail: 이걸 사람이 기억해야 한다. CI에서 PR 머리에 돌려 "옮길 것이 남았으면 실패"로 막을 수 있다(checkout에 전체 이력이 필요하다).
 `--checked`는 main에서 막 딴 가지(자기 커밋이 없는 상태)에서 돌린다 — 가지의 커밋은 스쿼시 머지 뒤 사라져 도장이 "기준 소실"이 된다.
 
 왜 자동으로 도장을 안 옮기나: #89에서 줄 참조는 모두 한 줄 밀림이었지만, 참조가 가리키지 않던 곳의 새 동작(1.3.0) 네 곳을
@@ -28,7 +32,7 @@
 ponytail: 노트를 고친 커밋이 그 노트의 줄 참조를 모두 맞게 두었다고 본다. 한 줄만 고치고 낡은 참조를 남긴 커밋이면 그 참조는
 틀린 채로 밀린다 — 가리킨 줄의 글을 노트에 함께 적어 두면 내용으로 대조할 수 있다(노트 형식이 바뀐다).
 "예전에는 `a.py:10`이었다" 같은 옛 줄 번호도 함께 민다(이 저장소 노트에는 없다).
-ponytail: 범위·목록(`a.py:3-6`, `a.py:12,30`)은 옮기지 않고 내용이 바뀐 참조처럼 사람 몫으로 알린다(이 저장소 노트에는 없다).
+ponytail: 범위·목록(`a.py:3-6`, `a.py:3..6`, `a.py:12, 30`)은 옮기지 않고 내용이 바뀐 참조처럼 사람 몫으로 남긴다(이 저장소 노트에는 없다).
 ponytail: `_색인.md`는 기준 커밋을 정하지 않아 옮기지 않고 참조 수만 알린다.
 ponytail: 이름이 바뀐 파일은 "사라짐"으로 보고 사람 몫에 남긴다(`--no-renames`). 따라가려면 `git diff -M`의 rename 줄을 읽는다.
 """
@@ -37,7 +41,8 @@ import datetime, os, posixpath, re, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import notes
 
-REF = re.compile(r"(?<![A-Za-z0-9_./-])([A-Za-z0-9_./-]+):([0-9]+)(?![0-9A-Za-z_])")
+REF = re.compile(r"(?<![A-Za-z0-9_./-])([A-Za-z0-9_./-]+):([0-9]+)(?![0-9A-Za-z_])`?")   # 닫는 백틱까지 — 표시는 그 뒤에 붙인다
+RANGED = re.compile(r"(?:\.\.|\s*[-,~–]\s*)[0-9]")
 HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 
 
@@ -102,13 +107,19 @@ def shift(body, repo):
         n, hs = repo.file(path)
         if n is None:           # 도장 때 저장소에 없던 글 — 참조가 아니다(`12:30` 같은 것)
             return m.group(0)
-        ranged = re.match(r"[-,~–][0-9]", body[m.end():m.end() + 2])   # 범위·목록은 첫 수만 밀면 틀린다
+        rest = body[m.end():]
+        if rest.startswith(notes.MARK_LINE):   # 지난 실행이 표시해 둔 참조 — 사람이 고칠 때까지 그대로
+            broken.append((path, line))
+            return m.group(0)
+        tick = "`" if m.group(0).endswith("`") else ""
+        ranged = not tick and RANGED.match(rest)   # 범위·목록은 첫 수만 밀면 틀린다
         new = None if ranged or hs is None or not 1 <= line <= n else move(hs, line)
         if new is None:
             broken.append((path, line))
-        elif new != line:
+            return m.group(0) + notes.MARK_LINE
+        if new != line:
             moved.append((path, line, new))
-            return "%s:%d" % (path, new)
+            return "%s:%d%s" % (path, new, tick)
         return m.group(0)
 
     return REF.sub(one, body), moved, broken
@@ -183,12 +194,15 @@ def plan(root, folder, all_notes, checked=(), today=None):
         hand = " ".join(ref(p, l) for p, l in broken)
         if seen:
             count["다시 봄"] += 1
-            tail = " · 손으로 고칠 참조(옛 줄 번호 그대로 남김): %s" % hand if broken else ""
+            tail = " · 손으로 고칠 참조('%s' 표시): %s" % (notes.MARK_LINE.strip(), hand) if broken else ""
             report.append("%s: 다시 봄 — %s · 도장 %s → %s%s" % (name, shifts, base, head, tail))
             writes[n["path"]] = "\n".join(stamp(fm_lines, head, today)) + "\n" + new_body
         elif broken:
             count["사람 몫"] += 1
-            report.append("%s: 사람 몫 — 내용이 바뀐 참조 %d개: %s · %s%s" % (name, len(broken), hand, shifts, info))
+            report.append("%s: 사람 몫 — 내용이 바뀐 참조 %d개('%s' 표시): %s · %s%s"
+                          % (name, len(broken), notes.MARK_LINE.strip(), hand, shifts, info))
+            if new_body != body:
+                writes[n["path"]] = "\n".join(fm_lines) + "\n" + new_body
         elif moved:
             count["참조 옮김"] += 1
             report.append("%s: 참조 옮김 — %s%s" % (name, shifts, info))

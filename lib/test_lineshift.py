@@ -107,16 +107,35 @@ class PlanTest(RepoCase):
         self.assertIn('checked_commit: "%s"' % self.base, text)
         self.assertIn("코드 바뀜(src/a.py)", report[0])
 
-    def test_reference_to_a_changed_line_leaves_the_whole_note_to_a_person(self):
+    def test_reference_to_a_changed_line_is_marked_and_the_slid_one_still_moves(self):
+        # 재리뷰 1: 바뀐 참조만 손으로 고쳐 커밋하면 밀린 참조가 옛 번호로 굳었다 — 밀린 것은 같이 옮긴다
         self.write("docs/g.md", "새 줄\ng1\ng2 고침\ng3\ng4\ng5\n"); self.commit("doc")
         report, writes, count = self.plan()
-        self.assertEqual((writes, count["사람 몫"]), ({}, 1))       # 밀린 5번 줄 참조도 반만 옮기지 않는다
-        self.assertIn("내용이 바뀐 참조 1개: `docs/g.md:2`", report[0])
+        text = writes["src/세이브.md"]
+        self.assertEqual(count["사람 몫"], 1)
+        self.assertIn("`docs/g.md:2` (줄 확인 필요)·`docs/g.md:6`", text)
+        self.assertIn('checked_commit: "%s"' % self.base, text)
+        self.assertIn("`docs/g.md:2`", report[0])
+
+    def test_marked_reference_fails_the_notes_check_and_is_not_moved_again(self):
+        # 재리뷰 3: 손으로 고치는 것을 잊고 커밋해도 틀린 번호가 조용히 남지 않는다
+        self.write("docs/g.md", "새 줄\ng1\ng2 고침\ng3\ng4\ng5\n"); self.commit("doc")
+        self.cli("--write", "--checked", "1")
+        problems = notes.check(notes.read_dir(os.path.join(self.root, "concepts")))
+        self.assertTrue(any("줄 확인 필요" in x for x in problems), problems)
+        self.commit("잊고 커밋")
+        self.write("docs/g.md", "또 새 줄\n" + self.read("docs/g.md")); self.commit("doc 2")
+        report, writes, count = self.plan()
+        text = writes["src/세이브.md"]
+        self.assertEqual(text.count("(줄 확인 필요)"), 1)            # 표시는 한 번만
+        self.assertIn("`docs/g.md:2` (줄 확인 필요)·`docs/g.md:7`", text)
+        self.assertEqual(count["사람 몫"], 1)
 
     def test_reference_to_a_deleted_file_needs_a_person(self):
         os.remove(os.path.join(self.root, "docs/g.md")); self.commit("rm")
         report, writes, count = self.plan()
-        self.assertEqual((writes, count["사람 몫"]), ({}, 1))
+        self.assertEqual(count["사람 몫"], 1)
+        self.assertEqual(writes["src/세이브.md"].count("(줄 확인 필요)"), 2)
         self.assertIn("내용이 바뀐 참조 2개", report[0])
 
     def test_checked_concept_gets_shifted_stamped_and_dated_and_changed_references_stay(self):
@@ -126,8 +145,8 @@ class PlanTest(RepoCase):
         text = writes["src/세이브.md"]
         self.assertEqual(count["다시 봄"], 1)
         self.assertIn("`src/a.py:5`", text)
-        self.assertIn("`docs/g.md:2`", text)                         # 내용이 바뀐 참조는 옛 번호 그대로 남기고
-        self.assertIn("손으로 고칠 참조(옛 줄 번호 그대로 남김): `docs/g.md:2`", report[0])   # 목록으로 알린다
+        self.assertIn("`docs/g.md:2` (줄 확인 필요)", text)          # 내용이 바뀐 참조는 옛 번호에 표시를 붙여 남기고
+        self.assertIn("손으로 고칠 참조('(줄 확인 필요)' 표시): `docs/g.md:2`", report[0])   # 목록으로 알린다
         self.assertIn('checked_commit: "%s"' % head, text)
         self.assertIn("checked: 2026-12-05", text)
 
@@ -151,18 +170,19 @@ class PlanTest(RepoCase):
         self.write("docs/g.md", "새 줄\ng1\ng2\ng3\ng4\ng5\n"); self.commit("doc")
         report, writes, count = self.plan(checked="all")
         text = writes["src/세이브.md"]
-        for kept in ("12:30,", "`src:3`", "`nope.py:2`", "3:2,", "`docs/g.md:99`"):
+        for kept in ("12:30,", "`src:3`,", "`nope.py:2`,", "3:2,", "`docs/g.md:99` (줄 확인 필요)"):
             self.assertIn(kept, text)
         self.assertIn("`docs/g.md:6`", text)
         self.assertIn("`docs/g.md:99`", report[0])                    # 기준 커밋에서 이미 없는 줄 — 손으로
 
     def test_ranges_and_lists_are_left_to_a_person(self):
         # 리뷰 4: `g.md:3-5`의 첫 수만 밀면 끝이 안 맞고, 범위 안이 바뀐 것도 못 본다
-        for body in ("- `docs/g.md:3-5`", "- `docs/g.md:3,5`", "- `docs/g.md:3~5`"):
+        for body in ("- `docs/g.md:3-5`", "- `docs/g.md:3,5`", "- `docs/g.md:3~5`", "- `docs/g.md:3..5`", "- docs/g.md:3, 5"):
             self.write("concepts/src/세이브.md", note(self.base, body)); self.commit("note")
             self.write("docs/g.md", "새\n" + self.read("docs/g.md")); self.commit("doc")
             report, writes, count = self.plan()
-            self.assertEqual((writes, count["사람 몫"]), ({}, 1), body)
+            self.assertEqual(count["사람 몫"], 1, body)
+            self.assertIn("docs/g.md:3 (줄 확인 필요)", writes["src/세이브.md"], body)   # 첫 수도 밀지 않는다
 
     def test_file_git_calls_binary_is_still_read_as_text(self):
         # 리뷰 5: `*.md -diff`면 조각이 안 나와 밀린 참조가 '그대로'로 보였다

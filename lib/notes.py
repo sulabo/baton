@@ -39,6 +39,7 @@ import concepts, handoff_check, rules
 INDEX = "_색인.md"
 MARK_TABLE = "<!-- notes.py: 요약표 자리 — build가 노트에서 만든다 -->"
 MARK_SECTIONS = "<!-- notes.py: 개념 절 자리 — build가 노트에서 만든다 -->"
+MARK_LINE = " (줄 확인 필요)"  # lineshift.py가 가리킨 줄의 내용이 바뀐 `경로:줄` 뒤에 붙인다. 남아 있으면 check가 막는다
 MARK_META = "<!-- notes.py: 메타 줄 자리 — build가 머리 항목에서 만든다 -->"
 TABLE_HEAD = ["| # | 개념 | 상태 | 심각도 | 한 줄 |", "|---|---|---|---|---|"]
 KEYS = ("no", "summary", "aliases", "status", "severity", "checked", "checked_commit", "files", "docs")
@@ -467,6 +468,8 @@ def check(notes, private_terms=()):
             for t in LINK.findall(re.sub(r"`[^`]*`", "", line)):
                 if nfc(t.strip()).casefold() not in names:
                     out.append("%s: [[%s]] 노트가 없다" % (path, t.strip()))
+        if MARK_LINE in text:
+            out.append("%s: '%s' 표시가 %d곳 남았다 — 그 줄 참조를 맞게 고치고 표시를 지운다" % (path, MARK_LINE.strip(), text.count(MARK_LINE)))
         kinds = handoff_check.leaks(text, private_terms)
         if kinds:
             out.append("%s: %s로 보이는 것이 있다(값은 출력하지 않는다)" % (path, "·".join(kinds)))
