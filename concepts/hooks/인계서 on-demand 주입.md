@@ -4,8 +4,8 @@ summary: "북극성 2절의 \"git을 못 찾으면 traceback\"을 실제 동작�
 aliases: []
 status: "해소됨(2026-11-21)"
 severity: "—"
-checked: 2026-12-04
-checked_commit: "734edb4"
+checked: 2026-12-05
+checked_commit: "fc44d93"
 files: ["hooks/handoff-inject.py", "lib/rules.py", "hooks/hooks.json"]
 docs: ["README.md", "README.ko.md", "docs/GUIDE.md", "docs/GUIDE.ko.md", "docs/NORTH_STAR.md", "skills/baton/SKILL.md"]
 ---

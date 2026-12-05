@@ -33,16 +33,16 @@
 
 ## 1. 플러그인 구성과 스킬 이름
 
-- **메타**: 상태=중복 정본 · 확인=2026-12-04(`734edb4`) · 파일=`.claude-plugin/plugin.json`,`.codex-plugin/plugin.json`,`.claude-plugin/marketplace.json`,`hooks/hooks.json`,`hooks/hooks.codex.json`,`skills/driftmap/SKILL.md`,`skills/baton/SKILL.md`,`skills/baton-setup/SKILL.md`,`tools/check_versions.py` · 이웃=없음 · 문서=`README.md`,`README.ko.md`,`docs/GUIDE.md`,`docs/GUIDE.ko.md`,`commands/drift.md`,`commands/baton-doctor.md`
+- **메타**: 상태=중복 정본 · 확인=2026-12-05(`fc44d93`) · 파일=`.claude-plugin/plugin.json`,`.codex-plugin/plugin.json`,`.claude-plugin/marketplace.json`,`hooks/hooks.json`,`hooks/hooks.codex.json`,`skills/driftmap/SKILL.md`,`skills/baton/SKILL.md`,`skills/baton-setup/SKILL.md`,`tools/check_versions.py` · 이웃=없음 · 문서=`README.md`,`README.ko.md`,`docs/GUIDE.md`,`docs/GUIDE.ko.md`,`commands/drift.md`,`commands/baton-doctor.md`
 
 - **정해진 것**: 범위는 `DECISIONS.md` 10-01 "beta v1.0 범위" — ① 1.0.0-beta 버전 표기. 11-24 "1.0.0 정식판으로 낸다", 11-30 "출시는 태그만 push한다". 스킬 이름에 대한 결정 기록은 없다.
 - **실제 동작**:
-  - 버전은 매니페스트 세 곳 모두 `1.2.0`(2026-12-03 출시, `bb5f55a` — `.claude-plugin/plugin.json:3`, `.codex-plugin/plugin.json:3`, `.claude-plugin/marketplace.json:11`. 그 전 `1.1.1`은 11-29, `1.0.0`은 11-24 정식판). 서로 일치. PR #9부터 `tools/check_versions.py`가 이 세 곳과 CHANGELOG 맨 위 버전이 같은지 CI에서 본다. 1.0.3 출시 뒤부터는 README 두 곳의 버전 줄도 본다(`tools/check_versions.py:20`, `3ec6213` — 1.0.1~1.0.3 동안 README만 1.0.0에 머물렀다). 2026-12-04 실행: `ok: all versions = 1.2.0`.
+  - 버전은 매니페스트 세 곳 모두 `1.3.0`(2026-12-04 출시, `3b67ac3` — `.claude-plugin/plugin.json:3`, `.codex-plugin/plugin.json:3`, `.claude-plugin/marketplace.json:11`. 그 전 `1.2.0`은 12-03, `1.1.1`은 11-29, `1.0.0`은 11-24 정식판). 서로 일치. PR #9부터 `tools/check_versions.py`가 이 세 곳과 CHANGELOG 맨 위 버전이 같은지 CI에서 본다. 1.0.3 출시 뒤부터는 README 두 곳의 버전 줄도 본다(`tools/check_versions.py:20`, `3ec6213` — 1.0.1~1.0.3 동안 README만 1.0.0에 머물렀다). 2026-12-05 실행: `ok: all versions = 1.3.0`.
   - 스킬 셋·명령 여덟·훅 스크립트 다섯이 매니페스트와 `hooks/hooks.json`에 실제로 등록돼 있다(`hooks/hooks.json:4` SessionStart, `hooks/hooks.json:16` PostToolUse, `hooks/hooks.json:48` PostToolUseFailure, `hooks/hooks.json:60` UserPromptSubmit, `hooks/hooks.json:71` Stop). 저장 검사의 matcher는 1.0.2부터 `Write|Edit|MultiEdit|Bash`이고(`hooks/hooks.json:28`), 2026-12-04(`734edb4`)부터 PostToolUse `Read`에 `concept-caution.py`가 붙는다(`hooks/hooks.json:38` — 개념 색인 절), 0이 아닌 코드로 끝난 Bash는 `PostToolUseFailure`로 받는다. 2026-11-24(beta.5)부터 `split-notice.py`는 등록하지 않는다 — Stop은 `handoff-check.py` 하나다(세션 끊기 알림 절). Claude Code 매니페스트는 PR #3부터 `hooks` 키 없이 기본 위치를 쓴다. Codex 매니페스트는 1.0.2부터 따로 둔 `hooks/hooks.codex.json`을 가리킨다(`.codex-plugin/plugin.json:11`, `f46baed` — codex-cli 0.164가 모르는 `PostToolUseFailure`만 뺀 판이고, 테스트가 두 파일을 맞춰 본다).
   - 2026-11-22: 매니페스트 세 곳의 `description`을 새 소개 문구("새 대화마다 프로젝트를 다시 읽지 않게")로 바꿨다(`681afff`). 11-27에는 영어 첫머리를 "A checked session handoff"로 바꿨다(`c40be11`).
   - 2026-11-23(beta.4): 스킬·명령 본문이 영어로 바뀌고 description은 영어·한국어 둘 다 적는다(트리거 말도 두 언어). 스킬과 명령은 frontmatter `allowed-tools`로 읽기 스크립트를 미리 허용하고, 경로는 `${CLAUDE_PLUGIN_ROOT}`로 적는다(`skills/driftmap/SKILL.md:3`, `skills/baton/SKILL.md:3` — 인계서 스킬은 1.0.3부터 따옴표 친 `bash "${CLAUDE_PLUGIN_ROOT}/lib/promote.sh"` 꼴, `4c4652a`). 플러그인 아이콘 `.claude-plugin/icon.png`가 더해졌다. 그 뒤 명령 셋(`/seed`·`/cost-check`·`/baton-gauge`)이 더해져 지금 명령은 여덟이고, `baton-explain`을 뺀 일곱이 `allowed-tools`를 둔다(2026-12-03 grep).
-  - 스킬 frontmatter의 `name`은 `skills/driftmap/SKILL.md:2`가 `ontology`, `skills/baton/SKILL.md:2`가 `handoff`, `skills/baton-setup/SKILL.md:2`가 `baton-setup` — 1.2.0에서도 그대로다(2026-12-04 확인).
-- **설명된 곳**: `docs/GUIDE.md:80`·`docs/GUIDE.md:267`·`docs/GUIDE.md:413`, `docs/GUIDE.ko.md:70`·`docs/GUIDE.ko.md:371`는 개념 지도 스킬을 `driftmap`으로 부른다. README는 설치 뒤 첫 요청 예시에서 같은 이름을 쓴다(`README.md:97`, `README.ko.md:103`). `commands/drift.md:10`도 "the `driftmap` skill". 가이드의 명령 표(`docs/GUIDE.md:187`, `docs/GUIDE.ko.md:146`)는 명령 여덟과 맞는다.
+  - 스킬 frontmatter의 `name`은 `skills/driftmap/SKILL.md:2`가 `ontology`, `skills/baton/SKILL.md:2`가 `handoff`, `skills/baton-setup/SKILL.md:2`가 `baton-setup` — 1.3.0에서도 그대로다(2026-12-05 확인).
+- **설명된 곳**: `docs/GUIDE.md:80`·`docs/GUIDE.md:268`·`docs/GUIDE.md:414`, `docs/GUIDE.ko.md:70`·`docs/GUIDE.ko.md:372`는 개념 지도 스킬을 `driftmap`으로 부른다. README는 설치 뒤 첫 요청 예시에서 같은 이름을 쓴다(`README.md:97`, `README.ko.md:103`). `commands/drift.md:10`도 "the `driftmap` skill". 가이드의 명령 표(`docs/GUIDE.md:187`, `docs/GUIDE.ko.md:146`)는 명령 여덟과 맞는다.
 - **어긋남**: 한 스킬에 이름이 둘이다(폴더·README 쪽과 frontmatter 쪽). Claude Code 스킬 목록에는 `baton:driftmap (baton:ontology)`처럼 두 이름이 같이 뜬다. 사용자 수준에 `handoff`·`ontology`라는 이름의 스킬이 따로 있으면 이름이 겹친다 — 이 저장소 소유자 환경에서 실제로 둘이 나란히 목록에 뜬다. Codex에서는 스킬을 이름으로 부르라고 README가 안내하므로 어느 이름이 맞는지가 사용자에게 보이는 문제다. **어느 쪽이 정본인지 소유자가 정해야 한다.** 공개 인터페이스가 바뀌는 일이라 2026-11-21 수정에서는 고치지 않았다. 선택지:
   - 가(추천). frontmatter `name`을 폴더 이름(`driftmap`·`baton`)으로 맞춘다. README·명령 문서·홍보 문구가 이미 이 이름을 쓰고, 흔한 사용자 스킬 이름(`handoff`·`ontology`)과 겹치지 않는다. 대가: Codex에서 `ontology`·`handoff`로 부르던 사람은 이름이 바뀐다(공개 1주 안이라 사용자는 적다).
   - 나. 폴더와 README를 frontmatter 이름으로 맞춘다. README·CHANGELOG·명령 문서를 여러 곳 고쳐야 하고, 사용자 스킬과 계속 겹친다.
@@ -51,10 +51,11 @@
   - 상태(2026-11-23 재확인): beta.4에서도 그대로다. 이 재확인 세션의 Claude Code 스킬 목록에도 `baton:driftmap (baton:ontology)`·`baton:baton (baton:handoff)`가 사용자 수준 `handoff`·`ontology` 스킬과 나란히 떴다.
   - 상태(2026-12-03 재확인): 1.1.1에서도 이름은 둘이다. 1.0.2부터는 `/baton-doctor`가 같은 이름(`handoff`·`ontology`·`baton-setup`)의 개인 스킬 폴더를 찾아, 그것이 플러그인 스킬을 가린다고 알린다(`commands/baton-doctor.md:16`, `commands/baton-doctor.md:23`, `9d5bbec` — 11-25 실사용에서 9월 사본 개인 스킬이 플러그인 스킬 대신 돌았다). 그 목록이 스킬들의 `name:`과 같은지는 `lib/test_handoff_check.py` `DoctorSkillShadowTest`가 본다. 겹침을 알리는 것일 뿐, 어느 이름이 정본인지는 여전히 소유자가 정할 일이다.
   - 상태(2026-12-04 재확인): 1.2.0에서도 같다.
+  - 상태(2026-12-05 재확인): 1.3.0에서도 같다.
 
 ## 2. 0건과 못 셈의 구분
 
-- **메타**: 상태=해소됨(2026-11-23) · 확인=2026-12-04(`734edb4`) · 파일=`hooks/zero-guard.sh`,`lib/fresh.sh`,`lib/check.sh`,`lib/promote.sh`,`hooks/test_zero_guard.py` · 이웃=없음 · 문서=`README.md`,`README.ko.md`,`docs/GUIDE.md`,`docs/GUIDE.ko.md`
+- **메타**: 상태=해소됨(2026-11-23) · 확인=2026-12-05(`fc44d93`) · 파일=`hooks/zero-guard.sh`,`lib/fresh.sh`,`lib/check.sh`,`lib/promote.sh`,`hooks/test_zero_guard.py` · 이웃=없음 · 문서=`README.md`,`README.ko.md`,`docs/GUIDE.md`,`docs/GUIDE.ko.md`
 
 - **정해진 것**: 결정 기록에 따로 없다. 제품의 기본 원칙으로 README와 북극성 "모든 단계에 공통"(못 센 것은 0이 아니라 "못 셌다")에 있다.
 - **실제 동작**:
@@ -63,27 +64,28 @@
   - 둘째 조건은 2026-11-23부터 출력의 구조로 본다(`7c534c1`, 두 언어 출력 모두). ① 못 셈 신호(`메타 줄 0개`·"0건이 아니라 못 셌"·`metadata lines: 0`·`not 0`)는 언제나 울린다(`hooks/zero-guard.sh:100`, `hooks/zero-guard.sh:118`). ② 머리 결과 줄(`fresh.sh` 요약의 `재확인 N`, `check.sh`의 `지적 총 N건`, 영어 `Summary: re-check N`·`Total findings: N`)이 있으면 그것만 본다 — 0이면 울리고, 모두 0이 아니면 나머지 줄의 0은 세부라 울리지 않는다(`hooks/zero-guard.sh:101`, `hooks/zero-guard.sh:120`). ③ 머리 결과 줄이 없으면(`promote.sh` 등) 줄마다 보되, ` · `로 나눈 여러 수 요약 줄에서 0이 아닌 수가 옆에 있는 0은 세지 않는다(`hooks/zero-guard.sh:115`, `hooks/zero-guard.sh:123`). 11-25부터 같은 칸에서 0이 아닌 수 뒤에 오는 맨 "없음"("지적 1건: 정본 없음")도 0으로 세지 않고(`hooks/zero-guard.sh:111` `zero_field`, `39ce79e`), `git log --oneline` 꼴 줄(짧은 해시 + 제목)은 보지 않는다(`hooks/zero-guard.sh:109` — 스킬이 `promote.sh --brief`와 git 상태를 한 호출로 부른다). 알림 문장은 출력 언어를 따른다(`hooks/zero-guard.sh:126`). 2026-11-24(`386d152`)부터 사용자에게 보이는 줄(`systemMessage`)과 모델이 읽는 지시(`additionalContext`)를 나눈다 — 사용자 줄은 해요체로 무슨 일인지만 말하고("결과가 0이에요. 정말 없는 건지, 형식이 달라 못 센 건지 AI가 확인하게 했어요.", `hooks/zero-guard.sh:139`), 모델 지시("0건이 나왔다. … 구분해서 보고한다")는 그대로다(`hooks/zero-guard.sh:138`, `hooks/zero-guard.sh:144`). 전에는 같은 지시문을 둘 다에 넣었다.
   - 2026-11-23 실행: 이 지도로 돌린 실제 `fresh.sh` 출력(재확인 15건, `결정·지침 변동: … 커밋 0건` 줄 포함)을 작업 사본의 훅에 넣으면 조용하고, 재확인 0인 요약 줄(`요약: 재확인 0 · 신선 15 · …`)을 넣으면 울린다. 같은 세션에서 설치돼 있던 이전 사본은 그 재확인 15건 출력에 울렸다 — 고치기 전 동작이다.
   - 테스트 `hooks/test_zero_guard.py` 25개 통과(2026-12-03 실행. 2026-11-23에는 21개, 그 전 14개). 후속 PR에서 `. lib/fresh.sh`·`source lib/fresh.sh`와 xargs 세 형태를 더했다. xargs는 이미 잡히고 있었고 `.`·`source`는 그 전 코드에서 실패했다. 처음 고칠 때 넣은 넷(읽기 호출·출력에만 이름·명령 문장에만 "0건")은 그 전 코드에서 실패했다. PR #11 리뷰가 그 수정이 감싸개 실행을 놓친다는 회귀를 잡았고, 그 때문에 더한 셋(감싸개 8가지·감싼 읽기 명령·`재확인 0`)도 리뷰 전 코드에서 실패했다. 리뷰 전 코드는 `bash -c "grep -n x lib/check.sh"`에도 울렸다.
-- **설명된 곳**: 훅 머리말 `hooks/zero-guard.sh:2` "검사 스크립트가 0건을 냈을 때 … 상기시킨다". 가이드의 끄는 변수 줄 끝이 "zero-count reminder"·"0건 구분 가드"라는 이름, 끄는 변수가 없다는 것, 언제 울리는지(baton의 검사 스크립트가 0을 냈을 때, 진짜 없는 것인지 못 센 것인지 가려 말하라고 알린다)를 적는다(`docs/GUIDE.md:448`, `docs/GUIDE.ko.md:406`) — 코드와 일치(구조 판단도 "0을 냈을 때"에 들어간다). README는 지금 이 가드를 적지 않는다(2026-12-03 grep 0건 — 같은 grep이 가이드에서는 찾는다).
+- **설명된 곳**: 훅 머리말 `hooks/zero-guard.sh:2` "검사 스크립트가 0건을 냈을 때 … 상기시킨다". 가이드의 끄는 변수 줄 끝이 "zero-count reminder"·"0건 구분 가드"라는 이름, 끄는 변수가 없다는 것, 언제 울리는지(baton의 검사 스크립트가 0을 냈을 때, 진짜 없는 것인지 못 센 것인지 가려 말하라고 알린다)를 적는다(`docs/GUIDE.md:449`, `docs/GUIDE.ko.md:407`) — 코드와 일치(구조 판단도 "0을 냈을 때"에 들어간다). README는 지금 이 가드를 적지 않는다(2026-12-03 grep 0건 — 같은 grep이 가이드에서는 찾는다).
 - **어긋남**: 해소됨(2026-11-21, `6b51162`). 전에는 입력 문자열 어디든 스크립트 이름과 "없음"이 같이 있으면 울렸다. 그래서 `{"tool_input":{"command":"cat lib/fresh.sh"},"tool_response":{"stdout":"없음"}}`에도 알림이 났고, 이 지도를 만드는 세션의 읽기 호출 대부분에서 울렸다(거짓 양성). 소유자가 머리말의 뜻대로 코드를 좁히기로 정했다.
   - 해소됨(2026-11-23, `7c534c1`) — 그 뒤에도 출력 어디든 0 낱말이 있으면 울려서, 재확인 14건인 `fresh.sh` 출력에서 울렸다(개념 이름 "0건과 못 셈의 구분"이 든 표 줄과 `결정·지침 변동: … 커밋 0건` 줄에 걸렸다, `hooks/zero-guard.sh:91`). 머리말("검사 스크립트가 0건을 냈을 때")과 어긋나는 거짓 양성이었다. 위 구조 판단으로 고쳤다.
 
 ## 3. 규칙 판단과 관찰 로그
 
-- **메타**: 상태=해소됨(2026-11-21) · 확인=2026-12-04(`734edb4`) · 파일=`lib/rules.py`,`lib/runlog.py`,`hooks/handoff-inject.py`,`commands/baton-explain.md` · 이웃=개념 7(정본) · 문서=`README.md`,`README.ko.md`,`docs/GUIDE.md`,`docs/GUIDE.ko.md`,`docs/NORTH_STAR.md`
+- **메타**: 상태=해소됨(2026-11-21) · 확인=2026-12-05(`fc44d93`) · 파일=`lib/rules.py`,`lib/runlog.py`,`hooks/handoff-inject.py`,`commands/baton-explain.md` · 이웃=개념 7(정본) · 문서=`README.md`,`README.ko.md`,`docs/GUIDE.md`,`docs/GUIDE.ko.md`,`docs/NORTH_STAR.md`
 
 - **정해진 것**: 북극성 길 단계 1(V0 Observe + Explain). `DECISIONS.md`에 따로 된 항목은 없고, 북극성 3절 단계 1 "상태(09-30)"가 구현 완료라고 적는다.
 - **실제 동작**:
   - 판단은 MATCHED/AMBIGUOUS/NO_MATCH 셋(`lib/rules.py:103`), 판단 함수 `lib/rules.py:150`, 판정 버전 `rules-v1`(`lib/rules.py:16`). 인계 트리거 정규식의 정본도 여기다(`lib/rules.py:22`).
+  - 개념 후보(`lib/rules.py:141` `concept_hits`)는 제목 낱말과, 1.3.0(`872acb6`)부터 메타 줄 `별칭=`도 본다 — 개념 후보 루프(`lib/candidates.py`)와 같은 `concepts.alias_in`(영숫자 별칭은 낱말 경계에서만). 그 전에는 승격한 별칭이 이 판단과 `BATON_CONCEPT_INJECT`에 효과가 없었다(개념 후보 루프 절).
   - 훅이 프롬프트마다 판단을 `~/.cache/baton/runs.jsonl`에 남긴다(`hooks/handoff-inject.py:404` `observe`). 프롬프트는 원문 대신 해시·길이만(`hooks/handoff-inject.py:409`). 파일 600, 20MB 넘으면 한 번 돌림(`lib/runlog.py:11`, `lib/runlog.py:33`, `lib/runlog.py:35`). 인계서를 넣을 조건인데 건너뛰면 `acted.handoff_skip`에 까닭을 남긴다 — `machine`·`confirm`(인계서 확정 요청)·`unreadable`(파일을 못 읽음, 11-25부터)·`already`, 아니면 null(`hooks/handoff-inject.py:413`, `hooks/handoff-inject.py:316` `inject_handoff`). 실제로 넣었을 때만 인계서 나이 `acted.handoff_days`·그 뒤 커밋 수 `acted.handoff_commits_after`를 남기고(`hooks/handoff-inject.py:412`), 건너뛰었거나 못 셌으면 null. 개념 색인은 넣은 글자 수 `acted.concept_index`(안 넣었으면 null)와 까닭 `acted.concept_index_skip`(`off`·`no_map`·`machine`·`already`·`no_memory`·`empty`·`budget`·`error`, `hooks/handoff-inject.py:414`, `hooks/handoff-inject.py:389`) — 개념 색인 절. (`no_memory`는 c1f68c2 때도 코드에 있었는데 이 목록에 빠져 있었다.) 트리거가 안 걸린 세션에 넣은 인계서 안내 한 줄의 글자 수는 `acted.handoff_pointer`다(`hooks/handoff-inject.py:415`, `0622bec` — 인계서 주입 절).
   - 사람이 친 프롬프트가 아닌 것(`<agent-message>`·`<cross-session-message>`·`<task-notification>`으로 시작)은 `MACHINE`(`lib/rules.py:45`)이 가린다. 그런 프롬프트는 판단에서도 개념·작업 종류를 세지 않고 `MACHINE` 상태로 남긴다(0이 아니라 안 셈 — 긴 서브에이전트 보고가 후보를 수십 개씩 만들었다). `explain`(`lib/rules.py:212`)은 훅과 같은 순서(끄기 → 트리거 → 파일 → 기계 프롬프트 → 확정 요청)로 넣지 않는 까닭을 보여 주고, 넣을 때만 훅과 같은 신선도 한 줄을 붙인다(개념 7). 기계 프롬프트의 작업 종류는 "없음"이 아니라 "세지 않았다"로 적는다.
   - 2026-11-23(beta.4): `explain`은 출력 언어(`BATON_LANG`·로캘 — 설정 파일과 우선순위 절)를 따라 한국어 또는 영어로 낸다 — 한국어 문장은 그대로 두고 영어를 옆에 둔다. 판정 이름(MATCHED 등)과 로그 필드는 언어와 상관없이 같다. 명령 문서 `commands/baton-explain.md`는 영어로 바뀌었다.
-  - 테스트: `lib/test_rules.py` 35개 통과(2026-12-03 실행. 11-23에는 34개).
-- **설명된 곳**: `docs/GUIDE.md:442`, `docs/GUIDE.ko.md:400` — 코드와 일치. `docs/NORTH_STAR.md:70`·`docs/NORTH_STAR.md:71`(2절 표).
+  - 테스트: `lib/test_rules.py` 40개 통과(2026-12-05 실행. 12-03에는 35개, 11-23에는 34개).
+- **설명된 곳**: `docs/GUIDE.md:443`, `docs/GUIDE.ko.md:401` — 코드와 일치. `docs/NORTH_STAR.md:70`·`docs/NORTH_STAR.md:71`(2절 표).
 - **어긋남**: 해소됨(2026-11-21, `6b51162` — 두 칸을 코드대로 고쳤다). 고치기 전 기록: 북극성 2절 표는 Decision Layer 칸에 "인터페이스·**3상태 판정**·Jev·Judge 없음", V0 Observe 칸에 "**없음**. 사후 집계기만"이라 적는다. 같은 문서 3절 단계 1과 코드는 둘 다 있다고 말한다. 2절 표가 10-01 구현을 반영하지 않은 것이다 — **낡은 문서**(코드가 앞서 있다). 같은 표의 다른 칸도 같은 원인으로 낡았다(Fallback 칸은 인계서 주입 절, 개념 지도 점검 칸은 '관련' 가리킴 절에 따로 적었다). 이 표 하나가 여러 개념에서 동시에 낡은 것은 개별 실수가 아니라 **갱신 경로의 구멍**이다 — 구현 커밋이 북극성 2절 표를 갱신 대상에 넣지 않았다.
 
 ## 4. 인계서 검사와 제안
 
-- **메타**: 상태=낡은 문서 · 확인=2026-12-04(`734edb4`) · 파일=`lib/handoff_check.py`,`hooks/handoff-check.py`,`hooks/hooks.json`,`lib/person.py` · 이웃=개념 9(정본), 개념 10(전제), 개념 11(전제) · 문서=`README.md`,`README.ko.md`,`docs/GUIDE.md`,`docs/GUIDE.ko.md`,`docs/NORTH_STAR.md`
+- **메타**: 상태=낡은 문서 · 확인=2026-12-05(`fc44d93`) · 파일=`lib/handoff_check.py`,`hooks/handoff-check.py`,`hooks/hooks.json`,`lib/person.py` · 이웃=개념 9(정본), 개념 10(전제), 개념 11(전제) · 문서=`README.md`,`README.ko.md`,`docs/GUIDE.md`,`docs/GUIDE.ko.md`,`docs/NORTH_STAR.md`
 
 - **정해진 것**: `DECISIONS.md` 10-01 "beta v1.0 범위" — 길 단계 3의 인계서 검사기와 결정론 트리거를 넣는다(소유자). Stop 때 자동 갱신을 기본으로 켠 것은 결정 기록에 없다 — 코드 머리말(`hooks/handoff-check.py:26` "소유자 결정 2026-11-23")과 CHANGELOG beta.4만 적는다. 그 뒤의 소유자 결정 — 빠진 줄 경고에서 두 절을 뺀 것(11-26), 맥락 까닭은 일한 턴에만 묻는 것(11-26), 자동으로 쓴 인계서는 커밋 전 초안이고 사람이 "인계서 확정"으로 커밋하는 것(12-01) — 도 코드 주석에만 있다.
 - **실제 동작**:
@@ -101,7 +103,7 @@
 
 ## 5. 세션 끊기 알림
 
-- **메타**: 상태=해소됨(2026-11-21) · 확인=2026-12-04(`734edb4`) · 파일=`hooks/split-notice.py`,`hooks/handoff-check.py`,`lib/gauge.py`,`hooks/test_split_notice.py` · 이웃=개념 10(전제) · 문서=`README.md`,`README.ko.md`,`docs/GUIDE.md`,`docs/GUIDE.ko.md`,`docs/NORTH_STAR.md`
+- **메타**: 상태=해소됨(2026-11-21) · 확인=2026-12-05(`fc44d93`) · 파일=`hooks/split-notice.py`,`hooks/handoff-check.py`,`lib/gauge.py`,`hooks/test_split_notice.py` · 이웃=개념 10(전제) · 문서=`README.md`,`README.ko.md`,`docs/GUIDE.md`,`docs/GUIDE.ko.md`,`docs/NORTH_STAR.md`
 
 - **정해진 것**: `DECISIONS.md` 09-30 "토큰 효율은 세션 끊기를 먼저 한다"(소유자). 문턱은 처음에 세션의 구현 기본값(첫 호출의 2배·3배)이었고, 2026-11-25부터 호출 맥락 25만·45만 토큰이다(소유자 지시 — 인계서 쓰기 비용을 넣은 재계산, `docs/research/LOOP_PLAN.md` 11-25 절). 2026-11-24 소유자: "권고만" 대신 baton이 인계서를 써 주고 알린다, `/compact`는 권하지 않는다("강제로 compact는 취지에 안 맞아"), 절감 추정치는 뺀다. 11-25: 넘길 일이 없으면 묻지 않는다(질문만 한 턴 뒤에 인계서를 다시 쓰게 한 실사용). 11-26: 질문·읽기만 한 턴은 막지 않는다(1.0.2). 넷 다 아직 `DECISIONS.md`에 없다(인계서 승격 후보).
 - **실제 동작**:
@@ -115,7 +117,7 @@
 
 ## 6. 메타 줄과 낡음 계산
 
-- **메타**: 상태=해소됨(2026-11-23) · 확인=2026-12-04(`734edb4`) · 파일=`lib/concepts.py`,`lib/fresh.sh`,`lib/check.sh`,`lib/lib.sh`,`hooks/drift-notice.sh`,`lib/test_fresh.py`,`hooks/test_drift_notice.py` · 이웃=개념 8(전제), 개념 14(전제) · 문서=`README.md`,`README.ko.md`,`docs/GUIDE.md`,`docs/GUIDE.ko.md`,`skills/driftmap/SKILL.md`
+- **메타**: 상태=해소됨(2026-11-23) · 확인=2026-12-05(`fc44d93`) · 파일=`lib/concepts.py`,`lib/fresh.sh`,`lib/check.sh`,`lib/lib.sh`,`hooks/drift-notice.sh`,`lib/test_fresh.py`,`hooks/test_drift_notice.py` · 이웃=개념 8(전제), 개념 14(전제) · 문서=`README.md`,`README.ko.md`,`docs/GUIDE.md`,`docs/GUIDE.ko.md`,`skills/driftmap/SKILL.md`
 
 - **정해진 것**: 결정 기록에 따로 없다. 스킬 문서(`skills/driftmap/SKILL.md`)가 규칙의 정본 역할을 한다.
 - **실제 동작**:
@@ -128,7 +130,7 @@
   - 2026-11-24(`386d152`) 세션 시작 알림의 문장을 해요체·쉬운 영어로 다시 썼다. 재확인이 있으면 "개념 지도에서 다시 확인할 개념이 N개 있어요(그대로인 개념 M개). 자세히 보려면 /drift"(`hooks/drift-notice.sh:107`, 영어 "N concepts in the concept map need another look (M unchanged). For details: /drift", `hooks/drift-notice.sh:119`). 열린 펜스 경고는 `concepts.py warnings`의 두 수(줄 번호·못 읽은 개념 수)만 꺼내 문장으로 다시 쓰고, 못 꺼내면 원문을 붙인다(`hooks/drift-notice.sh:99`). 재확인 0건에 펜스 경고만 있으면 그 경고만 낸다(`hooks/drift-notice.sh:110`). 메타 줄 없음·지도 못 읽음·요약 못 읽음도 "확인 기록(메타 줄)이 없어서 … 셀 수 없어요"처럼 무엇을 못 셌는지 말한다(`hooks/drift-notice.sh:45`, `hooks/drift-notice.sh:55`, `hooks/drift-notice.sh:88`) — 전의 "0건이 아니라 못 셌다"·"'모름'이다"를 풀어 쓴 것이라 못 셈을 0과 가르는 규칙은 그대로다. `fresh.sh` 표의 판정 낱말(`재확인 필요`·`신선`)은 바뀌지 않았다.
   - `check.sh`의 검사는 [1]~[7] 일곱 가지다([5] '파일' 항목의 지침 파일 섞임, [6] 메타 줄 수, [7] 열린 채 끝난 코드 펜스 — `lib/check.sh:127`). 끝 줄은 `지적 총 N건`(`lib/check.sh:139`).
   - 2026-12-03(커밋 전 변경): `lib/lib.sh`의 `baton_lang_sh`(python3 없을 때의 언어)를 `promote.sh`도 같이 쓴다(설정 파일과 우선순위 절).
-  - 테스트 `lib/test_fresh.py` 54개, `hooks/test_drift_notice.py` 18개 통과(2026-12-03 실행. 알림 테스트는 11-24에 24개였다 — `968eb9f`가 부모 테스트 클래스를 물려받은 클래스가 부모 테스트를 한 번 더 돌리던 것을 없앴다). 2026-11-21 기록: 32개·7개였다(문서 항목 6·파서 2 추가, 리뷰 반영 8 추가, 후속 6 추가, 마지막 후속 2 추가 — 하나는 바꿈). 후속 6개(열린 펜스 경고 둘·제목 수 차이·규칙 개념 기준 소실·판정 문서 둘)와 알림 1개는 그 전 코드에서 실패했다. 처음 고칠 때 넣은 문서 항목 5개·파서 1개·이름 속 '신선' 1개는 그 전 코드에서 실패했다. 리뷰 반영으로 넣은 8개(이름 바뀐 문서·없는 문서 경로·일부 사라진 코드 경로·이력 밖 기준·공백 경로·글롭·규칙 개념의 문서 못 봄·펜스)도 리뷰 전 코드에서 모두 실패했다.
+  - 테스트 `lib/test_fresh.py` 63개, `hooks/test_drift_notice.py` 18개 통과(2026-12-05 실행. 12-03에는 54개·18개 — 1.3.0의 목록 읽기·`·` 공백·세 자리 번호·요약표 고르기 테스트가 더해졌다(`872acb6`). 알림 테스트는 11-24에 24개였다 — `968eb9f`가 부모 테스트 클래스를 물려받은 클래스가 부모 테스트를 한 번 더 돌리던 것을 없앴다). 2026-11-21 기록: 32개·7개였다(문서 항목 6·파서 2 추가, 리뷰 반영 8 추가, 후속 6 추가, 마지막 후속 2 추가 — 하나는 바꿈). 후속 6개(열린 펜스 경고 둘·제목 수 차이·규칙 개념 기준 소실·판정 문서 둘)와 알림 1개는 그 전 코드에서 실패했다. 처음 고칠 때 넣은 문서 항목 5개·파서 1개·이름 속 '신선' 1개는 그 전 코드에서 실패했다. 리뷰 반영으로 넣은 8개(이름 바뀐 문서·없는 문서 경로·일부 사라진 코드 경로·이력 밖 기준·공백 경로·글롭·규칙 개념의 문서 못 봄·펜스)도 리뷰 전 코드에서 모두 실패했다.
 - **설명된 곳**: `docs/GUIDE.md:161`·`docs/GUIDE.md:166`·`docs/GUIDE.md:179`, `docs/GUIDE.ko.md:120`·`docs/GUIDE.ko.md:125`·`docs/GUIDE.ko.md:138`, `skills/driftmap/SKILL.md:295`, `skills/driftmap/SKILL.md:303`, `skills/driftmap/SKILL.md:442`, `skills/driftmap/SKILL.md:209`. 스킬 문서는 2026-11-23부터 영어이고, 두 언어 메타 줄 대응표를 둔다(`skills/driftmap/SKILL.md:13`).
 - **어긋남** (모두 해소됨):
   - 해소됨(2026-11-23, `4c4652a`) — `check.sh` 검사 수(2026-11-21 재확인 때 찾음). 코드는 [7](열린 채 끝난 펜스)이 더해져 일곱인데, 스킬 문서는 표와 본문 모두 "여섯 가지"라 적었다 — **낡은 문서**. 이 지도의 실제 동작 면도 "[1]~[6] 여섯"이라 적고 있었다. [7]을 더한 PR이 스킬 문서를 갱신 대상에 넣지 않은 것이다. 이제 표("Seven checks", `skills/driftmap/SKILL.md:295`)와 본문("It looks at seven things", `skills/driftmap/SKILL.md:303`)이 일곱 가지를 [7]까지 나열한다.
@@ -148,7 +150,7 @@
 
 ## 7. 인계서 on-demand 주입
 
-- **메타**: 상태=해소됨(2026-11-21) · 확인=2026-12-04(`734edb4`) · 파일=`hooks/handoff-inject.py`,`lib/rules.py`,`hooks/hooks.json` · 이웃=개념 3(정본), 개념 9(정본), 개념 10(전제), 개념 13(전제) · 문서=`README.md`,`README.ko.md`,`docs/GUIDE.md`,`docs/GUIDE.ko.md`,`docs/NORTH_STAR.md`,`skills/baton/SKILL.md`
+- **메타**: 상태=해소됨(2026-11-21) · 확인=2026-12-05(`fc44d93`) · 파일=`hooks/handoff-inject.py`,`lib/rules.py`,`hooks/hooks.json` · 이웃=개념 3(정본), 개념 9(정본), 개념 10(전제), 개념 13(전제) · 문서=`README.md`,`README.ko.md`,`docs/GUIDE.md`,`docs/GUIDE.ko.md`,`docs/NORTH_STAR.md`,`skills/baton/SKILL.md`
 
 - **정해진 것**: `DECISIONS.md` 09-27 "인계서 주입은 on-demand, 200줄·9,000자"(세션 판정, 200줄은 09-22 소유자 결정). 글자 상한은 2026-11-21에 문서 상한 10,000자를 근거로 훅 출력 9,600자로 올렸다(개념 9) — 결정 기록은 고치지 않았다.
 - **실제 동작**:
@@ -165,10 +167,10 @@
 
 ## 8. 새 결정의 '관련' 가리킴
 
-- **메타**: 상태=미결 · 확인=2026-12-04(`734edb4`) · 파일=`lib/fresh.sh`,`lib/concepts.py` · 이웃=개념 6(전제) · 문서=`skills/driftmap/SKILL.md`,`docs/NORTH_STAR.md`
+- **메타**: 상태=미결 · 확인=2026-12-05(`fc44d93`) · 파일=`lib/fresh.sh`,`lib/concepts.py` · 이웃=개념 6(전제) · 문서=`skills/driftmap/SKILL.md`,`docs/NORTH_STAR.md`
 
 - **정해진 것**: 결정 기록에 따로 없다. 스킬 문서 모드 ④ "Did the decisions move?"가 미구현을 잡는 유일한 경로라고 적는다.
-- **실제 동작**: 메타 줄의 확인 해시 이후 `DECISIONS.md`에 새로 들어온 줄 중 `관련` 뒤의 "개념 N"·개념 이름을 찾아 그 개념을 재확인으로 올린다(`lib/fresh.sh:107`, `lib/concepts.py:46`, `lib/concepts.py:201`). 2026-11-23(beta.4)부터 영어 결정 기록의 `Related:`(콜론까지 붙은 것만, `lib/concepts.py:52`)와 `Concept N`(`lib/concepts.py:40`)도 같은 방식으로 읽는다. 못 이은 것은 "0건이 아니라 못 셌다"로 따로 낸다. 2026-12-04(`734edb4`)부터 문서만 움직여 `문서 확인`이 될 개념도 새 결정이 가리키면 재확인으로 올린다(`lib/fresh.sh:52` — 결정이 가리키면 문서만의 일이 아니다). 새 결정 중 `- 관련:`·`- Related:` 줄이 없는 것을 구멍으로 센다(`lib/fresh.sh:268`). 확인 커밋이 HEAD의 조상이 아니면 `DECISIONS.md` 비교를 하지 않는다 — 비교할 기준이 없어서다.
+- **실제 동작**: 메타 줄의 확인 해시 이후 `DECISIONS.md`에 새로 들어온 줄 중 `관련` 뒤의 "개념 N"·개념 이름을 찾아 그 개념을 재확인으로 올린다(`lib/fresh.sh:107`, `lib/concepts.py:46`, `lib/concepts.py:201`). 2026-11-23(beta.4)부터 영어 결정 기록의 `Related:`(콜론까지 붙은 것만, `lib/concepts.py:52`)와 `Concept N`(`lib/concepts.py:40`)도 같은 방식으로 읽는다. 1.3.0(`872acb6`)부터 가리킨 번호는 999까지 읽고, 바로 뒤에 숫자가 이어지는 수(날짜·연도)는 번호가 아니다 — `관련:` 줄의 번호 범위(`~`)도 999를 넘지 않는다(`lib/concepts.py:29` `NUM`). 못 이은 것은 "0건이 아니라 못 셌다"로 따로 낸다. 2026-12-04(`734edb4`)부터 문서만 움직여 `문서 확인`이 될 개념도 새 결정이 가리키면 재확인으로 올린다(`lib/fresh.sh:52` — 결정이 가리키면 문서만의 일이 아니다). 새 결정 중 `- 관련:`·`- Related:` 줄이 없는 것을 구멍으로 센다(`lib/fresh.sh:268`). 확인 커밋이 HEAD의 조상이 아니면 `DECISIONS.md` 비교를 하지 않는다 — 비교할 기준이 없어서다.
 - **설명된 곳**: `skills/driftmap/SKILL.md` 모드 ④(`skills/driftmap/SKILL.md:461`), `docs/NORTH_STAR.md:78`.
 - **어긋남**:
   - 북극성 2절 표 개념 지도 점검 칸(`docs/NORTH_STAR.md:78`)이 "새 결정 → 재확인(09-30, **커밋 전**)"이라 적는다. 공개 이력 첫 커밋부터 커밋돼 있다. **낡은 문서**(낮음) → 해소됨(2026-11-21, `6b51162`).
@@ -178,7 +180,7 @@
 
 ## 9. 인계서 상한 200줄·9,000자
 
-- **메타**: 상태=해소됨(2026-11-22) · 확인=2026-12-04(`734edb4`) · 파일=`hooks/handoff-inject.py`,`lib/handoff_check.py`,`skills/baton/SKILL.md` · 이웃=개념 4(정본), 개념 7(정본) · 문서=`README.md`,`README.ko.md`,`docs/GUIDE.md`,`docs/GUIDE.ko.md`,`docs/NORTH_STAR.md`
+- **메타**: 상태=해소됨(2026-11-22) · 확인=2026-12-05(`fc44d93`) · 파일=`hooks/handoff-inject.py`,`lib/handoff_check.py`,`skills/baton/SKILL.md` · 이웃=개념 4(정본), 개념 7(정본) · 문서=`README.md`,`README.ko.md`,`docs/GUIDE.md`,`docs/GUIDE.ko.md`,`docs/NORTH_STAR.md`
 
 - **정해진 것**: `DECISIONS.md` 09-22 "인계서 상한 200줄"(소유자, 이유 칸 비어 있음) · 09-27 "인계서 주입은 on-demand, 200줄·9,000자"(9,000자는 실측: 20,826자는 Claude Code가 파일로 뺐다).
 - **실제 동작**: 주입 훅은 200줄(`hooks/handoff-inject.py:64`)·훅 출력 전체 9,600자(`hooks/handoff-inject.py:65`), 검사기는 200줄·8,700자(`lib/handoff_check.py:20`·`lib/handoff_check.py:21`). 9,600자는 Claude Code 문서의 훅 맥락 상한 10,000자(https://code.claude.com/docs/en/hooks "JSON output", 2026-11-21 확인 — 넘으면 파일로 빠지고 앞 2,000자 미리보기만 넘어간다, 올리는 설정 없음)에서 여유 400자를 뺀 값이다. 인계서 본문 예산은 머리말·신선도 한 줄(·초안 줄·필독 줄)의 실제 길이와 꼬리 안내 몫 200자를 뺀 나머지이고(`hooks/handoff-inject.py:361`), 같은 출력에 개념 색인이나 사람이 고친 인계서 알림이 붙으면 그 몫을 더 빼되 `HANDOFF_KEEP` 밑으로는 줄이지 않는다(`hooks/handoff-inject.py:378`). `HANDOFF_KEEP`은 검사기 상한 + 1이다(`hooks/handoff-inject.py:68` — 8,701자). 그래서 검사기를 통과한 인계서는 색인 때문에 더 잘리지 않고, 둘 다 안 들어가면 색인이 줄거나 빠진다. 색인 몫 때문에 더 자른 뒤 색인이 결국 빠지면 덜지 않은 판으로 되돌린다(`hooks/handoff-inject.py:549`, 개념 색인 절). 신선도 한 줄은 초안 줄을 붙여도 460자를 넘지 않아(`lib/rules.py:281` `FRESHNESS_MAX` — 초안 줄은 합쳐 상한 안일 때만 붙는다) 본문에 늘 8,712자 이상이 남는다(색인이 같이 들어가면 최소 8,701자). 사람이 고친 인계서 알림은 300자를 넘지 않고(`hooks/handoff-inject.py:471` `PERSON_NOTE_MAX`), 자리가 모자라면 문제 목록을 뗀 기본 문장만, 그래도 안 되면 빠진다. 테스트 `hooks/test_handoff_inject.py` `HookOutputBudgetTest`(13개)가 이 셈과 문서 상한을 묶는다. 주입은 넘치면 자르고 잘랐다고 한 줄 붙인다(`hooks/handoff-inject.py:369`).
@@ -188,7 +190,7 @@
 
 ## 10. 설정 파일과 우선순위
 
-- **메타**: 상태=해소됨(2026-11-23) · 확인=2026-12-04(`734edb4`) · 파일=`lib/config.py`,`lib/i18n.py`,`lib/setup_scan.py`,`lib/test_i18n.py` · 이웃=개념 4·5·7·13(전제) · 문서=`README.md`,`README.ko.md`,`docs/GUIDE.md`,`docs/GUIDE.ko.md`,`skills/baton-setup/SKILL.md`,`commands/baton-setup.md`,`commands/baton-doctor.md`
+- **메타**: 상태=해소됨(2026-11-23) · 확인=2026-12-05(`fc44d93`) · 파일=`lib/config.py`,`lib/i18n.py`,`lib/setup_scan.py`,`lib/test_i18n.py` · 이웃=개념 4·5·7·13(전제) · 문서=`README.md`,`README.ko.md`,`docs/GUIDE.md`,`docs/GUIDE.ko.md`,`skills/baton-setup/SKILL.md`,`commands/baton-setup.md`,`commands/baton-doctor.md`
 
 - **정해진 것**: 결정 기록에 따로 없다(`/baton-setup`은 커밋 `24e3996`에서 들어왔다). 출력 언어(`BATON_LANG`)도 결정 기록에 없다(beta.4, `56a94ff`).
 - **실제 동작**:
@@ -196,23 +198,23 @@
   - 끄는 값(`off`·`0`·`false`·`no`, 대소문자·앞뒤 공백 무시)의 판정은 2026-12-03(`968eb9f`)부터 `config.off` 한 곳이다(`lib/config.py:149`) — 두 훅의 `off`, `lib/rules.py`의 두 곳, `lib/runlog.py`, `lib/gauge.py`가 이것을 부른다. 전에는 같은 규칙을 여섯 군데가 따로 적었다.
   - 출력 언어(2026-11-23, `lib/i18n.py:64` `where`): `BATON_LANG` 환경변수(`ko`·`en`) > 설정 파일의 저장소 절 > 전역 절 > 로캘(`LC_ALL`·`LC_MESSAGES`·`LANG` 중 처음 값이 있는 것, `lib/i18n.py:51`) > **로캘 변수가 하나도 없는 macOS에서는 시스템 언어 목록**(`defaults read -g AppleLanguages`의 첫 항목, 1초 시한, `lib/i18n.py:34`) > 영어. 환경변수가 `auto`나 모르는 값이면 설정 파일을 보지 않고 로캘로 간다. 빈 환경변수는 없는 것으로 친다. 한국어 판정은 `ko` 뒤에 끝·`_`·`.`·`@`·`-`가 올 때만이다(`lib/i18n.py:26` — `kok_IN`은 영어). python3가 없으면 셸 쪽이 환경변수·로캘만 본다(`lib/lib.sh:80` `baton_lang_sh`). 2026-12-03(커밋 전 변경)부터 `lib/promote.sh`도 자기 사본 대신 이 함수를 쓰고, 함수는 `BATON_LANG`의 앞뒤 공백을 `tr`로 지운 뒤 본다. `/baton-setup`은 지난 프롬프트의 언어를 세어 `BATON_LANG`을 제안하고, `/baton-doctor`(`python3 lib/config.py`)는 지금 언어와 정한 곳을 보여 준다(`lib/config.py:249`).
   - 테스트 `lib/test_config.py` 31개, `lib/test_i18n.py` 18개 통과(2026-12-03 실행, `XDG_CONFIG_HOME`을 빈 폴더로). `baton_lang_sh`는 외부 명령 없이 공백을 지운다 — 셸 판정 테스트가 `PATH`에 `dirname`만 두고 돌기 때문이다(11-23에는 29개·18개).
-- **설명된 곳**: `docs/GUIDE.ko.md:167`, `docs/GUIDE.md:208`, 언어 절 `docs/GUIDE.md:335`·`docs/GUIDE.ko.md:293`, `skills/baton-setup/SKILL.md:152`, `commands/baton-doctor.md:31`, `commands/baton-setup.md`.
+- **설명된 곳**: `docs/GUIDE.ko.md:167`, `docs/GUIDE.md:208`, 언어 절 `docs/GUIDE.md:336`·`docs/GUIDE.ko.md:294`, `skills/baton-setup/SKILL.md:152`, `commands/baton-doctor.md:31`, `commands/baton-setup.md`.
 - **어긋남**:
-  - 해소됨(2026-11-23, `1e983ce`) — **낡은 문서였다.** 가이드의 언어 순서가 로캘 다음 바로 영어였고, 코드가 로캘 변수 없는 macOS에서 먼저 읽는 시스템 언어 목록(`AppleLanguages`) 단계와 좁힌 한국어 판정(`kok_IN`은 영어)이 빠져 있었다. 두 가이드의 언어 절(지금 `docs/GUIDE.md:339`~`docs/GUIDE.md:346`, `docs/GUIDE.ko.md:297`~`docs/GUIDE.ko.md:304`)에 그 단계와 규칙, 빈 `BATON_LANG`을 없는 것으로 보는 것을 더했다.
+  - 해소됨(2026-11-23, `1e983ce`) — **낡은 문서였다.** 가이드의 언어 순서가 로캘 다음 바로 영어였고, 코드가 로캘 변수 없는 macOS에서 먼저 읽는 시스템 언어 목록(`AppleLanguages`) 단계와 좁힌 한국어 판정(`kok_IN`은 영어)이 빠져 있었다. 두 가이드의 언어 절(지금 `docs/GUIDE.md:340`~`docs/GUIDE.md:347`, `docs/GUIDE.ko.md:298`~`docs/GUIDE.ko.md:305`)에 그 단계와 규칙, 빈 `BATON_LANG`을 없는 것으로 보는 것을 더했다.
   - 관찰(낮음, 고치지 않음): 가이드·CHANGELOG의 "`ko`로 시작하면 한국어"는 코드보다 넓다(`kok_IN`도 `ko`로 시작한다). 실제로 걸릴 일은 드물다.
 
 ## 11. 공개 경계 — 개인 자료
 
-- **메타**: 상태=일치 · 확인=2026-12-04(`734edb4`) · 파일=`.gitignore`,`lib/handoff_check.py` · 이웃=개념 4(전제), 개념 15(전제) · 문서=`README.md`,`README.ko.md`,`docs/GUIDE.md`,`docs/GUIDE.ko.md`,`docs/NORTH_STAR.md`
+- **메타**: 상태=일치 · 확인=2026-12-05(`fc44d93`) · 파일=`.gitignore`,`lib/handoff_check.py` · 이웃=개념 4(전제), 개념 15(전제) · 문서=`README.md`,`README.ko.md`,`docs/GUIDE.md`,`docs/GUIDE.ko.md`,`docs/NORTH_STAR.md`
 
 - **정해진 것**: `DECISIONS.md` 10-01 "북극성 정본 원문과 사례 모음은 공개 저장소에 올리지 않는다" · 10-01 "개인 자료가 섞인 공개 이력을 새 이력 하나로 바꾼다"(공개 전 검사는 실명·프롬프트 원문·다른 저장소 내용·절대경로·커밋 이력까지 본다). 둘 다 소유자.
 - **실제 동작**: `.gitignore`가 `docs/north-star/`와 `observer/research/cases.json`을 뺀다(`.gitignore:7`, `.gitignore:8`). 2026-12-04(`5d0465e`)부터 옵시디언 화면 설정 `concepts/.obsidian/`도 뺀다(`.gitignore:10` — 사람마다 다르다). 인계서 검사기는 홈 절대경로와 사용자가 고른 개인 자료 단어를 막고, 찾은 값 자체는 출력하지 않는다(`lib/handoff_check.py:52`, `lib/handoff_check.py:100`). 관찰 로그는 프롬프트 원문을 남기지 않는다(`hooks/handoff-inject.py:409`). 같은 패턴을 짧은 글에 쓰는 `leaks`(`lib/handoff_check.py:108`)로 별칭 승격도 거른다(개념 15). 2026-11-23(beta.4)의 빠진 줄 경고도 옛 줄이 유출 검사(비밀값·홈 경로·개인 자료 단어)에 걸리면 그 내용을 경고에 적지 않는다(`lib/handoff_check.py:629`). 1.0.4의 사람이 고친 인계서 기억은 판·항목의 해시만 캐시에 남기고 인계서 글은 남기지 않는다(`lib/person.py` 머리말). 공개 저장소에 남아 있던 10-01자 `HANDOFF.md`는 지웠다(`82a7a07`).
-- **설명된 곳**: `docs/NORTH_STAR.md` 0절(정본 경로는 소유자 로컬 기준이라고 밝힘), `docs/GUIDE.md:442`, `docs/GUIDE.ko.md:166`·`docs/GUIDE.ko.md:400`.
+- **설명된 곳**: `docs/NORTH_STAR.md` 0절(정본 경로는 소유자 로컬 기준이라고 밝힘), `docs/GUIDE.md:443`, `docs/GUIDE.ko.md:166`·`docs/GUIDE.ko.md:401`.
 - **어긋남**: 없음. `docs/NORTH_STAR.md`의 정본 경로 표는 공개판에 없는 파일을 가리키지만, 바로 아래에 "공개 저장소에는 없다"고 밝혀 두었다 — 끊어진 참조가 아니라 의도된 것.
 
 ## 12. 결정 기록은 사람이 쓴다
 
-- **메타**: 상태=일치 · 확인=2026-12-04(`734edb4`) · 파일=`lib/promote.sh`,`commands/promote.md`,`skills/baton/SKILL.md` · 이웃=없음 · 문서=`README.md`,`README.ko.md`,`docs/GUIDE.md`,`docs/GUIDE.ko.md`,`skills/baton/REFERENCE.md`
+- **메타**: 상태=일치 · 확인=2026-12-05(`fc44d93`) · 파일=`lib/promote.sh`,`commands/promote.md`,`skills/baton/SKILL.md` · 이웃=없음 · 문서=`README.md`,`README.ko.md`,`docs/GUIDE.md`,`docs/GUIDE.ko.md`,`skills/baton/REFERENCE.md`
 
 - **정해진 것**: `DECISIONS.md` 머리말 — "이유 칸이 비어 있는 것은 기록이 없어서다, 추측으로 채우지 않았다". 항목마다 결정 주체(소유자/세션 판정)를 적는다.
 - **실제 동작**: `lib/promote.sh`는 과거 인계서를 날짜당 한 판씩 읽어(`lib/promote.sh:120`) 서로 다른 3일 이상 살아남은 항목을 후보로 출력만 한다(`lib/promote.sh:19`, `lib/promote.sh:138`). 저장소 파일을 쓰지 않는다(2026-12-03 다시 봄 — 리다이렉트는 `--brief`가 쓰는 임시 폴더 `$D`뿐이고 끝날 때 지운다, `lib/promote.sh:40`, `lib/promote.sh:41`). 명령 문서는 "rejected alternatives·reason은 빈칸으로", `DECISIONS.md`를 대신 쓰지 않는다(`commands/promote.md:12`). 2026-11-23(beta.4): 절 제목은 한국어·영어 템플릿 둘 다 읽고(`lib/promote.sh:115`), 템플릿 자리표시 `- 없음`·`- None`은 항목으로 세지 않으며(`lib/promote.sh:106`, `83a25c5`), 출력은 출력 언어를 따른다(`lib/promote.sh:64`). python3가 없으면 2026-12-03(커밋 전 변경)부터 자기 사본 대신 `lib/lib.sh`를 읽어 `baton_lang_sh`로 정한다(`lib/promote.sh:28`, `lib/promote.sh:29` — 설정 파일과 우선순위 절). 1.0.3부터 `--brief`(8줄 안 요약, 10초 시한에 끊겨도 0으로 끝남, `lib/promote.sh:36`)와 `--status`(git 상태·최근 커밋 3개를 먼저)가 있고, 인계서 스킬이 불러올 때 이것을 돌린다(`skills/baton/SKILL.md:14`). 테스트 `lib/test_promote.py` 21개 통과(2026-12-03 실행).
@@ -221,46 +223,46 @@
 
 ## 13. 개념 색인 — 에이전트가 고를 개념 목록
 
-- **메타**: 상태=낡은 문서 · 확인=2026-12-04(`734edb4`) · 파일=`lib/concepts.py`,`hooks/handoff-inject.py`,`lib/rules.py`,`lib/test_concepts_index.py`,`hooks/test_handoff_inject.py`,`hooks/concept-caution.py`,`hooks/test_concept_caution.py` · 이웃=개념 7(전제), 개념 10(전제) · 문서=`README.md`,`README.ko.md`,`docs/GUIDE.md`,`docs/GUIDE.ko.md`,`skills/driftmap/SKILL.md`,`commands/baton-explain.md`
+- **메타**: 상태=낡은 문서 · 확인=2026-12-05(`fc44d93`) · 파일=`lib/concepts.py`,`hooks/handoff-inject.py`,`lib/rules.py`,`lib/test_concepts_index.py`,`hooks/test_handoff_inject.py`,`hooks/concept-caution.py`,`hooks/test_concept_caution.py` · 이웃=개념 7(전제), 개념 10(전제) · 문서=`README.md`,`README.ko.md`,`docs/GUIDE.md`,`docs/GUIDE.ko.md`,`skills/driftmap/SKILL.md`,`commands/baton-explain.md`
 
 - **정해진 것**: 결정 기록에 따로 없다. `docs/NORTH_STAR.md:111`(3절 "정본에서 벗어나는 선택" 3)의 기준선 ②("메인 모델이 개념 색인(제목·한 줄·별칭)만 보고 스스로 여는 방식", 추가 호출 0)를 구현했다. 별칭은 없다 — 지도에 별칭이 0개다. 계기는 오프라인 평가 — 프롬프트와 개념 제목의 규칙 단어 맞추기는 정밀도 0~1%, 별칭 0개, 로그에서 캐낼 것도 없었다. 사람의 말과 개념 이름이 달라서다.
 - **실제 동작**:
   - 색인은 `lib/concepts.py:490` `index` — 개념마다 `N. 이름 — 한 줄 · 파일: a, b, c (+N)`, 머리말 한 줄, 최대 1,500자(`lib/concepts.py:259` `INDEX_LIMIT_CHARS`). 한 줄 요약은 절 제목의 ` — ` 뒤뿐이고, 없으면 이름만 낸다. 요약표의 `한 줄` 칸은 읽지 않는다(`d6b656a`부터) — 그 칸은 개념이 무엇인지가 아니라 어긋남의 경과를 적어서다. 요약표는 폐기된 개념을 빼려고 `상태` 칸만 읽는다(`lib/concepts.py:382` `table_states` — 칸 위치는 머리 줄 이름 `상태`·`status`로). 파일은 `파일=`(영어 지도 `files=`) 값에서 백틱이 있든 없든, 값 안의 ` · `는 앞 키의 이어짐으로 읽는다(`lib/concepts.py:302` `meta_fields`, `lib/concepts.py:334` `meta_files` — `lib/notes.py` `parse_meta`의 이음 규칙. 2026-12-04부터 지도의 정본은 `concepts/` 노트이고 CONCEPTS.md는 `lib/notes.py build`로 만든다(소유자, `5d0465e`)). 상태의 첫 낱말이 정확히 `폐기`·`폐기됨`·`retired`일 때만 뺀다(`lib/concepts.py:268`). 백틱 안은 통째로 경로 하나로 먼저 꺼내고(줄 번호에 쉼표가 든 경로 — 경로:12,30 꼴 — 도 끊지 않는다) 적힌 순서를 지킨다. 홈 절대경로·`~/`는 뺀다. 본문은 NFC로 맞추고, 요약은 띄어 쓴 ` — ` 뒤만, 제목이 빈 절은 뺀다. 개념은 200개까지만 줄로 내고(나머지는 "… N개 더"로 센다) 줄이는 셈은 개념 수에 비례한다. 넘치면 뒤쪽 개념부터 요약을 떼고 → 첫 파일만 남기고 → 뒤쪽 개념을 빼고 "… N개 더" 한 줄을 남긴다. 결정론·표준 라이브러리만. `concepts.py <지도> index`로 본다.
   - 훅은 세션의 첫 사람 프롬프트에 한 번 넣는다(`hooks/handoff-inject.py:388` `concept_index`). 인계서와 같은 세션 기억 파일에 `index_offset`을 따로 적어(`hooks/handoff-inject.py:267` `remember_injected`) 각자 한 번씩 들어가고, 압축 뒤에는 다시 넣는다(`hooks/handoff-inject.py:196` `index_injected`). 기계 프롬프트에는 넣지 않고 기억도 하지 않아 다음 사람 프롬프트에 들어간다. 세션 기억을 쓸 수 없으면(세션 id 없음·캐시 폴더에 못 씀 — `hooks/handoff-inject.py:207` `memory_writable`) 색인을 넣지 않는다(`no_memory`) — 매 프롬프트 1,500자보다 한 세션 색인을 잃는 쪽이 싸다. 인계서 뒤에 붙고, 색인 몫을 먼저 잡되 검사기를 통과한 인계서는 줄이지 않고 색인을 줄인다(`hooks/handoff-inject.py:542`, `hooks/handoff-inject.py:545` — 인계서 안내 한 줄·사람이 고친 인계서 알림이 있으면 그 몫도 뺀다). 색인이 결국 빠지면 인계서는 색인 몫을 덜지 않은 판으로 되돌린다(사람이 고친 인계서 알림이 있으면 그 몫으로 둔다, `hooks/handoff-inject.py:549`). 끄기 `BATON_CONCEPT_INDEX=off`(`lib/config.py:21`). 무엇이 터져도 색인만 빠지고 인계서는 들어간다.
-  - 2026-12-04(`734edb4`): 상태가 착각을 부르는 개념(낡은 문서·중복 정본·미구현·미결, 영어 이름도 — `lib/concepts.py:270` `CAUTION`)은 색인 제목 뒤에 ` (낡은 문서: 코드와 개념 N이 기준)` 꼴 표시가 붙는다(`lib/concepts.py:280` `caution`, `lib/concepts.py:510`). 기준 개념은 메타 줄 `이웃`의 `(정본)` 번호에서 읽고, 없으면 "코드가 기준"·"어느 쪽이 기준인지 확인"이다. Claude Code에서 Read로 파일을 열면 PostToolUse 훅이 한 줄을 더한다 — `[baton] 파일 — 개념 N 제목 (표시) — 요약표 한 줄 [근거: 노트 경로 또는 CONCEPTS.md:줄]`, 세션에 개념마다 한 번(`hooks/concept-caution.py`, `lib/concepts.py:456` `cautions`, `hooks/hooks.json:42`). 낡은 문서는 코드가 맞으니 코드가 아니라 `어긋남`이 해소되지 않은 줄에서 줄 번호로 인용한 문서를 열 때 울린다(`lib/concepts.py:421` `stale_docs` — 인용이 없으면 `파일`). 그래서 이 지도의 4·13은 `docs/NORTH_STAR.md`에서 울린다. 처음 판(`734edb4`)은 코드 파일에서 울렸고 "CONCEPTS.md의 그 절"만 말해 100KB 지도를 통째로 열게 할 수 있었다(12-04 검토, 같은 날 고침). 끄기 `BATON_CONCEPT_CAUTION=off`. Codex에는 Read 도구가 없어 색인 표시만 본다. Bash(`cat`·`grep`)로 읽으면 훅이 돌지 않는다. 이 지도에서 표시가 붙는 개념은 1·4·8·13·14(2026-12-04). 테스트 `lib/test_concepts_index.py` `CautionTest` 4개, `hooks/test_concept_caution.py` 8개.
-  - `/baton-explain`이 넣을지와 크기(글자·개념 수)를 보여 준다(`lib/rules.py:174` `index_line`). 세션 기억은 보지 않는다.
+  - 2026-12-04(`734edb4`): 상태가 착각을 부르는 개념(낡은 문서·중복 정본·미구현·미결, 영어 이름도 — `lib/concepts.py:270` `CAUTION`)은 색인 제목 뒤에 ` (낡은 문서: 코드와 개념 N이 기준)` 꼴 표시가 붙는다(`lib/concepts.py:280` `caution`, `lib/concepts.py:510`). 기준 개념은 메타 줄 `이웃`의 `(정본)` 번호에서 읽고, 없으면 "코드가 기준"·"어느 쪽이 기준인지 확인"이다. Claude Code에서 Read로 파일을 열면 PostToolUse 훅이 한 줄을 더한다 — `[baton] 파일 — 개념 N 제목 (표시) — 요약표 한 줄 [근거: 노트 경로 또는 CONCEPTS.md:줄]`, 세션에 개념마다 한 번(`hooks/concept-caution.py`, `lib/concepts.py:456` `cautions`, `hooks/hooks.json:42`). 낡은 문서는 코드가 맞으니 코드가 아니라 `어긋남`이 해소되지 않은 줄에서 줄 번호로 인용한 문서를 열 때 울린다(`lib/concepts.py:421` `stale_docs` — 인용이 없으면 `파일`). 그래서 이 지도의 4·13은 `docs/NORTH_STAR.md`에서 울린다. 처음 판(`734edb4`)은 코드 파일에서 울렸고 "CONCEPTS.md의 그 절"만 말해 100KB 지도를 통째로 열게 할 수 있었다(12-04 검토, 같은 날 고침). 끄기 `BATON_CONCEPT_CAUTION=off`. Codex에는 Read 도구가 없어 색인 표시만 본다. Bash(`cat`·`grep`)로 읽으면 훅이 돌지 않는다. 이 지도에서 표시가 붙는 개념은 1·4·8·13·14(2026-12-04). 테스트 `lib/test_concepts_index.py` `CautionTest` 6개, `hooks/test_concept_caution.py` 8개(2026-12-05 셈).
+  - `/baton-explain`이 넣을지와 크기(글자·개념 수)를 보여 준다(`lib/rules.py:174` `index_line`). 세션 기억은 보지 않는다. 1.3.0(`872acb6`)부터 상한에 맞춰 줄였으면 줄이지 않았을 때의 길이와, 요약·파일만 뗐는지 뒤쪽 개념 몇 개를 통째로 뺐는지(색인 끝 `… N개 더`)도 적는다.
   - 머리말은 "작업에 맞는 개념의 파일부터 연다. 개념은 탐색 앵커다 — 실제 동작은 코드로 확인한다. 근거는 지도 전체가 아니라 그 개념의 `## N.` 절만 읽는다"(`lib/concepts.py:264` `INDEX_HEAD`, 마지막 문장은 12-04 — 전에는 "자세한 근거는 지도의 그 절에") — 인계서·개념 절 머리말과 같은 입장. 처음 판의 "그 파일만 연다"는 탐색을 너무 일찍 멈출 수 있다는 리뷰 지적으로 바꿨다.
-  - 2026-11-23(beta.4): 색인은 출력 언어를 따른다 — 머리말(영어 `lib/concepts.py:266` `INDEX_HEAD_EN`)과 `파일:`·`files:`, `… N개 더`·`… N more`. 훅·`/baton-explain`이 정한 언어를 넘긴다(`hooks/handoff-inject.py:520`, `lib/rules.py:174`, `af5f37c`). 영어 지도(`- **Meta**: … files=…`)도 같은 규칙으로 읽는다. 영어 머리말이 더 길어 같은 지도라도 영어 색인이 길다 — 이 지도(이번 판, 15개 개념)는 한국어 1,410자·영어 1,487자(2026-12-04 `concepts.py CONCEPTS.md index`, 주의 표시 다섯 개 포함 — 영어는 이미 1,500자 상한에 걸려 요약을 모두 떼고 파일을 줄인 결과다. 12-03에는 1,307자·1,466자, 11-23에는 1,277자·1,436자).
-  - 테스트 `lib/test_concepts_index.py` 23개, `hooks/test_handoff_inject.py` `ConceptIndexHookTest` 7개·`HookOutputBudgetTest` 13개(그중 색인 이름이 붙은 것 3개) 통과(2026-12-03 실행, python3 3.14·`/usr/bin/python3` 3.9). 이 저장소 지도의 색인은 개념 13개·1,118자였다(요약표 칸을 쓰던 판은 1,477자, 머리말을 바꾸기 전 판은 1,092자. PR #20 병합 뒤 15개 개념·1,258자, 2026-11-23 이 판 1,277자). 개념마다 첫 파일이 저장소에 있다(`RealMapTest`).
+  - 2026-11-23(beta.4): 색인은 출력 언어를 따른다 — 머리말(영어 `lib/concepts.py:266` `INDEX_HEAD_EN`)과 `파일:`·`files:`, `… N개 더`·`… N more`. 훅·`/baton-explain`이 정한 언어를 넘긴다(`hooks/handoff-inject.py:520`, `lib/rules.py:174`, `af5f37c`). 영어 지도(`- **Meta**: … files=…`)도 같은 규칙으로 읽는다. 영어 머리말이 더 길어 같은 지도라도 영어 색인이 길다 — 이 지도(이번 판, 15개 개념)는 한국어 1,410자·영어 1,487자(2026-12-04 `concepts.py CONCEPTS.md index`, 12-05 다시 재도 같다, 주의 표시 다섯 개 포함 — 영어는 이미 1,500자 상한에 걸려 요약을 모두 떼고 파일을 줄인 결과다. 12-03에는 1,307자·1,466자, 11-23에는 1,277자·1,436자).
+  - 테스트 `lib/test_concepts_index.py` 35개, `hooks/test_handoff_inject.py` `ConceptIndexHookTest` 7개·`HookOutputBudgetTest` 13개(그중 색인 이름이 붙은 것 3개) 통과(2026-12-05 실행, python3 3.14·`/usr/bin/python3` 3.9. 12-03에는 23개). 이 저장소 지도의 색인은 개념 13개·1,118자였다(요약표 칸을 쓰던 판은 1,477자, 머리말을 바꾸기 전 판은 1,092자. PR #20 병합 뒤 15개 개념·1,258자, 2026-11-23 이 판 1,277자). 개념마다 첫 파일이 저장소에 있다(`RealMapTest`).
   - 실측(2026-11-22, `d6b656a` 사본 — 머리말을 바꾸기 전 1,092자 판, `claude -p` sonnet, 도구 Read·Grep·Glob만, 사용자 설정·MCP·스킬 끔): 개념 제목을 피한 일상어 질문 4개 × 색인 있음·없음 × 3회 = 24회, $0.461. 정답 파일을 처음 겨냥한 도구 호출 순번 평균 1.50(범위 1~2) 대 2.33(2~3), 도구 호출 2.08 대 2.92, 모델 호출 2.92 대 3.58, 입력 토큰 21,701 대 24,347, 비용 $0.0186 대 $0.0198. 답은 24회 모두 맞는 파일을 댔다. 질문별로 갈린다 — 설정 우선순위·세션 끊기 질문은 색인 쪽이 도구 1번으로 끝났고(없으면 4번·2번), 인계서 경고·비밀값 질문은 색인 쪽이 모델 호출·토큰을 더 썼다. 같은 질문의 3회는 거의 같은 경로라 반복은 표본을 늘리지 못했다 — 사실상 질문 4개다. 판정: 결론 못 냄(평균은 색인 쪽이 조금 낫지만 질문 넷 중 둘에서만).
 - **설명된 곳**: `docs/GUIDE.md:82`, `docs/GUIDE.ko.md:72`, `skills/driftmap/SKILL.md:413`, `commands/baton-explain.md:19`·`commands/baton-explain.md:21`.
 - **어긋남**: 북극성 2절 표의 Context Selection 칸(`docs/NORTH_STAR.md:72`)은 "개념 제목 단어가 맞으면 그 절 하나 주입"만 적고 이 색인을 모른다. 단계 2의 개념 색인 항목(`docs/NORTH_STAR.md:127`)도 별칭·이웃을 넣는 설계 그대로다. **낡은 문서**(낮음) — 북극성은 이 작업 범위 밖이라 고치지 않았다(소유자 판단). 그래서 상태는 일치가 아니라 낡은 문서다. **소유자가 정할 것**: 지도에 개념 설명 항목(무엇에 관한 개념인지 한 줄)을 따로 둘까. 지금은 제목의 `—` 뒤만 쓰는데, 이 저장소 개념 13개 중 둘만 그것이 있었다(2026-11-23: 15개 중 넷 — 11·13·14·15번 절). 요약표의 `한 줄` 칸은 어긋남의 경과를 적는 칸이라 대신 쓸 수 없다. 메타 줄에 `설명=`을 더하면 파서·driftmap 스킬·`check.sh`를 같이 고쳐야 하고, 제목에 `— 설명`을 붙이는 쪽은 형식이 그대로다.
 
 ## 14. 맥락 조립기 — 개념 그래프로 고르기
 
-- **메타**: 상태=미구현 · 확인=2026-12-04(`734edb4`) · 파일=`lib/compiler.py`,`lib/test_compiler.py` · 이웃=개념 6(전제), 개념 15(정본) · 문서=`docs/research/ONTOLOGY_DESIGN.md`,`README.md`,`README.ko.md`,`docs/GUIDE.md`,`docs/GUIDE.ko.md`
+- **메타**: 상태=미구현 · 확인=2026-12-05(`fc44d93`) · 파일=`lib/compiler.py`,`lib/test_compiler.py` · 이웃=개념 6(전제), 개념 15(정본) · 문서=`docs/research/ONTOLOGY_DESIGN.md`,`README.md`,`README.ko.md`,`docs/GUIDE.md`,`docs/GUIDE.ko.md`
 
 - **정해진 것**: `DECISIONS.md` 10-07 "개념 그래프를 실측 가능한 수준까지" — 설계안 P4를 `lib/compiler.py`로 만들고 프롬프트 훅에 붙이되 기본은 그림자 모드(고른 것을 판단 로그에만 남김), 간선은 메타 줄 `이웃`만 쓴다(소유자). 10-07 두 번째 — 측정 판정은 그래프 완성 뒤. 커밋 co-change 그래프는 10-04 오프라인 평가에서 기준선을 못 이겨 쓰지 않는다(`docs/research/ONTOLOGY_DESIGN.md` 3-1·3-2절).
 - **실제 동작**:
   - 그래프는 `CONCEPTS.md` 메타 줄에서 읽는다: 노드는 개념, 간선은 `이웃`, 붙은 파일은 `파일`, 다른 이름은 `별칭`(`lib/compiler.py:85`). 2026-11-23부터 영어 지도의 키(`files=`·`neighbors=`·`aliases=`)와 `Concept N`도 읽는다. 절 나누기는 파서의 `walk` 그대로이고, 파서가 못 읽은 부분은 `warnings`로 함께 낸다(`lib/compiler.py:107`).
   - 고르기: 제목 단어·별칭·작업 파일로 맞은 개념과 그 이웃 한 칸(`lib/compiler.py:110`). 세 곳 이상 개념에 걸린 파일과 허브 파일은 개념을 고르는 근거가 아니다(`lib/compiler.py:30`). 예산은 개념 수 8·파일 10·결정 10, 글 300줄·4,000자(`lib/compiler.py:26`, `lib/compiler.py:27`). 이 세션이 이미 만진 파일은 뺀다. 같은 자리에서 기준선 셋(같은 폴더만·인계서만·그래프 뺀 조립기)을 함께 계산한다(`lib/compiler.py:349`).
   - 캐시는 저장소 밖 `~/.cache/baton/compile/`. 상대 경로 `XDG_CACHE_HOME`은 무시하고, 절대 경로를 못 정하면 캐시를 만들지 않는다(`lib/compiler.py:206`).
-  - 지금 도는 길은 `python3 lib/compiler.py explain "<프롬프트>"` 하나다. `hooks/handoff-inject.py`는 조립기를 부르지 않고(2026-12-03 grep 0건 — 같은 grep이 `lib/rules.py`에서는 2건을 찾는다), `BATON_COMPILER`는 설정 키에도 없다. 2026-12-03 정리 때 소유자가 `lib/compiler.py`를 그대로 두기로 했다(옵시디언 방향이 정해지지 않았다).
-  - 테스트 `lib/test_compiler.py` 25개 통과(2026-12-03 실행, Python 3.14·3.9 둘 다). 이 저장소 지도로 `explain "인계서 상한 바꾸기"`를 돌리면 AMBIGUOUS로 4·7·9번 개념 등을 고른다(2026-12-03 다시 돌림).
-- **설명된 곳**: `docs/research/ONTOLOGY_DESIGN.md` 7절과 머리말, `docs/GUIDE.md:418`, `docs/GUIDE.ko.md:376`.
+  - 지금 도는 길은 `python3 lib/compiler.py explain "<프롬프트>"` 하나다. `hooks/handoff-inject.py`는 조립기를 부르지 않고(2026-12-05 grep 0건 — 같은 grep이 `lib/rules.py`에서는 2건을 찾는다), `BATON_COMPILER`는 설정 키에도 없다. 2026-12-03 정리 때 소유자가 `lib/compiler.py`를 그대로 두기로 했다(옵시디언 방향이 정해지지 않았다).
+  - 테스트 `lib/test_compiler.py` 25개 통과(2026-12-05 실행, Python 3.14·3.9 둘 다 — 12-03에도 25개). 1.3.0(`872acb6`)부터 그래프의 파일 목록·별칭은 색인·`fresh.sh`와 같은 `concepts.meta_files`·`concepts.meta_aliases`로 읽고, 별칭 적중은 `concepts.alias_in`(영숫자 별칭은 낱말 경계)이다 — 조립기만 쓰던 `split_list`는 `lib/concepts.py`로 옮겼다. 이 저장소 지도로 `explain "인계서 상한 바꾸기"`를 돌리면 AMBIGUOUS로 4·7·9번 개념 등을 고른다(2026-12-05 다시 돌림).
+- **설명된 곳**: `docs/research/ONTOLOGY_DESIGN.md` 7절과 머리말, `docs/GUIDE.md:419`, `docs/GUIDE.ko.md:377`.
 - **어긋남**: **미구현**(낮음, 미룬 순서). 10-07 결정은 훅에 그림자 모드로 붙이는 것까지인데 main에는 조립기 코드만 있다. 인계서 주입 훅을 다시 쓰는 PR #16·신선도 브랜치 뒤에 붙이기로 했다(`DECISIONS.md` 10-07의 "main 반영" 줄). 그림자 기록을 채점하는 `observer/research/compile_eval.py`(설계안 7절)는 기록이 없으면 늘 "못 셌다"만 내고 Python 3.9에서 시각 오프셋을 못 읽어 이 PR에서 뺐다 — **훅 연결 PR과 함께 돌아온다**(`compiler-shadow`에 있다). 조립 글 머리에서도 아직 없는 스위치(`BATON_COMPILER`) 이름을 뺐다.
 
 ## 15. 개념 후보 루프 — 별칭과 새 개념
 
-- **메타**: 상태=일치 · 확인=2026-12-04(`734edb4`) · 파일=`lib/candidates.py`,`lib/test_candidates.py` · 이웃=개념 14(전제), 개념 11(전제) · 문서=`skills/driftmap/SKILL.md`,`docs/research/ONTOLOGY_DESIGN.md`,`README.md`,`README.ko.md`,`docs/GUIDE.md`,`docs/GUIDE.ko.md`
+- **메타**: 상태=일치 · 확인=2026-12-05(`fc44d93`) · 파일=`lib/candidates.py`,`lib/test_candidates.py` · 이웃=개념 14(전제), 개념 11(전제) · 문서=`skills/driftmap/SKILL.md`,`docs/research/ONTOLOGY_DESIGN.md`,`README.md`,`README.ko.md`,`docs/GUIDE.md`,`docs/GUIDE.ko.md`
 
 - **정해진 것**: `DECISIONS.md` 10-07 두 번째 — 개념 그래프 완성은 스펙 21절 루프(관찰 → 저장소 밖 후보 → 결정론 검증 → 사람 승격), 새 개념 신호는 구절 + 안 묶인 파일(소유자). 10-04 ④ — 후보는 `~/.cache/baton/`에만, `CONCEPTS.md`에는 사람이 승격할 때만. 10-08 — 별칭 승격은 개인 자료 검사를 거친다.
 - **실제 동작**:
   - `scan`: 이 저장소의 Claude Code 세션 기록(다른 폴더에서 열었어도 기록에 이 저장소 경로가 나오는 세션 포함, SDK 세션 제외)에서 사람 프롬프트 턴과 그 턴에 고친 파일을 모은다(`lib/candidates.py:150`, `lib/candidates.py:196`). 구절은 `rules.phrases`(`lib/rules.py:82`) — `/baton-setup`과 같은 정의다. 2026-11-23부터 영어 불용어(`lib/rules.py:72` `EN_STOP`)를 뺀다(`83a25c5`). 사람 프롬프트 판정 `human_text`(`lib/candidates.py:124` — 글이거나 text 블록만, `tool_result`가 섞이면 아니다)는 이제 이 한 곳에 있고, `hooks/handoff-check.py`(턴 시작 찾기)와 2026-12-03(커밋 전 변경)부터 `observer/measure/extract_prompts.py`·`observer/research/usage_week.py`가 불러 쓴다. 전에는 `extract_prompts.py`에 같은 함수의 사본이 있었다.
   - 검증: 서로 다른 날 3일 이상, 기존 제목·별칭과 안 겹침, 트리거 말 아님, 오발화 ≤ 적중, 버린 것 아님(`lib/candidates.py:22`, `lib/candidates.py:252`). 후보는 저장소 밖 캐시에만 쓰고, 구절만 남기며 프롬프트 원문은 남기지 않는다(`lib/candidates.py:373`). 0건이면 어느 단계에서 0이 됐는지 낸다.
   - `promote-alias`: 사람이 고른 구절을 그 개념 메타 줄 `별칭=`에만 덧붙인다(`lib/candidates.py:451`). 2026-12-04(`5d0465e`)부터 CONCEPTS.md 옆에 `concepts/` 노트가 있으면 지도 대신 그 개념 노트의 머리 항목 `aliases`에 붙이고 CONCEPTS.md를 노트에서 다시 만든다(`lib/candidates.py:472`, `lib/candidates.py:537` `promote_note_alias`). 지도를 손으로 고쳐 노트와 다르면 거절하고(다시 만들면 그 내용이 사라져서), 노트 검사에 새 문제가 생기면 쓰지 않으며, 지도 쓰기가 실패하면 노트를 되돌린다. 거르는 규칙은 아래와 같다. 영어 지도면 `aliases=`에(키는 두 언어 다 찾고, 없으면 메타 줄 언어로 새로 단다 — `lib/candidates.py:30`, `lib/candidates.py:513`). 쓰기 전에 비밀값·홈 경로·개인 자료 단어·이 컴퓨터의 사용자 이름과 홈 폴더 이름을 거르고, 걸린 값은 다시 출력하지 않는다(`lib/candidates.py:464`). `개념 N`·`Concept N`이 든 구절은 가짜 간선이 되므로 거절한다(`lib/candidates.py:460`). 파서가 끝까지 못 읽는 지도에는 쓰지 않는다(`lib/candidates.py:475`). 고를 메타 줄은 읽는 쪽(조립기·`concepts.py meta`)과 같은 규칙 — 절 본문의 첫 메타 줄, 펜스 안 줄 포함 — 으로 찾고, 그 줄이 펜스 안이거나 메타 줄이 둘 이상이면 거절한다(`lib/candidates.py:482`, `lib/candidates.py:499`). 지도는 임시 파일에 쓴 뒤 통째로 바꾼다(`lib/candidates.py:522`). 세션 기록 시각의 `+0900` 꼴 오프셋은 Python 3.9에서도 읽도록 고쳐 읽는다(`lib/candidates.py:28`). 새 개념은 스크립트가 쓰지 않는다. 메시지는 출력 언어를 따른다. 승격한 별칭은 규칙 판단(`rules.concept_hits`)에서도 제목처럼 맞는다 — 후보 루프·조립기와 같은 `concepts.meta_aliases`를 읽는다(`lib/rules.py:141`). 영숫자로 시작·끝나는 별칭은 낱말 경계에서만 맞고(`ui`가 `build`에 안 걸린다), 한글 별칭은 조사 때문에 부분 문자열 그대로다(`lib/concepts.py:373`). 기본 색인에는 아직 안 들어간다.
-  - 테스트 `lib/test_candidates.py` 41개 통과(2026-12-04 실행, Python 3.14). 관찰 → 승격 → 조립기가 그 별칭으로 개념을 고르기까지 끝까지 가는 테스트가 있다. 실제 기록으로는 소유자 작업 사본에서 세션 1개·관찰 182건이 모두 날 수·파일 문턱에서 빠져 후보 0건(재료 부족)이 나왔다 — 0은 버그가 아니라 재료가 적어서다.
-- **설명된 곳**: 스킬 모드 ⑤(`skills/driftmap/SKILL.md:67`, `skills/driftmap/SKILL.md:530`), `docs/research/ONTOLOGY_DESIGN.md` 8절, `docs/GUIDE.md:413`, `docs/GUIDE.ko.md:371`.
+  - 테스트 `lib/test_candidates.py` 41개 통과(2026-12-05 실행, Python 3.14). 관찰 → 승격 → 조립기가 그 별칭으로 개념을 고르기까지 끝까지 가는 테스트가 있다. 실제 기록으로는 소유자 작업 사본에서 세션 1개·관찰 182건이 모두 날 수·파일 문턱에서 빠져 후보 0건(재료 부족)이 나왔다 — 0은 버그가 아니라 재료가 적어서다.
+- **설명된 곳**: 스킬 모드 ⑤(`skills/driftmap/SKILL.md:67`, `skills/driftmap/SKILL.md:530`), `docs/research/ONTOLOGY_DESIGN.md` 8절, `docs/GUIDE.md:414`, `docs/GUIDE.ko.md:372`.
 - **어긋남**: 없음.
 
 ## 일치 확인된 것
@@ -270,8 +272,8 @@
 - 테스트 2026-12-03 `2920e95` + 커밋 전 변경에서, 테스트 파일마다 따로 돌림(Python 3.14.6과 3.9.6 둘 다, 같은 수, `XDG_CONFIG_HOME`을 빈 폴더로·`BATON_LANG` 없이·`HOME`을 임시 폴더로): hooks 215(건너뜀 1), lib 453(건너뜀 1), observer/research 122(건너뜀 2), tools 31, relay 145.
 - 테스트 570개 통과(2026-11-24, `b5f6ec7`에서 Python 3.14.6과 3.9.6 둘 다, 같은 방식. hooks 130·lib 363·tools 12·observer/research 65, 건너뜀 4 — 알림 문장을 다시 쓰며 세션 끊기 1·세션 시작 알림 2·인계서 훅 1개가 늘었다).
 - 테스트 566개 통과(2026-11-23, `067a23e`에서 Python 3.14.6과 3.9.6 둘 다, CI와 같은 `git ls-files … | xargs python -m unittest`, `XDG_CONFIG_HOME`을 빈 폴더로·`BATON_LANG` 없이 — 소유자 설정은 `BATON_LANG=ko`다. 네 묶음: hooks 126·lib 363·tools 12·observer/research 65, 건너뜀 4 — 인계서 없음 1·실험 스냅샷 없음 1·`observer/research/test_case_grade.py` 2). 이전 기록: 300개(2026-11-21, `6695701`, hooks 54·lib 173·tools 8·observer/research 65, 건너뜀 3, `compile_eval` 테스트 13개는 그 스크립트와 함께 뺐다). 그때 macOS 기본 bash 3.2로도 `lib/test_fresh.py`·`hooks/test_drift_notice.py`를 돌려 통과했다(이번에는 다시 돌리지 않았다).
-- 매니페스트 세 곳과 README 두 곳의 버전이 같다(`1.1.1`, `tools/check_versions.py` ok, 2026-12-03).
-- 가이드의 명령 표 여덟 줄(`docs/GUIDE.md:187`, `docs/GUIDE.ko.md:146`)은 `commands/` 파일 여덟 개와 맞는다(2026-12-03). 훅 등록은 `hooks/hooks.json`에 스크립트 넷(이벤트 다섯)이다 — beta.5부터 `split-notice.py`는 등록하지 않는다.
+- 매니페스트 세 곳과 README 두 곳의 버전이 같다(`1.3.0`, `tools/check_versions.py` ok, 2026-12-05. 2026-12-03에는 `1.1.1`).
+- 가이드의 명령 표 여덟 줄(`docs/GUIDE.md:187`, `docs/GUIDE.ko.md:146`)은 `commands/` 파일 여덟 개와 맞는다(2026-12-05 다시 봄). 훅 등록은 `hooks/hooks.json`에 스크립트 다섯(이벤트 다섯)이다 — 2026-12-04(`734edb4`)부터 PostToolUse `Read`에 `concept-caution.py`가 더해졌고, beta.5부터 `split-notice.py`는 등록하지 않는다.
 - 인계서 템플릿의 8절(`skills/baton/SKILL.md` 템플릿 — 2026-11-23부터 영어판·한국어판 둘)과 검사기의 필수 절 목록(`lib/handoff_check.py:29`, 절마다 두 언어 이름)이 같다.
 - 루트 `HANDOFF.md`는 2026-11-21에 검사기를 통과했다(49줄, "문제 없음"). 2026-11-23 공개 저장소에서 그 파일을 지웠다(`82a7a07`, 10-01자 낡은 인계서) — 지금은 확인할 파일이 없다.
 
