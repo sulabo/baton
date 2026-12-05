@@ -8,7 +8,7 @@
 근사: 맥락이 늘어난 만큼을 직전 호출의 몫으로 돌린다(도구 결과와 그 사이 사람 글·훅 주입이 섞인다).
 맥락이 압축 없이 줄어든 만큼은 "맥락이 줄어든 만큼"에 음수로 적어, 몫을 다 더하면 본선 맥락 합과 같다.
 """
-import argparse, collections, glob, os, statistics, sys
+import argparse, collections, glob, json, os, statistics, sys
 from datetime import date
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -115,6 +115,65 @@ def subagents(session_file):
         rows = ec.calls(f, side=True)
         if rows:
             out.append((rows[0][0], len(rows), sum(c for c, _ in rows)))
+    return out
+
+
+S_INST, S_MEM, S_SKILL, S_AGENT, S_MCP, S_TOOLS, S_HOOK, S_REST = ("지침 파일(CLAUDE.md 등)", "메모리 색인", "스킬 목록", "에이전트 목록",
+                                                                   "MCP 서버 안내", "나중에 불러 쓰는 도구 목록", "훅이 시작할 때 넣은 글",
+                                                                   "그 밖(첫 요청 등 기록에서 못 가른 것)")
+S_SYS, S_BUILTIN, S_MCPTOOL = "시스템 지침", "기본 도구 정의", "MCP 도구 정의"
+
+
+def rough_tokens(text):
+    """글자 수 → 토큰 어림. ponytail: 토크나이저가 없어 ASCII 1자 = 0.36토큰(2.8자에 1토큰), 그 밖 글자(한글 등) 1자 = 2토큰으로 친다.
+    한 사람의 30일 기록 96개에서 첫 호출 크기에 맞춘 계수다(최소제곱 0.356·2.05, 상수항 없음 — 오차 중앙값 1.1%, 최대 17%).
+    다른 언어·다른 모델에서는 어긋날 수 있다. 정확히 하려면 토큰 세기 API가 필요하다."""
+    asc = sum(ch < "\x80" for ch in text)
+    return asc * 0.36 + (len(text) - asc) * 2
+
+
+def _start_texts(a):
+    k, join = a.get("type"), lambda v: "\n".join(str(x) for x in v) if isinstance(v, list) else str(v or "")
+    if k == "instructions":
+        return [(S_MEM if f.get("type") == "AutoMem" else S_INST, str(f.get("content") or ""))
+                for f in a.get("files") or [] if isinstance(f, dict)]
+    if k == "skill_listing": return [(S_SKILL, join(a.get("content")))]
+    if k == "agent_listing_delta": return [(S_AGENT, join(a.get("addedLines")))]
+    if k == "mcp_instructions_delta": return [(S_MCP, join(a.get("addedBlocks")))]
+    if k == "deferred_tools_delta":
+        return [(S_TOOLS, join(a.get("addedLines")) + (json.dumps(a["surfacedDefinitions"], ensure_ascii=False) if a.get("surfacedDefinitions") else ""))]
+    if k == "hook_additional_context": return [(S_HOOK, join(a.get("content")))]
+    return []
+
+
+def start_parts(path, first):
+    """첫 호출 전에 기록된 첨부로 시작 맥락(first 토큰)을 출처별로 나눈다: {출처: 토큰}, 다 더하면 first. 스킬 목록·지침 파일 기록이 둘 다
+    없으면(옛 버전, 이어 받은 세션) None — 0이 아니라 못 나눈 것이다. 센 합이 first를 넘으면 비율대로 줄인다."""
+    got, shaped = collections.Counter(), False
+    try:
+        with open(path, encoding="utf-8", errors="ignore") as fh:
+            for ln in fh:
+                try: d = json.loads(ln)
+                except json.JSONDecodeError: continue
+                if not isinstance(d, dict): continue
+                if d.get("type") == "assistant" and not d.get("isSidechain"): break
+                shape = d.get("shape") if d.get("type") == "api-request-shape" else None
+                if isinstance(shape, dict) and not shaped:  # 첫 요청의 것만 — 시스템 지침과 도구 정의가 그대로 적혀 있다
+                    shaped = True
+                    got[S_SYS] += rough_tokens(json.dumps(shape.get("system") or "", ensure_ascii=False))
+                    for t in shape.get("tools") or []:
+                        mcp = isinstance(t, dict) and str(t.get("name")).startswith("mcp__")
+                        got[S_MCPTOOL if mcp else S_BUILTIN] += rough_tokens(json.dumps(t, ensure_ascii=False))
+                if d.get("type") == "attachment" and isinstance(d.get("attachment"), dict):
+                    for k, text in _start_texts(d["attachment"]):
+                        got[k] += rough_tokens(text)
+    except OSError:
+        return None
+    if not first or not (got[S_SKILL] or got[S_INST]):
+        return None
+    scale = min(1, first / sum(got.values()))
+    out = {k: v * scale for k, v in got.items() if v}
+    out[S_REST] = max(0, first - sum(out.values()))
     return out
 
 

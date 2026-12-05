@@ -212,21 +212,32 @@ def where_labels(ko):
             area.SUMMARY: "summaries left after compaction", area.TALK: "conversation (your messages, hook text, replies)",
             area.EDIT: "file edits", area.AGENT: "subagent answers", area.SKILL: "loading skills",
             area.EXPLORE: "exploring (reading and searching)", area.MCP: "MCP tools",
-            area.RUN: "command output (tests, git, builds)", area.OTHER: "other tools"}
+            area.RUN: "command output (tests, git, builds)", area.OTHER: "other tools",
+            area.S_INST: "instruction files (CLAUDE.md and the like)", area.S_MEM: "memory index", area.S_SKILL: "skill list",
+            area.S_AGENT: "agent list", area.S_MCP: "MCP server instructions", area.S_TOOLS: "list of tools loaded on demand",
+            area.S_HOOK: "text hooks add at the start", area.S_SYS: "system prompt", area.S_BUILTIN: "built-in tool definitions",
+            area.S_MCPTOOL: "MCP tool definitions", area.S_REST: "the rest (the first request and whatever the record does not separate)"}
 
 
 def where(days=30, today=None):
     """한도가 어디서 쌓이나: {"since", "seen", "counted", "calls", "top": [(범주, 몫)], "subs": (개수, 본선 대비 몫, 시작 맥락 중앙값,
-    호출 수 중앙값) 또는 None, "reads", "rereads", "partial"}. 몫 = 그 범주가 늘린 맥락 × 남은 호출 수 ÷ 본선 맥락 합(area.breakdown)."""
+    호출 수 중앙값) 또는 None, "reads", "rereads", "partial",
+    "start": (나눈 세션 수, 시작 맥락 중앙값, [(출처, 그 세션들 맥락 합에서의 몫)]) 또는 None}. 시작 맥락 출처의 몫 = 그 출처 토큰 × 세션 호출 수. 몫 = 그 범주가 늘린 맥락 × 남은 호출 수 ÷ 본선 맥락 합(area.breakdown)."""
     import area, explore_cost
     since = (today or date.today()) - timedelta(days=days - 1)
     sessions, _ = usage_week.collect("*", since)
     parts, subs, calls, total = [], [], 0, 0
+    st, st_first, st_total = {}, [], 0
     for s in sessions:
         rows = explore_cost.calls(s["file"])
         if not rows or len(rows) < 2: continue  # 호출 하나로는 무엇이 맥락을 늘렸는지 볼 수 없다
         parts.append(area.breakdown(rows)); calls += len(rows); total += sum(c for c, _ in rows)
         subs += area.subagents(s["file"])
+        sp = area.start_parts(s["file"], rows[0][0])
+        if sp:
+            st_first.append(rows[0][0]); st_total += sum(c for c, _ in rows)
+            for k, v in sp.items():
+                st[k] = st.get(k, 0) + v * len(rows)
     shares = {}
     for p in parts:
         for k, v in p["area"].items():
@@ -235,7 +246,9 @@ def where(days=30, today=None):
     sub = (len(subs), sum(x[2] for x in subs) / total, statistics.median(x[0] for x in subs),
            statistics.median(x[1] for x in subs)) if subs and total else None
     tot = lambda k: sum(p[k] for p in parts)
-    return {"since": since, "seen": len(sessions), "counted": len(parts), "calls": calls, "top": top, "subs": sub,
+    start = (len(st_first), statistics.median(st_first),
+             sorted(((k, v / st_total) for k, v in st.items()), key=lambda kv: (kv[0] == area.S_REST, -kv[1]))) if st_total else None
+    return {"start": start, "since": since, "seen": len(sessions), "counted": len(parts), "calls": calls, "top": top, "subs": sub,
             "reads": tot("reads"), "rereads": tot("rereads"), "partial": tot("partial")}
 
 
@@ -258,12 +271,19 @@ def where_report(w, days, ko):
                      "counted, not that nothing was used: check ~/.claude/projects and --days.")
         return "\n".join(lines + ["", privacy])
     pct = lambda x: f"{x * 100:.0f}%"
+    pct1 = lambda x: f"{x * 100:.1f}%"
     label = where_labels(ko)
     if ko:
         lines += [f"  세션 {w['counted']}개 · 호출 {w['calls']:,}번을 봤다. 한도 사용은 호출마다 맥락 크기를 더한 값에 가깝다 — 맥락에 한 번 들어온"
                   " 토큰은 그 뒤 남은 호출마다 다시 읽힌다.",
                   "  대화 맥락을 가장 많이 채운 것(다시 읽힌 횟수까지 친 몫)"]
         lines += [f"    {i}. {label.get(k, k)} {pct(v)}" for i, (k, v) in enumerate(w["top"], 1)]
+        if w["start"]:
+            n, med, rows = w["start"]
+            lines.append(f"  시작할 때부터 실리는 것: 세션 {n}개는 첫 호출이 {med:,.0f}토큰으로 시작한다(중앙값). 호출마다 다시 읽히므로, 항목을 빼면 그 세션들이 쓴 양이 이만큼 준다(계산)")
+            lines += [f"    - {label.get(k, k)} {pct1(v)}" for k, v in rows]
+        else:
+            lines.append("  시작할 때부터 실리는 것: 출처별 기록이 있는 세션이 없어 나누지 못했다(없다는 뜻이 아니다).")
         if w["subs"]:
             n, share, base, c = w["subs"]
             lines.append(f"  서브에이전트: {n}개가 주 대화의 {pct(share)}만큼을 따로 썼다. 하나가 {base:,.0f}토큰을 안고 시작해 {c:g}번 호출한다(중앙값).")
@@ -274,6 +294,8 @@ def where_report(w, days, ko):
                          f" — 그중 {w['partial']:,}번은 범위를 정한 읽기라 나눠 읽은 것일 수 있다.")
         lines += ["", "가정",
                   "  - 어림이다. 맥락이 늘어난 만큼을 바로 앞 호출의 몫으로 돌린다 — 도구 결과에 그 사이 사람 글·훅 주입이 섞인다.",
+                  "  - 시작 맥락의 출처별 크기는 기록된 글을 글자 수로 어림한 토큰이다(영문 2.8자에 1토큰, 한글 1자에 2토큰 — 한 사람 기록에 맞춘 계수). 세션 내내 맥락에 남는다고 친다."
+                  " 시스템 지침과 기본 도구 정의는 Claude Code가 넣는 것이라 사용자가 뺄 수 없다.",
                   "  - 호출마다 맥락 크기를 더한 값은 한도 사용에 가까운 값이지 한도 그 자체가 아니다. 출력 토큰과 모델별 무게는 뺐다.",
                   "  - 서브에이전트는 주 대화와 다른 모델로 돌 수 있어 한도에서의 무게가 같지 않을 수 있다.",
                   "  - 임시 폴더(/tmp 등)나 .data/ 아래에서 연 세션, claude -p·SDK 실행, Codex 세션은 빠진다.",
@@ -283,6 +305,14 @@ def where_report(w, days, ko):
                   "every call, so a token that enters the context is read again on every call after it.",
                   "  What filled the main thread's context most (share, counting the re-reads)"]
         lines += [f"    {i}. {label.get(k, k)} {pct(v)}" for i, (k, v) in enumerate(w["top"], 1)]
+        if w["start"]:
+            n, med, rows = w["start"]
+            lines.append(f"  Carried from the start: in {n} sessions the first call already holds {med:,.0f} tokens (median). It is read "
+                         "again on every call, so taking a part out cuts what those sessions used by this much (calculated)")
+            lines += [f"    - {label.get(k, k)} {pct1(v)}" for k, v in rows]
+        else:
+            lines.append("  Carried from the start: no session kept a record of its sources, so it could not be split "
+                         "(that does not mean there is nothing).")
         if w["subs"]:
             n, share, base, c = w["subs"]
             lines.append(f"  Subagents: {n} of them used another {pct(share)} of the main thread's total. One starts with "
@@ -296,6 +326,9 @@ def where_report(w, days, ko):
         lines += ["", "Assumptions",
                   "  - An estimate. Context growth is put down to the call just before it, so a tool result is mixed with any "
                   "message or hook text that came in between.",
+                  "  - The sources of the starting context are sized from the recorded text by character count (2.8 ASCII characters to a "
+                  "token, 2 tokens to any other character: fitted on one person's records) and assumed to stay in the context all session. The system prompt and the "
+                  "built-in tool definitions come from Claude Code and are not yours to take out.",
                   "  - The sum of context sizes is close to limit use, not the limit itself. Output tokens and per-model weights "
                   "are left out.",
                   "  - Subagents may run on a different model, so they may not weigh the same against your limit.",
@@ -312,7 +345,7 @@ def main(argv):
                    help="context threshold in tokens (default 250000, the first default value of BATON_SPLIT_TOKENS)")
     p.add_argument("--min-calls", type=int, default=20, help="calls before the first compaction a session needs (default 20)")
     p.add_argument("--where", action="store_true",
-                   help="show where the limit goes (what fills the context, subagents, repeated reads) instead of the cost")
+                   help="show where the limit goes (what fills the context, the starting context by source, subagents, repeated reads) instead of the cost")
     a = p.parse_args(argv)
     ko = i18n.lang(os.getcwd()) == "ko"
     if a.where:
