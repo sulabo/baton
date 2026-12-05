@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""lineshift.py: 노트의 `경로:줄`을 git diff로 옮긴다 — 밀린 줄만 옮기고, 내용이 바뀐 줄·코드가 바뀐 개념은 사람에게 남긴다."""
+"""lineshift.py: 노트의 `경로:줄`을 git diff로 옮긴다 — 밀린 줄만 옮기고, 도장은 사람이 다시 봤다고 한 개념만 옮긴다."""
 import io
 import os
 import subprocess
@@ -67,7 +67,7 @@ class RepoCase(unittest.TestCase):
         return git(self.root, "rev-parse", "--short=7", "HEAD")
 
     def plan(self, **kw):
-        return lineshift.plan(self.root, "concepts", notes.read_dir(os.path.join(self.root, "concepts")), "HEAD", **kw)
+        return lineshift.plan(self.root, "concepts", notes.read_dir(os.path.join(self.root, "concepts")), **kw)
 
     def cli(self, *args):
         out = io.StringIO()
@@ -81,33 +81,42 @@ class PlanTest(RepoCase):
         report, writes, count = self.plan()
         self.assertEqual((writes, count["그대로"]), ({}, 1))
 
-    def test_doc_line_added_above_moves_the_reference_and_the_stamp_commit_only(self):
-        self.write("docs/g.md", "g1\ng2\n새 줄\ng3\ng4\ng5\n"); head = self.commit("doc")
+    def test_doc_line_added_above_moves_the_reference_and_never_the_stamp(self):
+        self.write("docs/g.md", "g1\ng2\n새 줄\ng3\ng4\ng5\n"); self.commit("doc")
         report, writes, count = self.plan()
-        self.assertEqual(count["줄만 밀림"], 1)
+        self.assertEqual(count["참조 옮김"], 1)
         text = writes["src/세이브.md"]
         self.assertIn("`docs/g.md:2`·`docs/g.md:6`", text)          # 2번 줄은 끼운 자리 위라 그대로
         self.assertIn("`src/a.py:4`", text)
-        self.assertIn('checked_commit: "%s"' % head, text)
-        self.assertIn("checked: 2026-09-01", text)                   # 날짜는 사람이 본 날 — 기계가 옮기지 않는다
+        self.assertIn('checked_commit: "%s"' % self.base, text)      # 도장은 사람 몫
+        self.assertIn("checked: 2026-09-01", text)
+        self.assertIn("문서 바뀜(docs/g.md)", report[0])
 
-    def test_code_change_is_never_stamped_by_the_machine(self):
-        # #89의 교훈: 가리킨 줄이 그대로여도 코드에 새 동작이 들어왔을 수 있다
-        self.write("src/a.py", "a1\na2\na3\na4\na5\na6 새 동작\n"); self.commit("code")
+    def test_doc_change_away_from_any_reference_writes_nothing(self):
+        # PR #91 리뷰 1: README 끝에 절을 더했더니 14개가 '문서 확인'에서 '신선'으로 넘어갔다
+        self.write("docs/g.md", "g1\ng2\ng3\ng4\ng5\n새 절\n"); self.commit("doc")
         report, writes, count = self.plan()
-        self.assertEqual((writes, count["재확인"]), ({}, 1))
+        self.assertEqual((writes, count["그대로"]), ({}, 1))
+        self.assertIn("문서 바뀜(docs/g.md)", report[0])
+
+    def test_code_change_moves_references_but_not_the_stamp(self):
+        self.write("src/a.py", "a0\na1\na2\na3\na4\na5\n"); self.commit("code")
+        report, writes, count = self.plan()
+        text = writes["src/세이브.md"]
+        self.assertIn("`src/a.py:5`", text)
+        self.assertIn('checked_commit: "%s"' % self.base, text)
         self.assertIn("코드 바뀜(src/a.py)", report[0])
 
-    def test_reference_to_a_changed_doc_line_needs_a_person(self):
-        self.write("docs/g.md", "g1\ng2 고침\ng3\ng4\ng5\n"); self.commit("doc")
+    def test_reference_to_a_changed_line_leaves_the_whole_note_to_a_person(self):
+        self.write("docs/g.md", "새 줄\ng1\ng2 고침\ng3\ng4\ng5\n"); self.commit("doc")
         report, writes, count = self.plan()
-        self.assertEqual((writes, count["재확인"]), ({}, 1))
+        self.assertEqual((writes, count["사람 몫"]), ({}, 1))       # 밀린 5번 줄 참조도 반만 옮기지 않는다
         self.assertIn("내용이 바뀐 참조 1개: `docs/g.md:2`", report[0])
 
     def test_reference_to_a_deleted_file_needs_a_person(self):
         os.remove(os.path.join(self.root, "docs/g.md")); self.commit("rm")
         report, writes, count = self.plan()
-        self.assertEqual(count["재확인"], 1)
+        self.assertEqual((writes, count["사람 몫"]), ({}, 1))
         self.assertIn("내용이 바뀐 참조 2개", report[0])
 
     def test_checked_concept_gets_shifted_stamped_and_dated_and_changed_references_stay(self):
@@ -121,6 +130,11 @@ class PlanTest(RepoCase):
         self.assertIn("손으로 고칠 참조(옛 줄 번호 그대로 남김): `docs/g.md:2`", report[0])   # 목록으로 알린다
         self.assertIn('checked_commit: "%s"' % head, text)
         self.assertIn("checked: 2026-12-05", text)
+
+    def test_checked_concept_with_nothing_to_move_still_gets_the_stamp(self):
+        self.write("docs/g.md", "g1\ng2\ng3\ng4\ng5\n새 절\n"); head = self.commit("doc")
+        report, writes, count = self.plan(checked="all", today="2026-12-05")
+        self.assertIn('checked_commit: "%s"' % head, writes["src/세이브.md"])
 
     def test_line_numbers_are_read_against_the_notes_last_commit_not_the_stamp(self):
         # #89 직전: 노트가 도장 뒤 커밋에서 참조만 고쳐졌다. 도장 기준으로 밀면 두 번 민다
@@ -142,6 +156,28 @@ class PlanTest(RepoCase):
         self.assertIn("`docs/g.md:6`", text)
         self.assertIn("`docs/g.md:99`", report[0])                    # 기준 커밋에서 이미 없는 줄 — 손으로
 
+    def test_ranges_and_lists_are_left_to_a_person(self):
+        # 리뷰 4: `g.md:3-5`의 첫 수만 밀면 끝이 안 맞고, 범위 안이 바뀐 것도 못 본다
+        for body in ("- `docs/g.md:3-5`", "- `docs/g.md:3,5`", "- `docs/g.md:3~5`"):
+            self.write("concepts/src/세이브.md", note(self.base, body)); self.commit("note")
+            self.write("docs/g.md", "새\n" + self.read("docs/g.md")); self.commit("doc")
+            report, writes, count = self.plan()
+            self.assertEqual((writes, count["사람 몫"]), ({}, 1), body)
+
+    def test_file_git_calls_binary_is_still_read_as_text(self):
+        # 리뷰 5: `*.md -diff`면 조각이 안 나와 밀린 참조가 '그대로'로 보였다
+        self.write(".gitattributes", "*.md -diff\n"); self.commit("attr")
+        self.write("docs/g.md", "새 줄\ng1\ng2\ng3\ng4\ng5\n"); self.commit("doc")
+        report, writes, count = self.plan()
+        self.assertIn("`docs/g.md:3`·`docs/g.md:6`", writes["src/세이브.md"])
+
+    def test_uncommitted_change_in_a_referenced_file_skips_the_note(self):
+        # 리뷰 3: 커밋 안 된 문서 수정이 있으면 HEAD 기준 번호가 그대로 굳는다
+        self.write("docs/g.md", "아직 커밋 안 한 줄\ng1\ng2\ng3\ng4\ng5\n")
+        report, writes, count = self.plan(checked="all")
+        self.assertEqual((writes, count["건너뜀"]), ({}, 1))
+        self.assertIn("docs/g.md", report[0])
+
     def test_uncommitted_note_is_skipped_so_it_is_not_moved_twice(self):
         # 참조는 한 번 더 밀려도 파일 안에 남는 줄로 고른다(끝을 넘으면 '내용이 바뀐 참조'가 되어 우연히 안 써진다)
         self.write("concepts/src/세이브.md", note(self.base, "- 문서 `docs/g.md:2`·`docs/g.md:4`.")); self.commit("note 2")
@@ -160,12 +196,14 @@ class PlanTest(RepoCase):
         report, writes, count = self.plan()
         self.assertEqual((writes, count["건너뜀"]), ({}, 1))
 
-    def test_rule_concept_without_files_follows_its_docs(self):
-        self.write("concepts/세이브.md", note(self.base, "- `docs/g.md:5`", files="[]"))
-        os.remove(os.path.join(self.root, "concepts/src/세이브.md")); self.commit("rule note")
+    def test_note_folder_with_glob_characters_reads_only_that_note(self):
+        # 리뷰 7(재현 안 됨): 폴더 이름 `[id]`가 git pathspec 글롭으로 읽힐 수 있어 `:(literal)`로 넘긴다.
+        # 이 테스트는 그 가드를 빼도 통과한다(git이 글자 그대로도 맞춘다) — 그런 폴더에서 도는지만 본다
+        self.write("app/[id]/p.py", "p\n"); self.commit("code")
+        self.write("concepts/app/[id]/페이지.md", note(self.base, "- `docs/g.md:5`", files='["app/[id]/p.py"]', no=2)); self.commit("note 2")
         self.write("docs/g.md", "새 줄\ng1\ng2\ng3\ng4\ng5\n"); self.commit("doc")
         report, writes, count = self.plan()
-        self.assertIn("`docs/g.md:6`", writes["세이브.md"])
+        self.assertIn("`docs/g.md:6`", writes["app/[id]/페이지.md"])
 
 
 class CliTest(RepoCase):
@@ -175,18 +213,19 @@ class CliTest(RepoCase):
         code, out = self.cli()
         self.assertEqual((code, self.read()), (0, before))
         self.assertIn("쓰지 않았다", out)
-        self.assertIn("요약: 줄만 밀림 1", out)
+        self.assertIn("요약: 참조 옮김 1", out)
 
-    def test_written_notes_still_pass_the_notes_check_and_build(self):
+    def test_write_changes_only_the_reference_lines(self):
         self.write("docs/g.md", "새 줄\ng1\ng2\ng3\ng4\ng5\n"); self.commit("doc")
+        before = self.read()
         self.cli("--write")
-        all_notes = notes.read_dir(os.path.join(self.root, "concepts"))
-        self.assertEqual(notes.check(all_notes), [])
+        self.assertEqual(self.read(), before.replace("`docs/g.md:2`·`docs/g.md:5`", "`docs/g.md:3`·`docs/g.md:6`"))
+        self.assertEqual(notes.check(notes.read_dir(os.path.join(self.root, "concepts"))), [])
 
     def test_index_references_are_reported_not_moved(self):
         self.write("concepts/_색인.md", "# 지도\n\n- 표는 `docs/g.md:1`에 있다.\n"); self.commit("index")
         code, out = self.cli()
-        self.assertIn("_색인.md: 줄 참조 1개는 도장이 없어 옮기지 않는다", out)
+        self.assertIn("_색인.md: 줄 참조 1개는 기준 커밋이 없어 옮기지 않는다", out)
 
     def test_outside_a_git_repo_says_it_could_not_count(self):
         with tempfile.TemporaryDirectory() as d:
