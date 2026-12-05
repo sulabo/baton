@@ -226,9 +226,9 @@ def where_labels(ko):
 def where(days=30, today=None):
     """한도가 어디서 쌓이나: {"since", "seen", "counted", "calls", "top": [(범주, 몫)], "subs": (개수, 본선 대비 몫, 시작 맥락 중앙값,
     호출 수 중앙값) 또는 None, "reads", "rereads", "partial",
-    "start": (나눈 세션 수, 시작 맥락 중앙값, [(출처, 그 세션들 맥락 합에서의 몫)]) 또는 None}. 시작 맥락 출처의 몫 = 그 출처 토큰 × 세션 호출 수
+    "start": (나눈 세션 수, 시작 맥락 중앙값, [(출처, 그 세션들 맥락 합에서의 몫)]) 또는 None,
     "run": (나눈 세션 수, [(내역, 그 세션들 맥락 합에서의 몫)], [(명령 종류, 그 출력의 몫)] 큰 순 RUN_TOP개, 명령 종류 수) 또는 None —
-    실행 범주 호출이 늘린 맥락의 내역(area.run_parts). 시작 맥락 출처의 몫은 (압축 뒤에도 다시 붙으므로 — 그래서 첫 압축 전만 세는 "고정 시작 맥락"보다 크다). 첫 요청에 붙은 훅 글과 못 가른 것(area.S_ONCE)은 첫 압축 전 호출 수만. 몫 = 그 범주가 늘린 맥락 × 남은 호출 수 ÷ 본선 맥락 합(area.breakdown)."""
+    실행 범주 호출이 늘린 맥락의 내역(area.run_parts)}. 시작 맥락 출처의 몫 = 그 출처 토큰 × 세션 호출 수 (압축 뒤에도 다시 붙으므로 — 그래서 첫 압축 전만 세는 "고정 시작 맥락"보다 크다). 첫 요청에 붙은 훅 글과 못 가른 것(area.S_ONCE)은 첫 압축 전 호출 수만. 몫 = 그 범주가 늘린 맥락 × 남은 호출 수 ÷ 본선 맥락 합(area.breakdown)."""
     import area, explore_cost
     since = (today or date.today()) - timedelta(days=days - 1)
     sessions, _ = usage_week.collect("*", since)
@@ -305,7 +305,7 @@ def where_report(w, days, ko):
             lines.append("  시작할 때부터 실리는 것: 출처별 기록이 있는 세션이 없어 나누지 못했다(없다는 뜻이 아니다).")
         if w["run"]:
             n, rows, kinds, nk = w["run"]
-            lines.append(f"  실행 호출 안을 보면: 명령 출력만 쌓이는 것이 아니다. 세션 {n}개에서 실행 호출이 늘린 맥락을 나누면(순위와 같은 몫, 글자 수 어림)")
+            lines.append(f"  실행 호출 안을 보면: 세션 {n}개에서 실행 호출이 늘린 맥락을 나누면 이렇다(순위와 같은 몫, 글자 수 어림)")
             lines += [f"    - {label.get(k, k)} {pct1(v)}" for k, v in rows]
             if kinds:
                 lines.append(f"    출력이 큰 명령(종류 {nk}개 중, 줄의 첫 명령으로 묶음): " + " · ".join(f"{k} {pct1(v)}" for k, v in kinds))
@@ -323,7 +323,8 @@ def where_report(w, days, ko):
                   " 출처 하나하나의 정확도는 모른다). 첫 요청에 붙은 훅 글과 못 가른 것은 첫 압축 전까지만, 나머지는 세션 내내 맥락에 남는다고 친다.",
                   "  - 그 글이 없었다면 AI가 더 찾아 읽었을 수 있다. 그 몫은 치지 않았다.",
                   *(["  - 실행 호출의 내역: AI가 쓴 글은 기록된 출력 토큰이고, 그중 도구 입력 글만큼을 명령문으로, 나머지를 그 밖의 글로 친다."
-                     " 명령 출력과 끼어든 글은 글자 수 어림이다. 출력을 줄이는 도구(rtk 등)를 쓰고 있다면 줄어든 뒤의 크기다."] if w["run"] else []),
+                     " 명령 출력과 끼어든 글은 글자 수 어림이다. 출력을 줄이는 도구(rtk 등)를 쓰고 있다면 줄어든 뒤의 크기다."
+                     " 같은 호출에 다른 도구가 섞였으면 그 입력과 결과도 함께 센다."] if w["run"] else []),
                   "  - 호출마다 맥락 크기를 더한 값은 한도 사용에 가까운 값이지 한도 그 자체가 아니다. 출력 토큰과 모델별 무게는 뺐다.",
                   "  - 서브에이전트는 주 대화와 다른 모델로 돌 수 있어 한도에서의 무게가 같지 않을 수 있다.",
                   "  - 임시 폴더(/tmp 등)나 .data/ 아래에서 연 세션, claude -p·SDK 실행, Codex 세션은 빠진다.",
@@ -349,11 +350,11 @@ def where_report(w, days, ko):
                          "(that does not mean there is nothing).")
         if w["run"]:
             n, rows, kinds, nk = w["run"]
-            lines.append(f"  Inside the command calls: it is not only command output that piles up. What the command calls added to the "
-                         f"context in {n} session{'' if n == 1 else 's'}, split (same kind of share as the ranking, sized by character count)")
+            lines.append(f"  Inside the command calls: what they added to the context in {n} session{'' if n == 1 else 's'}, split "
+                         "(same kind of share as the ranking, sized by character count)")
             lines += [f"    - {label.get(k, k)} {pct1(v)}" for k, v in rows]
             if kinds:
-                lines.append(f"    Commands with the most output (of {nk} kinds, grouped by the first command on the line): "
+                lines.append(f"    Commands with the most output (of {nk} kind{'' if nk == 1 else 's'}, grouped by the first command on the line): "
                              + ", ".join(f"{k} {pct1(v)}" for k, v in kinds))
         if w["subs"]:
             n, share, base, c = w["subs"]
@@ -374,7 +375,8 @@ def where_report(w, days, ko):
                   "  - Without that text the agent might have read more to find things out. That is not counted.",
                   *(["  - Inside the command calls: what the AI wrote is the recorded output tokens; as much of it as the tool input "
                      "text is counted as the command, the remainder as other text. Command output and text that came in between are sized "
-                     "by character count. If a tool that trims output (rtk and the like) is in use, this is the size after trimming."]
+                     "by character count. If a tool that trims output (rtk and the like) is in use, this is the size after trimming. "
+                     "If a call mixed in other tools, their input and results are counted too."]
                     if w["run"] else []),
                   "  - The sum of context sizes is close to limit use, not the limit itself. Output tokens and per-model weights "
                   "are left out.",

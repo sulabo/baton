@@ -245,11 +245,11 @@ class CostCheckTest(unittest.TestCase):
         self.assertAlmostEqual(dict(w["top"])[area.RUN], 0.4)
         self.assertEqual(kinds[0][0], "git push"); self.assertAlmostEqual(kinds[0][1], 0.144)
         ko = cost_check.where_report(w, 30, ko=True)
-        for s in ("실행 호출 안을 보면", "세션 1개에서", "- 명령 출력 14.4%", "- 못 가른 것 25.6%", "종류 1개 중", "git push 14.4%", "줄어든 뒤의 크기"):
+        for s in ("실행 호출 안을 보면", "세션 1개에서", "- 명령 출력 14.4%", "- 못 가른 것 25.6%", "종류 1개 중", "git push 14.4%", "줄어든 뒤의 크기", "다른 도구가 섞였으면"):
             self.assertIn(s, ko)
         en = cost_check.where_report(w, 30, ko=False)
-        for s in ("Inside the command calls", "in 1 session,", "- command output 14.4%", "- not separated 25.6%", "of 1 kinds", "git push 14.4%",
-                  "the size after trimming"):
+        for s in ("Inside the command calls", "in 1 session, split", "- command output 14.4%", "- not separated 25.6%", "of 1 kind,", "git push 14.4%",
+                  "the size after trimming", "mixed in other tools"):
             self.assertIn(s, en)
 
     def test_where_without_command_calls_leaves_that_block_out(self):

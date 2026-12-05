@@ -185,7 +185,10 @@ class RunPartsTest(unittest.TestCase):
     def test_command_kind_drops_the_lead_in_and_keeps_the_first_command(self):
         for cmd, kind in (("cd ~/x && rtk proxy git status --short", "git status"), ("S=/tmp/x && python3 $S/a.py", "python"),
                           ("FOO=1 lockf ~/.l python3 -m unittest", "python"), ("/usr/bin/grep -n x f | head", "grep"),
-                          ("git -C x log", "git"), ("cd 'a b'; ls -la", "ls"), ("", "?"), (None, "None")):
+                          ("git -C x log", "git"), ("cd 'a b'; ls -la", "ls"), ("", "?"), (None, "None"), ("export FOO=1 && make", "make"),
+                          ("cd x && source .venv/bin/activate && pytest -q", "pytest"), ("timeout 60 env A=1 make", "make"),
+                          ("(cd x && npm test)", "npm test"), ("# 테스트\npytest", "pytest"), ("X=$(git rev-parse HEAD) && make", "make"),
+                          ("for f in a b; do echo $f; done", "for")):
             self.assertEqual(area.command_kind(cmd), kind, cmd)
 
     def test_splits_a_command_call_and_adds_up_to_its_area(self):
@@ -197,7 +200,8 @@ class RunPartsTest(unittest.TestCase):
             self.call("m1", 1000, out=100),                                       # 같은 호출의 둘째 줄 — 출력 토큰을 두 번 세지 않는다
             {"type": "assistant", "isSidechain": True, "message": {"id": "side", "usage": {"output_tokens": 9999}}},
             self.result("a", "r" * 1000),                                         # 360
-            {"type": "attachment", "attachment": {"type": "hook_additional_context", "content": ["h" * 100]}},  # 36
+            {"type": "attachment", "attachment": {"type": "hook_additional_context", "content": ["h" * 50]}},   # 18
+            {"type": "attachment", "attachment": {"type": "queued_command", "prompt": "q" * 50}},               # 18 — 작업 중 들어온 사람 글
             {"type": "attachment", "attachment": {"type": "hook_success", "stdout": "x" * 9999}},               # 맥락에 안 들어가는 기록
             {"type": "assistant", "message": {"id": "syn", "model": "<synthetic>"}},
             self.call("m2", 2000), self.call("m3", 2000)])
@@ -220,6 +224,23 @@ class RunPartsTest(unittest.TestCase):
         self.assertAlmostEqual(parts[area.R_OUT], 1440); self.assertAlmostEqual(parts[area.R_REST], 0)
         self.assertAlmostEqual(kinds["make"], 360); self.assertAlmostEqual(kinds["pytest"], 1080)
         self.assertAlmostEqual(sum(parts.values()), area.breakdown(rows)["area"][area.RUN])
+
+    def test_other_tools_in_the_same_call_count_but_are_not_a_command_kind(self):
+        p = self.write([self.call("m1", 1000, tools=[("a", "Bash", {"command": "make"}), ("b", "Read", {"file_path": "f"})]),
+                        self.result("a", "r" * 100), self.result("b", "r" * 1000), self.call("m2", 3000), self.call("m3", 3000)])
+        parts, kinds = area.run_parts(p, area.ec.calls(p))
+        self.assertAlmostEqual(parts[area.R_OUT], 2 * 396); self.assertEqual(dict(kinds), {"make": 72.0})
+
+    def test_a_broken_line_does_not_stop_the_split(self):
+        bad = lambda **b: {"type": "user", "message": {"content": [b, "깨진 것", None]}}
+        p = self.write([{"type": "assistant", "message": {"id": "m1", "model": "x", "usage": "깨진 것", "content": [
+                            {"type": "tool_use", "id": ["a"], "name": "Bash", "input": "make"}, {"type": "tool_use", "id": {"x": 1}, "name": "Bash"}]}},
+                        bad(type="tool_result", tool_use_id=["a"], content="r" * 100), bad(type="tool_result", tool_use_id={"x": 1}),
+                        {"type": "attachment", "attachment": "깨진 것"}, {"type": "attachment", "attachment": {"type": "queued_command", "prompt": 7}},
+                        {"type": "user", "message": "깨진 것"}, self.call("m2", 500), self.call("m3", 500)])
+        rows = [(100, [("Bash", {"command": "make"})]), (500, []), (500, [])]
+        parts, kinds = area.run_parts(p, rows)
+        self.assertAlmostEqual(sum(parts.values()), 800); self.assertEqual(dict(kinds), {})
 
     def test_none_when_the_record_cannot_be_matched_to_the_calls(self):
         p = self.write([self.call("m1", 1000, tools=[("a", "Bash", {"command": "make"})]), self.call("m2", 2000)])
