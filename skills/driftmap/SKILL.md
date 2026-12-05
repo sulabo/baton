@@ -24,7 +24,7 @@ The scripts read CONCEPTS.md in both languages, whatever language they print in.
 
 ### When `concepts/` exists — the notes are the source
 
-If a `concepts/` folder with `_색인.md` sits next to `CONCEPTS.md`, `CONCEPTS.md` is **generated** from those Obsidian notes (one note per concept) — don't edit it by hand. Make every change in the notes: metadata-line values are the note's frontmatter (`status`, `checked` and `checked_commit` for a check stamp, `files`, `docs`, `aliases`), neighbors are the links under `## 이웃`, and parts that belong to no concept are in `concepts/_색인.md`. The first file in `files` decides the note's folder. Then run `python3 "${CLAUDE_PLUGIN_ROOT}/lib/notes.py" build concepts > CONCEPTS.md.new && mv CONCEPTS.md.new CONCEPTS.md` and `python3 "${CLAUDE_PLUGIN_ROOT}/lib/notes.py" check concepts`, and commit the notes and `CONCEPTS.md` together. Everything below that says "edit `CONCEPTS.md`" means the notes in such a repo. Without `concepts/`, edit `CONCEPTS.md` directly.
+If a `concepts/` folder with `_색인.md` sits next to `CONCEPTS.md`, `CONCEPTS.md` is **generated** from those Obsidian notes (one note per concept) — don't edit it by hand. Make every change in the notes: metadata-line values are the note's frontmatter (`status`, `checked` and `checked_commit` for a check stamp, `files`, `docs`, `aliases`), neighbors are the links under `## 이웃`, and parts that belong to no concept are in `concepts/_색인.md`. The first file in `files` decides the note's folder. Then run `python3 "${CLAUDE_PLUGIN_ROOT}/lib/notes.py" build concepts > CONCEPTS.md.new && mv CONCEPTS.md.new CONCEPTS.md` and `python3 "${CLAUDE_PLUGIN_ROOT}/lib/notes.py" check concepts`, and commit the notes and `CONCEPTS.md` together. When files moved under the notes' `path:line` references, run `python3 "${CLAUDE_PLUGIN_ROOT}/lib/lineshift.py" concepts` before re-reading anything: it reads the git diff since each note was last committed and shows which references only slid to a new line number and which point at a line whose content changed. `--write` moves the slid ones and puts ` (줄 확인 필요)` after each changed one; point those at the right line and delete the mark (`notes.py check` fails while one is left), then commit. It never moves a check stamp by itself — a slid line number is mechanical, "checked" is yours to say. After you have re-read a concept, `--checked <numbers>` also moves its stamp (commit and date). Run `--checked` on a branch fresh off the main branch, so the stamp is a commit that survives the merge, and make the lineshift run the last commit of a branch: if referenced files change again after it, run it once more before merging. Everything below that says "edit `CONCEPTS.md`" means the notes in such a repo. Without `concepts/`, edit `CONCEPTS.md` directly.
 
 ## The two jobs of this skill
 
@@ -294,6 +294,7 @@ if the format changes, only that file changes.
 | `lib.sh` | Shared helpers. Repo root, whether a path is tracked, the four-way diagnosis of evidence paths |
 | `check.sh` | Seven checks |
 | `fresh.sh` | Freshness verdicts and decision changes |
+| `lineshift.py` | Notes only: moves `path:line` references along the git diff and reports the ones whose line changed |
 
 
 ```bash
