@@ -122,8 +122,9 @@ S_INST, S_MEM, S_SKILL, S_AGENT, S_MCP, S_TOOLS, S_HOOK, S_REST = ("지침 파�
                                                                    "MCP 서버 안내", "나중에 불러 쓰는 도구 목록", "훅이 시작할 때 넣은 글",
                                                                    "그 밖(첫 요청 등 기록에서 못 가른 것)")
 S_SYS, S_BUILTIN, S_MCPTOOL = "시스템 지침", "기본 도구 정의", "MCP 도구 정의"
+S_HOOK1 = "훅이 첫 요청에 넣은 글"
 S_GIVEN = (S_SYS, S_BUILTIN)  # Claude Code가 넣는 것 — 사용자가 고르는 내용이 아니다
-S_ONCE = (S_HOOK, S_REST)  # 압축되면 요약에 흡수되고 다시 붙지 않는다 — 첫 압축 전 호출 수만 곱한다
+S_ONCE = (S_HOOK1, S_REST)  # 압축되면 요약에 흡수되고 다시 붙지 않는다 — 첫 압축 전 호출 수만 곱한다(SessionStart 훅 글은 압축 뒤 다시 붙는다)
 
 
 def rough_tokens(text):
@@ -146,7 +147,7 @@ def _start_texts(a):
     if k == "mcp_instructions_delta": return [(S_MCP, join(a.get("addedBlocks")))]
     if k == "deferred_tools_delta":
         return [(S_TOOLS, join(a.get("addedLines")) + (json.dumps(a["surfacedDefinitions"], ensure_ascii=False) if a.get("surfacedDefinitions") else ""))]
-    if k == "hook_additional_context": return [(S_HOOK, join(a.get("content")))]
+    if k == "hook_additional_context": return [(S_HOOK if a.get("hookEvent") == "SessionStart" else S_HOOK1, join(a.get("content")))]
     return []
 
 

@@ -215,7 +215,7 @@ def where_labels(ko):
             area.RUN: "command output (tests, git, builds)", area.OTHER: "other tools",
             area.S_INST: "instruction files (CLAUDE.md and the like)", area.S_MEM: "memory index", area.S_SKILL: "skill list",
             area.S_AGENT: "agent list", area.S_MCP: "MCP server instructions", area.S_TOOLS: "list of tools loaded on demand",
-            area.S_HOOK: "text hooks add at the start", area.S_SYS: "system prompt", area.S_BUILTIN: "built-in tool definitions",
+            area.S_HOOK: "text hooks add at the start", area.S_HOOK1: "text hooks add to the first request", area.S_SYS: "system prompt", area.S_BUILTIN: "built-in tool definitions",
             area.S_MCPTOOL: "MCP tool definitions", area.S_REST: "the rest (the first request and whatever the record does not separate)"}
 
 
@@ -223,7 +223,7 @@ def where(days=30, today=None):
     """한도가 어디서 쌓이나: {"since", "seen", "counted", "calls", "top": [(범주, 몫)], "subs": (개수, 본선 대비 몫, 시작 맥락 중앙값,
     호출 수 중앙값) 또는 None, "reads", "rereads", "partial",
     "start": (나눈 세션 수, 시작 맥락 중앙값, [(출처, 그 세션들 맥락 합에서의 몫)]) 또는 None}. 시작 맥락 출처의 몫 = 그 출처 토큰 × 세션 호출 수
-    (압축 뒤에도 다시 붙으므로 — 그래서 첫 압축 전만 세는 "고정 시작 맥락"보다 크다). 훅 글과 못 가른 것(area.S_ONCE)은 첫 압축 전 호출 수만. 몫 = 그 범주가 늘린 맥락 × 남은 호출 수 ÷ 본선 맥락 합(area.breakdown)."""
+    (압축 뒤에도 다시 붙으므로 — 그래서 첫 압축 전만 세는 "고정 시작 맥락"보다 크다). 첫 요청에 붙은 훅 글과 못 가른 것(area.S_ONCE)은 첫 압축 전 호출 수만. 몫 = 그 범주가 늘린 맥락 × 남은 호출 수 ÷ 본선 맥락 합(area.breakdown)."""
     import area, explore_cost
     since = (today or date.today()) - timedelta(days=days - 1)
     sessions, _ = usage_week.collect("*", since)
@@ -285,7 +285,7 @@ def where_report(w, days, ko):
             n, med, rows = w["start"]
             given = [(k, v) for k, v in rows if k in area.S_GIVEN]
             lines.append(f"  시작할 때부터 실리는 것: 세션 {n}개는 첫 호출이 {med:,.0f}토큰으로 시작한다(중앙값). 호출마다 다시 읽히므로, 그 글이 없었다면"
-                         " 그 세션들이 이만큼 덜 읽었다(계산). 압축 뒤 호출까지 쳐서, 다 더하면 위의 '고정 시작 맥락'보다 크다")
+                         " 그 세션들이 이만큼 덜 읽었다(계산). 압축 뒤 호출까지 쳐서, 다 더하면 순위의 '고정 시작 맥락'보다 클 수 있다. 에이전트·도구 목록에는 기본 제공 항목도 섞여 있다")
             lines += [f"    - {label.get(k, k)} {pct1(v)}" for k, v in rows if k not in area.S_GIVEN]
             if given:
                 lines.append("    Claude Code가 넣는 것(내가 고르는 내용이 아니다)")
@@ -303,7 +303,7 @@ def where_report(w, days, ko):
         lines += ["", "가정",
                   "  - 어림이다. 맥락이 늘어난 만큼을 바로 앞 호출의 몫으로 돌린다 — 도구 결과에 그 사이 사람 글·훅 주입이 섞인다.",
                   "  - 시작 맥락의 출처별 크기는 기록된 글을 글자 수로 어림한 토큰이다(ASCII 글자 2.8자에 1토큰, 그 밖 글자(한글 등) 1자에 2토큰 — 한 사람 기록의 합계에 맞춘 계수라"
-                  " 출처 하나하나의 정확도는 모른다). 훅 글과 못 가른 것은 첫 압축 전까지만, 나머지는 세션 내내 맥락에 남는다고 친다.",
+                  " 출처 하나하나의 정확도는 모른다). 첫 요청에 붙은 훅 글과 못 가른 것은 첫 압축 전까지만, 나머지는 세션 내내 맥락에 남는다고 친다.",
                   "  - 그 글이 없었다면 AI가 더 찾아 읽었을 수 있다. 그 몫은 치지 않았다.",
                   "  - 호출마다 맥락 크기를 더한 값은 한도 사용에 가까운 값이지 한도 그 자체가 아니다. 출력 토큰과 모델별 무게는 뺐다.",
                   "  - 서브에이전트는 주 대화와 다른 모델로 돌 수 있어 한도에서의 무게가 같지 않을 수 있다.",
@@ -319,8 +319,8 @@ def where_report(w, days, ko):
             given = [(k, v) for k, v in rows if k in area.S_GIVEN]
             lines.append(f"  Carried from the start: in {n} session{'' if n == 1 else 's'} the first call already holds {med:,.0f} tokens "
                          "(median). It is read again on every call, so without that text those sessions would have read this much less "
-                         "(calculated). Calls after a compaction count too, so the lines add up to more than the fixed starting "
-                         "context above")
+                         "(calculated). Calls after a compaction count too, so the lines can add up to more than the fixed starting "
+                         "context in the ranking. The agent and tool lists include built-in entries")
             lines += [f"    - {label.get(k, k)} {pct1(v)}" for k, v in rows if k not in area.S_GIVEN]
             if given:
                 lines.append("    Put in by Claude Code (not yours to choose)")
@@ -342,7 +342,7 @@ def where_report(w, days, ko):
                   "  - An estimate. Context growth is put down to the call just before it, so a tool result is mixed with any "
                   "message or hook text that came in between.",
                   "  - The sources of the starting context are sized from the recorded text by character count (2.8 ASCII characters to a "
-                  "token, 2 tokens to any other character: fitted to the totals of one person's records, so the accuracy of a single source is unknown). Hook text and "
+                  "token, 2 tokens to any other character: fitted to the totals of one person's records, so the accuracy of a single source is unknown). Hook text on the first request and "
                   "the rest are counted up to the first compaction, everything else is assumed to stay in the context all session.",
                   "  - Without that text the agent might have read more to find things out. That is not counted.",
                   "  - The sum of context sizes is close to limit use, not the limit itself. Output tokens and per-model weights "

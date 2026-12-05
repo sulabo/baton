@@ -131,6 +131,7 @@ class StartPartsTest(unittest.TestCase):
             self.att(type="mcp_instructions_delta", addedBlocks=["c" * 100]),
             self.att(type="deferred_tools_delta", addedLines=["d" * 50], surfacedDefinitions="d" * 48),  # 50 + JSON 따옴표 포함 50
             self.att(type="hook_additional_context", content=["e" * 100]),
+            self.att(type="hook_additional_context", hookEvent="SessionStart", content="f" * 100),
             self.att(type="hook_success", stdout="x" * 9999),                                     # 맥락에 안 들어가는 기록
             {"type": "api-request-shape", "shape": {"system": "y" * 98, "tools": [{"name": "mcp__x__y"}, {"name": "Read"}]}},
             {"type": "api-request-shape", "shape": {"system": "z" * 9999, "tools": []}},          # 첫 요청 것만 센다
@@ -142,7 +143,7 @@ class StartPartsTest(unittest.TestCase):
         ])
         got = area.start_parts(p, 2000)
         self.assertAlmostEqual(got[area.S_SKILL], 720); self.assertAlmostEqual(got[area.S_INST], 200)
-        for k in (area.S_MEM, area.S_AGENT, area.S_MCP, area.S_TOOLS, area.S_HOOK, area.S_SYS):
+        for k in (area.S_MEM, area.S_AGENT, area.S_MCP, area.S_TOOLS, area.S_HOOK, area.S_HOOK1, area.S_SYS):
             self.assertAlmostEqual(got[k], 36, msg=k)
         self.assertGreater(got[area.S_MCPTOOL], got[area.S_BUILTIN])
         self.assertAlmostEqual(sum(got.values()), 2000)
