@@ -177,12 +177,28 @@ class PlanTest(RepoCase):
 
     def test_ranges_and_lists_are_left_to_a_person(self):
         # 리뷰 4: `g.md:3-5`의 첫 수만 밀면 끝이 안 맞고, 범위 안이 바뀐 것도 못 본다
-        for body in ("- `docs/g.md:3-5`", "- `docs/g.md:3,5`", "- `docs/g.md:3~5`", "- `docs/g.md:3..5`", "- docs/g.md:3, 5"):
+        for body in ("- `docs/g.md:3-5`", "- `docs/g.md:3,5`", "- `docs/g.md:3~5`", "- `docs/g.md:3..5`", "- docs/g.md:3-5"):
             self.write("concepts/src/세이브.md", note(self.base, body)); self.commit("note")
             self.write("docs/g.md", "새\n" + self.read("docs/g.md")); self.commit("doc")
             report, writes, count = self.plan()
             self.assertEqual(count["사람 몫"], 1, body)
             self.assertIn("docs/g.md:3 (줄 확인 필요)", writes["src/세이브.md"], body)   # 첫 수도 밀지 않는다
+
+    def test_prose_after_a_bare_reference_is_not_a_range(self):
+        # 세 번째 리뷰 1: 백틱 없는 참조 뒤의 쉼표+글·띄운 줄표·다음 줄 목록을 범위로 읽어 표시를 붙였다
+        body = "- docs/g.md:2, 2026-12-05에 봄\n- docs/g.md:3 - 3단계\n- 끝은 docs/g.md:4\n- 1번 항목"
+        self.write("concepts/src/세이브.md", note(self.base, body)); self.commit("note")
+        self.write("docs/g.md", "새\n" + self.read("docs/g.md")); self.commit("doc")
+        report, writes, count = self.plan()
+        self.assertEqual(count["참조 옮김"], 1)
+        text = writes["src/세이브.md"]
+        self.assertNotIn("줄 확인 필요", text)
+        for moved in ("docs/g.md:3, 2026", "docs/g.md:4 - 3단계", "docs/g.md:5\n"):
+            self.assertIn(moved, text)
+
+    def test_the_mark_written_as_prose_does_not_fail_the_check(self):
+        self.write("concepts/src/세이브.md", note(self.base, "- 도구는 바뀐 참조 뒤에 (줄 확인 필요)를 붙인다.")); self.commit("note")
+        self.assertEqual(notes.check(notes.read_dir(os.path.join(self.root, "concepts"))), [])
 
     def test_file_git_calls_binary_is_still_read_as_text(self):
         # 리뷰 5: `*.md -diff`면 조각이 안 나와 밀린 참조가 '그대로'로 보였다

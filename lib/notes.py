@@ -468,8 +468,9 @@ def check(notes, private_terms=()):
             for t in LINK.findall(re.sub(r"`[^`]*`", "", line)):
                 if nfc(t.strip()).casefold() not in names:
                     out.append("%s: [[%s]] 노트가 없다" % (path, t.strip()))
-        if MARK_LINE in text:
-            out.append("%s: '%s' 표시가 %d곳 남았다 — 그 줄 참조를 맞게 고치고 표시를 지운다" % (path, MARK_LINE.strip(), text.count(MARK_LINE)))
+        marks = len(re.findall(r":[0-9]+`?" + re.escape(MARK_LINE), text))   # 참조 바로 뒤의 표시만 — 표시를 설명하는 글은 아니다
+        if marks:
+            out.append("%s: '%s' 표시가 %d곳 남았다 — 그 줄 참조를 맞게 고치고 표시를 지운다" % (path, MARK_LINE.strip(), marks))
         kinds = handoff_check.leaks(text, private_terms)
         if kinds:
             out.append("%s: %s로 보이는 것이 있다(값은 출력하지 않는다)" % (path, "·".join(kinds)))
