@@ -184,8 +184,9 @@ class CostCheckTest(unittest.TestCase):
         self.assertIn("could not be counted", en); self.assertIn("never leave this computer", en)
         self.assertNotIn("$", en)
 
-    def tool_session(self, calls, subagent=None, on=TODAY - timedelta(days=1), before=()):
-        """calls: [(맥락, [(도구, 입력), …]), …]. subagent: 그 세션이 부른 서브에이전트의 호출 맥락 목록."""
+    def tool_session(self, calls, subagent=None, on=TODAY - timedelta(days=1), before=(), between=None):
+        """calls: [(맥락, [(도구, 입력), …]), …]. subagent: 그 세션이 부른 서브에이전트의 호출 맥락 목록.
+        between: {호출 번호: 그 호출 바로 뒤에 올 기록 줄들}. 도구 호출의 id는 "t<세션>-<호출>-<도구 순번>"."""
         self.n += 1
         base = os.path.join(self.home, ".claude", "projects", "-Users-x-repo", f"t{self.n}")
         os.makedirs(os.path.dirname(base), exist_ok=True)
@@ -193,9 +194,11 @@ class CostCheckTest(unittest.TestCase):
         line = lambda mid, c, tools, side=False: {
             "type": "assistant", "isSidechain": side, "message": {
                 "id": mid, "model": "claude-x", "usage": {"input_tokens": c},
-                "content": [{"type": "tool_use", "name": n, "input": i} for n, i in tools]}}
+                "content": [{"type": "tool_use", "id": f"{mid}-{k}", "name": n, "input": i} for k, (n, i) in enumerate(tools)]}}
         rows = [{"type": "user", "timestamp": start, "cwd": "/Users/x/repo", "entrypoint": "cli", "message": {"content": "고쳐줘"}}]
-        rows += list(before) + [line(f"t{self.n}-{i}", c, tools) for i, (c, tools) in enumerate(calls)]
+        rows += list(before)
+        for i, (c, tools) in enumerate(calls):
+            rows += [line(f"t{self.n}-{i}", c, tools)] + list((between or {}).get(i, ()))
         with open(base + ".jsonl", "w", encoding="utf-8") as f:
             f.write("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n")
         if subagent:
@@ -218,17 +221,43 @@ class CostCheckTest(unittest.TestCase):
         self.assertEqual(w["subs"], (1, 0.5, 2000, 3))
         self.assertEqual((w["reads"], w["rereads"], w["partial"]), (2, 1, 1))
         ko = cost_check.where_report(w, 30, ko=True)
-        for s in ("한도가 어디서 쌓이나", "1. 실행 출력(테스트·git·빌드) 58%", "2. 고정 시작 맥락", "3. 탐색(읽기·검색) 16%",
+        for s in ("한도가 어디서 쌓이나", "1. 실행(명령을 쓰고 출력을 받는 호출) 58%", "2. 고정 시작 맥락", "3. 탐색(읽기·검색) 16%",
                   "1개가 주 대화의 50%만큼", "2,000토큰을 안고 시작해 3번", "Read 2번 중 1번(50%)", "그중 1번은 범위를 정한 읽기",
                   "어림이다", "이 컴퓨터 밖으로 나가지 않는다"):
             self.assertIn(s, ko)
         en = cost_check.where_report(w, 30, ko=False)
-        for s in ("where your limit goes", "1. command output (tests, git, builds) 58%", "3. exploring (reading and searching) 16%",
+        for s in ("where your limit goes", "1. running commands (writing them and reading the output) 58%", "3. exploring (reading and searching) 16%",
                   "1 of them used another 50%", "1 of 2 Read calls (50%)", "An estimate", "never leave this computer"):
             self.assertIn(s, en)
         for text in (ko, en):  # 비용 보고의 줄은 섞이지 않는다
             self.assertNotIn("$", text); self.assertNotIn("공유용", text); self.assertNotIn("To share", text)
             self.assertNotIn(area.SHRINK, text)
+
+    def test_where_splits_what_the_command_calls_added(self):
+        result = {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": f"t{self.n + 1}-0-0", "content": "r" * 1000}]}}
+        self.tool_session([(1000, [("Bash", {"command": "cd x && rtk git push"})]), (2000, []), (2000, [])], between={0: [result]})
+        w = cost_check.where(today=TODAY)
+        n, rows, kinds, nk = w["run"]
+        self.assertEqual((n, nk), (1, 1))
+        self.assertEqual([k for k, _ in rows], [area.R_OUT, area.R_REST])  # 0인 내역은 빼고, 못 가른 것은 맨 끝
+        self.assertAlmostEqual(rows[0][1], 0.144)  # 출력 360토큰 × 남은 호출 2 ÷ 맥락 합 5000
+        self.assertAlmostEqual(sum(v for _, v in rows), 0.4)  # 늘어난 1000 × 2 ÷ 5000 — 순위의 실행 몫과 같다
+        self.assertAlmostEqual(dict(w["top"])[area.RUN], 0.4)
+        self.assertEqual(kinds[0][0], "git push"); self.assertAlmostEqual(kinds[0][1], 0.144)
+        ko = cost_check.where_report(w, 30, ko=True)
+        for s in ("실행 호출 안을 보면", "세션 1개에서", "- 명령 출력 14.4%", "- 못 가른 것 25.6%", "종류 1개 중", "git push 14.4%", "줄어든 뒤의 크기", "다른 도구가 섞였으면"):
+            self.assertIn(s, ko)
+        en = cost_check.where_report(w, 30, ko=False)
+        for s in ("Inside the command calls", "in 1 session, split", "- command output 14.4%", "- not separated 25.6%", "of 1 kind,", "git push 14.4%",
+                  "the size after trimming", "mixed in other tools"):
+            self.assertIn(s, en)
+
+    def test_where_without_command_calls_leaves_that_block_out(self):
+        self.tool_session([(1000, []), (3000, [])])
+        w = cost_check.where(today=TODAY)
+        self.assertIsNone(w["run"])
+        self.assertNotIn("실행 호출 안을 보면", cost_check.where_report(w, 30, ko=True))
+        self.assertNotIn("Inside the command calls", cost_check.where_report(w, 30, ko=False))
 
     def test_where_splits_the_starting_context_by_source(self):
         att = lambda **a: {"type": "attachment", "attachment": a}
@@ -303,7 +332,7 @@ class CostCheckTest(unittest.TestCase):
         self.assertEqual([k for k, _ in w["top"]], [area.RUN, area.EXPLORE, area.START])
         self.assertNotIn("4.", cost_check.where_report(w, 30, ko=False))
         every = {v for k, v in vars(area).items() if k.isupper() and isinstance(v, str)} - {area.SHRINK}
-        self.assertEqual(len(every), 22)  # 범주 10 + 시작 맥락 출처 12
+        self.assertEqual(len(every), 27)  # 범주 10 + 시작 맥락 출처 12 + 실행 호출 내역 5
         self.assertLessEqual(every, set(cost_check.where_labels(False)))
 
     def test_where_with_sessions_but_no_token_counts_says_could_not_count(self):

@@ -8,7 +8,7 @@
 근사: 맥락이 늘어난 만큼을 직전 호출의 몫으로 돌린다(도구 결과와 그 사이 사람 글·훅 주입이 섞인다).
 맥락이 압축 없이 줄어든 만큼은 "맥락이 줄어든 만큼"에 음수로 적어, 몫을 다 더하면 본선 맥락 합과 같다.
 """
-import argparse, collections, glob, json, os, statistics, sys
+import argparse, collections, glob, json, os, re, statistics, sys
 from datetime import date
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -182,6 +182,96 @@ def start_parts(path, first):
     out = {k: v * scale for k, v in got.items() if v}
     out[S_REST] = max(0, first - sum(out.values()))
     return out
+
+
+R_OUT, R_CMD, R_SAY, R_IN, R_REST = ("명령 출력", "AI가 쓴 명령문(스크립트 포함)", "AI가 쓴 그 밖의 글(생각·답글)", "끼어든 글(훅·사람 글)",
+                                     "못 가른 것")
+_LEAD = re.compile(r"""^\s*(cd\s+("[^"]*"|'[^']*'|\S+)\s*(&&|;|\n)|(source|\.)\s+\S+\s*(&&|;|\n)|\#[^\n]*(\n|$)|\(
+                       |(export\s+)?[A-Za-z_]\w*=("[^"]*"|'[^']*'|\$\([^)]*\)|\S*)\s*(&&|;|\n)?|rtk\s+(proxy\s+)?|env\s|(lockf|timeout)\s+\S+\s)\s*""", re.X)
+
+
+def command_kind(cmd):
+    """명령 줄의 종류: 앞의 cd·변수 대입·주석·rtk·env·timeout 따위를 떼고 남은 첫 낱말(git·gh·npm·npx는 둘째 낱말까지).
+    ponytail: 줄의 첫 명령만 본다 — `a && b | c`의 출력은 모두 a의 몫이 되고, `for … do …`는 "for"로 묶인다. 나누려면 셸 문법을 읽어야 한다."""
+    c = str(cmd)
+    for _ in range(8):
+        c, n = _LEAD.subn("", c, count=1)
+        if not n: break
+    w = [x for x in (x.strip('();') for x in c.split()[:2]) if x]
+    if not w: return "?"
+    if w[0] in ("git", "gh", "npm", "npx") and len(w) > 1 and w[1][:1].isalpha(): return " ".join(w)
+    return "python" if w[0].startswith("python") else os.path.basename(w[0])[:20] or "?"
+
+
+def _text(c):
+    """메시지 content(문자열이나 블록 목록)의 글. tool_result 안쪽 글도 편다."""
+    if isinstance(c, str): return c
+    return "\n".join(str(b.get("text") or "") if b.get("type") == "text" else _text(b.get("content")) if b.get("type") == "tool_result" else ""
+                     for b in (c if isinstance(c, list) else []) if isinstance(b, dict))
+
+
+def run_parts(path, rows):
+    """실행 범주(RUN) 호출이 늘린 맥락을 내역별로 나눈다: ({내역: 면적}, {명령 종류: 그 Bash 명령 출력의 면적}). 내역을 다 더하면 breakdown의
+    area[RUN]과 같다. rows는 ec.calls(path). 기록을 못 읽거나 호출 순서가 rows와 안 맞으면 None(0이 아니라 못 나눈 것).
+    명령 출력 = 그 호출의 tool_result 글, AI가 쓴 글 = 그 호출의 출력 토큰(기록된 값) — 그중 도구 입력 글만큼이 명령문, 나머지가 그 밖의 글,
+    끼어든 글 = 다음 호출 전에 온 사람 글(user 줄, 대기하다 들어온 queued_command)과 훅이 넣은 글(hook_additional_context) — 그 밖의
+    첨부(훅 오류 글, 파일이 바뀌었다는 알림 등)는 세지 않아 "못 가른 것"에 남는다. 글은 rough_tokens로 어림한다.
+    같은 호출에 Bash 말고 다른 도구가 섞였으면 그 입력·결과도 명령문·명령 출력에 든다(명령 종류에는 Bash 것만).
+    센 합이 늘어난 맥락보다 크면 비율대로 줄이고, 모자라면 "못 가른 것"에 둔다."""
+    order, at, ids = [], {}, {}
+    try:
+        with open(path, encoding="utf-8", errors="ignore") as fh:
+            cur = None
+            for ln in fh:
+                try: d = json.loads(ln)
+                except json.JSONDecodeError: continue
+                if not isinstance(d, dict) or d.get("isSidechain"): continue
+                m = usage_week.obj(d.get("message")); content = m.get("content"); blocks = content if isinstance(content, list) else []
+                if d.get("type") == "assistant":
+                    if m.get("model") == "<synthetic>": continue
+                    cur = m.get("id") or d.get("uuid")
+                    if cur not in at:
+                        order.append(cur); at[cur] = {"out": 0, "cmd": 0, "in": 0, "res": []}
+                    e = at[cur]
+                    e["out"] = max(e["out"], usage_week.tokens(usage_week.obj(m.get("usage")).get("output_tokens")))
+                    for b in blocks:
+                        if isinstance(b, dict) and b.get("type") == "tool_use":
+                            e["cmd"] += rough_tokens(json.dumps(b.get("input"), ensure_ascii=False))
+                            if isinstance(b.get("id"), str):
+                                ids[b["id"]] = (cur, command_kind(usage_week.obj(b.get("input")).get("command", "")) if b.get("name") == "Bash" else None)
+                elif cur is None:
+                    continue
+                elif d.get("type") == "user":
+                    if isinstance(content, str): at[cur]["in"] += rough_tokens(content)
+                    for b in blocks:
+                        if not isinstance(b, dict): continue
+                        if b.get("type") == "text": at[cur]["in"] += rough_tokens(str(b.get("text") or ""))
+                        elif b.get("type") == "tool_result" and isinstance(b.get("tool_use_id"), str) and b["tool_use_id"] in ids:
+                            mid, kind = ids[b["tool_use_id"]]
+                            at[mid]["res"].append((kind, rough_tokens(_text(b.get("content")))))
+                elif d.get("type") == "attachment":
+                    a = usage_week.obj(d.get("attachment"))
+                    if a.get("type") == "hook_additional_context":
+                        c = a.get("content"); at[cur]["in"] += rough_tokens("\n".join(map(str, c)) if isinstance(c, list) else str(c or ""))
+                    elif a.get("type") == "queued_command":
+                        at[cur]["in"] += rough_tokens(_text(a.get("prompt")))
+    except OSError:
+        return None
+    if len(order) != len(rows):
+        return None
+    parts, kinds = collections.Counter(), collections.Counter()
+    for a, b in segments([c for c, _ in rows]):
+        for i in range(a, b - 1):
+            if category(rows[i][1]) != RUN: continue
+            d, left, e = max(0, rows[i + 1][0] - rows[i][0]), b - i - 1, at[order[i]]
+            cmd = min(e["cmd"], e["out"]); res = sum(v for _, v in e["res"])
+            got = {R_OUT: res, R_CMD: cmd, R_SAY: e["out"] - cmd, R_IN: e["in"]}
+            total = sum(got.values()); scale = min(1, d / total) if total else 0
+            for k, v in got.items(): parts[k] += v * scale * left
+            parts[R_REST] += max(0, d - total) * left
+            for k, v in e["res"]:
+                if k is not None: kinds[k] += v * scale * left
+    return parts, kinds
 
 
 def sub_report(subs, main_total):
