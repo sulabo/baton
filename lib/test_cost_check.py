@@ -184,7 +184,7 @@ class CostCheckTest(unittest.TestCase):
         self.assertIn("could not be counted", en); self.assertIn("never leave this computer", en)
         self.assertNotIn("$", en)
 
-    def tool_session(self, calls, subagent=None, on=TODAY - timedelta(days=1)):
+    def tool_session(self, calls, subagent=None, on=TODAY - timedelta(days=1), before=()):
         """calls: [(맥락, [(도구, 입력), …]), …]. subagent: 그 세션이 부른 서브에이전트의 호출 맥락 목록."""
         self.n += 1
         base = os.path.join(self.home, ".claude", "projects", "-Users-x-repo", f"t{self.n}")
@@ -195,7 +195,7 @@ class CostCheckTest(unittest.TestCase):
                 "id": mid, "model": "claude-x", "usage": {"input_tokens": c},
                 "content": [{"type": "tool_use", "name": n, "input": i} for n, i in tools]}}
         rows = [{"type": "user", "timestamp": start, "cwd": "/Users/x/repo", "entrypoint": "cli", "message": {"content": "고쳐줘"}}]
-        rows += [line(f"t{self.n}-{i}", c, tools) for i, (c, tools) in enumerate(calls)]
+        rows += list(before) + [line(f"t{self.n}-{i}", c, tools) for i, (c, tools) in enumerate(calls)]
         with open(base + ".jsonl", "w", encoding="utf-8") as f:
             f.write("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n")
         if subagent:
@@ -230,6 +230,54 @@ class CostCheckTest(unittest.TestCase):
             self.assertNotIn("$", text); self.assertNotIn("공유용", text); self.assertNotIn("To share", text)
             self.assertNotIn(area.SHRINK, text)
 
+    def test_where_splits_the_starting_context_by_source(self):
+        att = lambda **a: {"type": "attachment", "attachment": a}
+        self.tool_session([(1000, []), (3000, [])], before=[
+            att(type="skill_listing", content="s" * 1000),                              # 360토큰 × 호출 2 ÷ 맥락 합 4000 = 18%
+            att(type="instructions", files=[{"type": "Project", "content": "가" * 100}]),  # 200 × 2 ÷ 4000 = 10%
+            {"type": "api-request-shape", "shape": {"system": "y" * 98, "tools": ["t" * 98]}}])  # 36 × 2 ÷ 4000 = 1.8%씩
+        self.tool_session([(500, []), (500, [])])  # 출처 기록이 없는 세션은 분모에서도 빠진다
+        w = cost_check.where(today=TODAY)
+        n, med, rows = w["start"]
+        self.assertEqual((n, med), (1, 1000))
+        self.assertEqual([k for k, _ in rows], [area.S_SKILL, area.S_INST, area.S_SYS, area.S_BUILTIN, area.S_REST])  # 큰 순서, 못 가른 것은 맨 끝
+        ko = cost_check.where_report(w, 30, ko=True)
+        self.assertLess(ko.index("- 그 밖"), ko.index("Claude Code가 넣는 것")); self.assertLess(ko.index("Claude Code가 넣는 것"), ko.index("- 시스템 지침"))
+        self.assertLess(ko.index("Claude Code가 넣는 것"), ko.index("- 기본 도구 정의 1.8%"))
+        self.assertAlmostEqual(rows[0][1], 0.18); self.assertAlmostEqual(rows[1][1], 0.10)
+        self.assertAlmostEqual(sum(v for _, v in rows), 0.5)  # 시작 맥락 1000 × 2 ÷ 4000
+        ko = cost_check.where_report(w, 30, ko=True)
+        for s in ("세션 1개는 첫 호출이 1,000토큰으로 시작", "- 스킬 목록 18.0%", "- 지침 파일(CLAUDE.md 등) 10.0%", "- 시스템 지침 1.8%",
+                  "- 그 밖(첫 요청 등 기록에서 못 가른 것) 18.4%", "글자 수로 어림한 토큰"):
+            self.assertIn(s, ko)
+        en = cost_check.where_report(w, 30, ko=False)
+        for s in ("in 1 session the first call already holds 1,000 tokens", "Put in by Claude Code", "- skill list 18.0%", "- instruction files (CLAUDE.md and the like) 10.0%",
+                  "- system prompt 1.8%", "- the rest (the first request", "by character count"):
+            self.assertIn(s, en)
+
+    def test_where_start_sources_count_calls_after_a_compaction_but_hook_text_only_before(self):
+        att = lambda **a: {"type": "attachment", "attachment": a}
+        before = [att(type="instructions", files=[{"type": "User", "content": "i" * 1000}]),  # 360토큰, 스킬 목록 기록은 없다
+                  att(type="hook_additional_context", content="h" * 500),                    # 180토큰, 첫 요청에 붙은 훅 글
+                  att(type="hook_additional_context", hookEvent="SessionStart", content="s" * 100)]  # 36토큰, 압축 뒤 다시 붙는다
+        self.tool_session([(1000, []), (2000, []), (900, []), (1100, [])], before=before)     # 세 번째 호출에서 압축, 맥락 합 5000
+        self.tool_session([(3000, []), (3000, [])], before=before)                            # 맥락 합 6000
+        self.tool_session([(8000, []), (8000, [])], before=before)                            # 맥락 합 16000
+        n, med, rows = cost_check.where(today=TODAY)["start"]
+        self.assertEqual((n, med), (3, 3000))  # 1000·3000·8000의 중앙값(평균은 4000)
+        got = dict(rows)
+        self.assertAlmostEqual(got[area.S_INST], 360 * (4 + 2 + 2) / 27000)   # 압축 뒤 호출까지
+        self.assertAlmostEqual(got[area.S_HOOK], 36 * (4 + 2 + 2) / 27000)
+        self.assertAlmostEqual(got[area.S_HOOK1], 180 * (2 + 2 + 2) / 27000)  # 첫 압축 전 호출만
+        self.assertIn("in 3 sessions", cost_check.where_report(cost_check.where(today=TODAY), 30, ko=False))
+
+    def test_where_without_a_record_of_sources_says_it_could_not_split(self):
+        self.tool_session([(1000, []), (3000, [])])
+        w = cost_check.where(today=TODAY)
+        self.assertIsNone(w["start"])
+        self.assertIn("나누지 못했다(없다는 뜻이 아니다)", cost_check.where_report(w, 30, ko=True))
+        self.assertIn("could not be split", cost_check.where_report(w, 30, ko=False))
+
     def test_where_without_subagents_or_sessions_says_so_not_zero(self):
         w = cost_check.where(today=TODAY)
         self.assertEqual((w["seen"], w["counted"], w["top"], w["subs"]), (0, 0, [], None))
@@ -255,7 +303,7 @@ class CostCheckTest(unittest.TestCase):
         self.assertEqual([k for k, _ in w["top"]], [area.RUN, area.EXPLORE, area.START])
         self.assertNotIn("4.", cost_check.where_report(w, 30, ko=False))
         every = {v for k, v in vars(area).items() if k.isupper() and isinstance(v, str)} - {area.SHRINK}
-        self.assertEqual(len(every), 10)
+        self.assertEqual(len(every), 22)  # 범주 10 + 시작 맥락 출처 12
         self.assertLessEqual(every, set(cost_check.where_labels(False)))
 
     def test_where_with_sessions_but_no_token_counts_says_could_not_count(self):
