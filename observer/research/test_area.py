@@ -129,12 +129,13 @@ class StartPartsTest(unittest.TestCase):
                                                  {"type": "AutoMem", "content": "m" * 100}, "깨진 것"]),  # 36
             self.att(type="agent_listing_delta", addedLines=["a" * 50, "b" * 49]),                # 100자(줄바꿈 포함) = 36
             self.att(type="mcp_instructions_delta", addedBlocks=["c" * 100]),
-            self.att(type="deferred_tools_delta", addedLines=["d" * 100]),
+            self.att(type="deferred_tools_delta", addedLines=["d" * 50], surfacedDefinitions="d" * 48),  # 50 + JSON 따옴표 포함 50
             self.att(type="hook_additional_context", content=["e" * 100]),
             self.att(type="hook_success", stdout="x" * 9999),                                     # 맥락에 안 들어가는 기록
             {"type": "api-request-shape", "shape": {"system": "y" * 98, "tools": [{"name": "mcp__x__y"}, {"name": "Read"}]}},
             {"type": "api-request-shape", "shape": {"system": "z" * 9999, "tools": []}},          # 첫 요청 것만 센다
             {"type": "assistant", "isSidechain": True, "message": {}},                            # 서브에이전트 호출은 끝이 아니다
+            {"type": "assistant", "message": {"model": "<synthetic>"}},                           # 가짜 응답도 첫 호출이 아니다
             self.att(type="skill_listing", content="s" * 1000),                                   # 360 더
             self.call,
             self.att(type="skill_listing", content="s" * 99999),                                  # 첫 호출 뒤는 안 센다
@@ -157,6 +158,11 @@ class StartPartsTest(unittest.TestCase):
         self.assertIsNone(area.start_parts(self.write([self.att(type="hook_additional_context", content="h"), self.call]), 1000))
         self.assertIsNone(area.start_parts(self.write([self.att(type="skill_listing", content="s"), self.call]), 0))
         self.assertIsNone(area.start_parts("/없는/파일.jsonl", 1000))
+        only_inst = area.start_parts(self.write([self.att(type="instructions", files=[{"content": "i" * 100}]), self.call]), 1000)
+        self.assertAlmostEqual(only_inst[area.S_INST], 36)  # 둘 중 하나만 있어도 나눈다
+        odd = [self.att(type="instructions", files=5), self.att(type="skill_listing", content="s" * 100),
+               {"type": "api-request-shape", "shape": {"system": None, "tools": 7}}, self.call]
+        self.assertAlmostEqual(area.start_parts(self.write(odd), 1000)[area.S_SKILL], 36)  # 모양이 어긋난 필드로 죽지 않는다
         self.assertIsNone(area.start_parts(self.write([{"type": "attachment", "attachment": "글"}, 3, self.call]), 1000))
 
 if __name__ == "__main__":

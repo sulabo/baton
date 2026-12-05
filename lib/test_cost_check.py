@@ -241,6 +241,8 @@ class CostCheckTest(unittest.TestCase):
         n, med, rows = w["start"]
         self.assertEqual((n, med), (1, 1000))
         self.assertEqual([k for k, _ in rows], [area.S_SKILL, area.S_INST, area.S_SYS, area.S_REST])  # 큰 순서, 못 가른 것은 맨 끝
+        ko = cost_check.where_report(w, 30, ko=True)
+        self.assertLess(ko.index("- 그 밖"), ko.index("Claude Code가 넣는 것")); self.assertLess(ko.index("Claude Code가 넣는 것"), ko.index("- 시스템 지침"))
         self.assertAlmostEqual(rows[0][1], 0.18); self.assertAlmostEqual(rows[1][1], 0.10)
         self.assertAlmostEqual(sum(v for _, v in rows), 0.5)  # 시작 맥락 1000 × 2 ÷ 4000
         ko = cost_check.where_report(w, 30, ko=True)
@@ -248,9 +250,23 @@ class CostCheckTest(unittest.TestCase):
                   "- 그 밖(첫 요청 등 기록에서 못 가른 것) 20.2%", "글자 수로 어림한 토큰"):
             self.assertIn(s, ko)
         en = cost_check.where_report(w, 30, ko=False)
-        for s in ("in 1 sessions the first call already holds 1,000 tokens", "- skill list 18.0%", "- instruction files (CLAUDE.md and the like) 10.0%",
+        for s in ("in 1 session the first call already holds 1,000 tokens", "Put in by Claude Code", "- skill list 18.0%", "- instruction files (CLAUDE.md and the like) 10.0%",
                   "- system prompt 1.8%", "- the rest (the first request", "by character count"):
             self.assertIn(s, en)
+
+    def test_where_start_sources_count_calls_after_a_compaction_but_hook_text_only_before(self):
+        att = lambda **a: {"type": "attachment", "attachment": a}
+        before = [att(type="instructions", files=[{"type": "User", "content": "i" * 1000}]),  # 360토큰, 스킬 목록 기록은 없다
+                  att(type="hook_additional_context", content="h" * 500)]                    # 180토큰
+        self.tool_session([(1000, []), (2000, []), (900, []), (1100, [])], before=before)     # 세 번째 호출에서 압축, 맥락 합 5000
+        self.tool_session([(3000, []), (3000, [])], before=before)                            # 맥락 합 6000
+        self.tool_session([(5000, []), (5000, [])], before=before)                            # 맥락 합 10000
+        n, med, rows = cost_check.where(today=TODAY)["start"]
+        self.assertEqual((n, med), (3, 3000))  # 중앙값이지 평균(3000)과 구분하려면: 1000·3000·5000
+        got = dict(rows)
+        self.assertAlmostEqual(got[area.S_INST], 360 * (4 + 2 + 2) / 21000)   # 압축 뒤 호출까지
+        self.assertAlmostEqual(got[area.S_HOOK], 180 * (2 + 2 + 2) / 21000)   # 첫 압축 전 호출만
+        self.assertIn("in 3 sessions", cost_check.where_report(cost_check.where(today=TODAY), 30, ko=False))
 
     def test_where_without_a_record_of_sources_says_it_could_not_split(self):
         self.tool_session([(1000, []), (3000, [])])

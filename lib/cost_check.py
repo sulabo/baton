@@ -222,7 +222,8 @@ def where_labels(ko):
 def where(days=30, today=None):
     """한도가 어디서 쌓이나: {"since", "seen", "counted", "calls", "top": [(범주, 몫)], "subs": (개수, 본선 대비 몫, 시작 맥락 중앙값,
     호출 수 중앙값) 또는 None, "reads", "rereads", "partial",
-    "start": (나눈 세션 수, 시작 맥락 중앙값, [(출처, 그 세션들 맥락 합에서의 몫)]) 또는 None}. 시작 맥락 출처의 몫 = 그 출처 토큰 × 세션 호출 수. 몫 = 그 범주가 늘린 맥락 × 남은 호출 수 ÷ 본선 맥락 합(area.breakdown)."""
+    "start": (나눈 세션 수, 시작 맥락 중앙값, [(출처, 그 세션들 맥락 합에서의 몫)]) 또는 None}. 시작 맥락 출처의 몫 = 그 출처 토큰 × 세션 호출 수
+    (압축 뒤에도 다시 붙으므로 — 그래서 첫 압축 전만 세는 "고정 시작 맥락"보다 크다). 훅 글과 못 가른 것(area.S_ONCE)은 첫 압축 전 호출 수만. 몫 = 그 범주가 늘린 맥락 × 남은 호출 수 ÷ 본선 맥락 합(area.breakdown)."""
     import area, explore_cost
     since = (today or date.today()) - timedelta(days=days - 1)
     sessions, _ = usage_week.collect("*", since)
@@ -235,9 +236,10 @@ def where(days=30, today=None):
         subs += area.subagents(s["file"])
         sp = area.start_parts(s["file"], rows[0][0])
         if sp:
+            a0, b0 = area.segments([c for c, _ in rows])[0]; first_seg = b0 - a0
             st_first.append(rows[0][0]); st_total += sum(c for c, _ in rows)
             for k, v in sp.items():
-                st[k] = st.get(k, 0) + v * len(rows)
+                st[k] = st.get(k, 0) + v * (first_seg if k in area.S_ONCE else len(rows))
     shares = {}
     for p in parts:
         for k, v in p["area"].items():
@@ -253,6 +255,7 @@ def where(days=30, today=None):
 
 
 def where_report(w, days, ko):
+    import area  # where_labels와 같은 이유로 여기서 부른다
     privacy = ("기록은 이 컴퓨터 밖으로 나가지 않는다: ~/.claude/projects의 세션 기록을 읽기만 하고, 아무것도 보내거나 저장하지 않는다."
                if ko else "Your records never leave this computer: this reads the session logs in ~/.claude/projects and "
                           "sends or saves nothing.")
@@ -280,8 +283,13 @@ def where_report(w, days, ko):
         lines += [f"    {i}. {label.get(k, k)} {pct(v)}" for i, (k, v) in enumerate(w["top"], 1)]
         if w["start"]:
             n, med, rows = w["start"]
-            lines.append(f"  시작할 때부터 실리는 것: 세션 {n}개는 첫 호출이 {med:,.0f}토큰으로 시작한다(중앙값). 호출마다 다시 읽히므로, 항목을 빼면 그 세션들이 쓴 양이 이만큼 준다(계산)")
-            lines += [f"    - {label.get(k, k)} {pct1(v)}" for k, v in rows]
+            given = [(k, v) for k, v in rows if k in area.S_GIVEN]
+            lines.append(f"  시작할 때부터 실리는 것: 세션 {n}개는 첫 호출이 {med:,.0f}토큰으로 시작한다(중앙값). 호출마다 다시 읽히므로, 그 글이 없었다면"
+                         " 그 세션들이 이만큼 덜 읽었다(계산). 압축 뒤 호출까지 쳐서, 다 더하면 위의 '고정 시작 맥락'보다 크다")
+            lines += [f"    - {label.get(k, k)} {pct1(v)}" for k, v in rows if k not in area.S_GIVEN]
+            if given:
+                lines.append("    Claude Code가 넣는 것(내가 고르는 내용이 아니다)")
+                lines += [f"    - {label.get(k, k)} {pct1(v)}" for k, v in given]
         else:
             lines.append("  시작할 때부터 실리는 것: 출처별 기록이 있는 세션이 없어 나누지 못했다(없다는 뜻이 아니다).")
         if w["subs"]:
@@ -294,8 +302,9 @@ def where_report(w, days, ko):
                          f" — 그중 {w['partial']:,}번은 범위를 정한 읽기라 나눠 읽은 것일 수 있다.")
         lines += ["", "가정",
                   "  - 어림이다. 맥락이 늘어난 만큼을 바로 앞 호출의 몫으로 돌린다 — 도구 결과에 그 사이 사람 글·훅 주입이 섞인다.",
-                  "  - 시작 맥락의 출처별 크기는 기록된 글을 글자 수로 어림한 토큰이다(영문 2.8자에 1토큰, 한글 1자에 2토큰 — 한 사람 기록에 맞춘 계수). 세션 내내 맥락에 남는다고 친다."
-                  " 시스템 지침과 기본 도구 정의는 Claude Code가 넣는 것이라 사용자가 뺄 수 없다.",
+                  "  - 시작 맥락의 출처별 크기는 기록된 글을 글자 수로 어림한 토큰이다(ASCII 글자 2.8자에 1토큰, 그 밖 글자(한글 등) 1자에 2토큰 — 한 사람 기록의 합계에 맞춘 계수라"
+                  " 출처 하나하나의 정확도는 모른다). 훅 글과 못 가른 것은 첫 압축 전까지만, 나머지는 세션 내내 맥락에 남는다고 친다.",
+                  "  - 그 글이 없었다면 AI가 더 찾아 읽었을 수 있다. 그 몫은 치지 않았다.",
                   "  - 호출마다 맥락 크기를 더한 값은 한도 사용에 가까운 값이지 한도 그 자체가 아니다. 출력 토큰과 모델별 무게는 뺐다.",
                   "  - 서브에이전트는 주 대화와 다른 모델로 돌 수 있어 한도에서의 무게가 같지 않을 수 있다.",
                   "  - 임시 폴더(/tmp 등)나 .data/ 아래에서 연 세션, claude -p·SDK 실행, Codex 세션은 빠진다.",
@@ -307,9 +316,15 @@ def where_report(w, days, ko):
         lines += [f"    {i}. {label.get(k, k)} {pct(v)}" for i, (k, v) in enumerate(w["top"], 1)]
         if w["start"]:
             n, med, rows = w["start"]
-            lines.append(f"  Carried from the start: in {n} sessions the first call already holds {med:,.0f} tokens (median). It is read "
-                         "again on every call, so taking a part out cuts what those sessions used by this much (calculated)")
-            lines += [f"    - {label.get(k, k)} {pct1(v)}" for k, v in rows]
+            given = [(k, v) for k, v in rows if k in area.S_GIVEN]
+            lines.append(f"  Carried from the start: in {n} session{'' if n == 1 else 's'} the first call already holds {med:,.0f} tokens "
+                         "(median). It is read again on every call, so without that text those sessions would have read this much less "
+                         "(calculated). Calls after a compaction count too, so the lines add up to more than the fixed starting "
+                         "context above")
+            lines += [f"    - {label.get(k, k)} {pct1(v)}" for k, v in rows if k not in area.S_GIVEN]
+            if given:
+                lines.append("    Put in by Claude Code (not yours to choose)")
+                lines += [f"    - {label.get(k, k)} {pct1(v)}" for k, v in given]
         else:
             lines.append("  Carried from the start: no session kept a record of its sources, so it could not be split "
                          "(that does not mean there is nothing).")
@@ -327,8 +342,9 @@ def where_report(w, days, ko):
                   "  - An estimate. Context growth is put down to the call just before it, so a tool result is mixed with any "
                   "message or hook text that came in between.",
                   "  - The sources of the starting context are sized from the recorded text by character count (2.8 ASCII characters to a "
-                  "token, 2 tokens to any other character: fitted on one person's records) and assumed to stay in the context all session. The system prompt and the "
-                  "built-in tool definitions come from Claude Code and are not yours to take out.",
+                  "token, 2 tokens to any other character: fitted to the totals of one person's records, so the accuracy of a single source is unknown). Hook text and "
+                  "the rest are counted up to the first compaction, everything else is assumed to stay in the context all session.",
+                  "  - Without that text the agent might have read more to find things out. That is not counted.",
                   "  - The sum of context sizes is close to limit use, not the limit itself. Output tokens and per-model weights "
                   "are left out.",
                   "  - Subagents may run on a different model, so they may not weigh the same against your limit.",

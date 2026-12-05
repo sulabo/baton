@@ -122,12 +122,16 @@ S_INST, S_MEM, S_SKILL, S_AGENT, S_MCP, S_TOOLS, S_HOOK, S_REST = ("지침 파�
                                                                    "MCP 서버 안내", "나중에 불러 쓰는 도구 목록", "훅이 시작할 때 넣은 글",
                                                                    "그 밖(첫 요청 등 기록에서 못 가른 것)")
 S_SYS, S_BUILTIN, S_MCPTOOL = "시스템 지침", "기본 도구 정의", "MCP 도구 정의"
+S_GIVEN = (S_SYS, S_BUILTIN)  # Claude Code가 넣는 것 — 사용자가 고르는 내용이 아니다
+S_ONCE = (S_HOOK, S_REST)  # 압축되면 요약에 흡수되고 다시 붙지 않는다 — 첫 압축 전 호출 수만 곱한다
 
 
 def rough_tokens(text):
     """글자 수 → 토큰 어림. ponytail: 토크나이저가 없어 ASCII 1자 = 0.36토큰(2.8자에 1토큰), 그 밖 글자(한글 등) 1자 = 2토큰으로 친다.
-    한 사람의 30일 기록 96개에서 첫 호출 크기에 맞춘 계수다(최소제곱 0.356·2.05, 상수항 없음 — 오차 중앙값 1.1%, 최대 17%).
-    다른 언어·다른 모델에서는 어긋날 수 있다. 정확히 하려면 토큰 세기 API가 필요하다."""
+    한 사람의 30일 기록 96개에서 출처 합이 첫 호출 크기와 같아지게 맞춘 계수다(최소제곱 0.356·2.05, 상수항 없음). 그 기록에서 합계가
+    첫 호출과 어긋난 정도가 중앙값 1.1%, 최대 17%이고, 출처 하나하나의 정확도는 모른다. 세지 않는 글(첫 요청, 환경 안내 — 첫 호출의 1~2%)이
+    계수에 녹아 있어 출처마다 조금 크게 나오고 "그 밖"은 작게 나온다. 비ASCII 글자는 표본의 3~6%뿐이라 그 계수는 1.7~2.1 사이에서 흔들린다.
+    다른 언어·다른 모델에서는 더 어긋날 수 있다. 정확히 하려면 토큰 세기 API가 필요하다."""
     asc = sum(ch < "\x80" for ch in text)
     return asc * 0.36 + (len(text) - asc) * 2
 
@@ -136,7 +140,7 @@ def _start_texts(a):
     k, join = a.get("type"), lambda v: "\n".join(str(x) for x in v) if isinstance(v, list) else str(v or "")
     if k == "instructions":
         return [(S_MEM if f.get("type") == "AutoMem" else S_INST, str(f.get("content") or ""))
-                for f in a.get("files") or [] if isinstance(f, dict)]
+                for f in (a.get("files") if isinstance(a.get("files"), list) else []) if isinstance(f, dict)]
     if k == "skill_listing": return [(S_SKILL, join(a.get("content")))]
     if k == "agent_listing_delta": return [(S_AGENT, join(a.get("addedLines")))]
     if k == "mcp_instructions_delta": return [(S_MCP, join(a.get("addedBlocks")))]
@@ -156,12 +160,14 @@ def start_parts(path, first):
                 try: d = json.loads(ln)
                 except json.JSONDecodeError: continue
                 if not isinstance(d, dict): continue
-                if d.get("type") == "assistant" and not d.get("isSidechain"): break
+                if d.get("type") == "assistant" and not d.get("isSidechain"):
+                    if usage_week.obj(d.get("message")).get("model") == "<synthetic>": continue  # ec.calls가 건너뛰는 줄 — 첫 호출이 아니다
+                    break
                 shape = d.get("shape") if d.get("type") == "api-request-shape" else None
                 if isinstance(shape, dict) and not shaped:  # 첫 요청의 것만 — 시스템 지침과 도구 정의가 그대로 적혀 있다
                     shaped = True
                     got[S_SYS] += rough_tokens(json.dumps(shape.get("system") or "", ensure_ascii=False))
-                    for t in shape.get("tools") or []:
+                    for t in shape.get("tools") if isinstance(shape.get("tools"), list) else []:
                         mcp = isinstance(t, dict) and str(t.get("name")).startswith("mcp__")
                         got[S_MCPTOOL if mcp else S_BUILTIN] += rough_tokens(json.dumps(t, ensure_ascii=False))
                 if d.get("type") == "attachment" and isinstance(d.get("attachment"), dict):
