@@ -33,7 +33,7 @@
 
 ## 1. 플러그인 구성과 스킬 이름
 
-- **메타**: 상태=중복 정본 · 확인=2026-12-05(`fc44d93`) · 파일=`.claude-plugin/plugin.json`,`.codex-plugin/plugin.json`,`.claude-plugin/marketplace.json`,`hooks/hooks.json`,`hooks/hooks.codex.json`,`skills/driftmap/SKILL.md`,`skills/baton/SKILL.md`,`skills/baton-setup/SKILL.md`,`tools/check_versions.py` · 이웃=없음 · 문서=`README.md`,`README.ko.md`,`docs/GUIDE.md`,`docs/GUIDE.ko.md`,`commands/drift.md`,`commands/baton-doctor.md`
+- **메타**: 상태=중복 정본 · 확인=2026-12-05(`600269c`) · 파일=`.claude-plugin/plugin.json`,`.codex-plugin/plugin.json`,`.claude-plugin/marketplace.json`,`hooks/hooks.json`,`hooks/hooks.codex.json`,`skills/driftmap/SKILL.md`,`skills/baton/SKILL.md`,`skills/baton-setup/SKILL.md`,`tools/check_versions.py` · 이웃=없음 · 문서=`README.md`,`README.ko.md`,`docs/GUIDE.md`,`docs/GUIDE.ko.md`,`commands/drift.md`,`commands/baton-doctor.md`
 
 - **정해진 것**: 범위는 `DECISIONS.md` 10-01 "beta v1.0 범위" — ① 1.0.0-beta 버전 표기. 11-24 "1.0.0 정식판으로 낸다", 11-30 "출시는 태그만 push한다". 스킬 이름에 대한 결정 기록은 없다.
 - **실제 동작**:
@@ -117,7 +117,7 @@
 
 ## 6. 메타 줄과 낡음 계산
 
-- **메타**: 상태=해소됨(2026-11-23) · 확인=2026-12-05(`fc44d93`) · 파일=`lib/concepts.py`,`lib/fresh.sh`,`lib/check.sh`,`lib/lib.sh`,`hooks/drift-notice.sh`,`lib/test_fresh.py`,`hooks/test_drift_notice.py` · 이웃=개념 8(전제), 개념 14(전제) · 문서=`README.md`,`README.ko.md`,`docs/GUIDE.md`,`docs/GUIDE.ko.md`,`skills/driftmap/SKILL.md`
+- **메타**: 상태=해소됨(2026-11-23) · 확인=2026-12-05(`600269c`) · 파일=`lib/concepts.py`,`lib/fresh.sh`,`lib/check.sh`,`lib/lib.sh`,`hooks/drift-notice.sh`,`lib/test_fresh.py`,`hooks/test_drift_notice.py` · 이웃=개념 8(전제), 개념 14(전제) · 문서=`README.md`,`README.ko.md`,`docs/GUIDE.md`,`docs/GUIDE.ko.md`,`skills/driftmap/SKILL.md`
 
 - **정해진 것**: 결정 기록에 따로 없다. 스킬 문서(`skills/driftmap/SKILL.md`)가 규칙의 정본 역할을 한다.
 - **실제 동작**:
@@ -131,18 +131,18 @@
   - `check.sh`의 검사는 [1]~[7] 일곱 가지다([5] '파일' 항목의 지침 파일 섞임, [6] 메타 줄 수, [7] 열린 채 끝난 코드 펜스 — `lib/check.sh:127`). 끝 줄은 `지적 총 N건`(`lib/check.sh:139`).
   - 2026-12-03(커밋 전 변경): `lib/lib.sh`의 `baton_lang_sh`(python3 없을 때의 언어)를 `promote.sh`도 같이 쓴다(설정 파일과 우선순위 절).
   - 테스트 `lib/test_fresh.py` 63개, `hooks/test_drift_notice.py` 18개 통과(2026-12-05 실행. 12-03에는 54개·18개 — #82(`734edb4`)의 문서 확인 테스트 2개와 1.3.0(`872acb6`)의 목록 읽기·`·` 공백·세 자리 번호·요약표 고르기 테스트 7개가 더해졌다. 알림 테스트는 11-24에 24개였다 — `968eb9f`가 부모 테스트 클래스를 물려받은 클래스가 부모 테스트를 한 번 더 돌리던 것을 없앴다). 2026-11-21 기록: 32개·7개였다(문서 항목 6·파서 2 추가, 리뷰 반영 8 추가, 후속 6 추가, 마지막 후속 2 추가 — 하나는 바꿈). 후속 6개(열린 펜스 경고 둘·제목 수 차이·규칙 개념 기준 소실·판정 문서 둘)와 알림 1개는 그 전 코드에서 실패했다. 처음 고칠 때 넣은 문서 항목 5개·파서 1개·이름 속 '신선' 1개는 그 전 코드에서 실패했다. 리뷰 반영으로 넣은 8개(이름 바뀐 문서·없는 문서 경로·일부 사라진 코드 경로·이력 밖 기준·공백 경로·글롭·규칙 개념의 문서 못 봄·펜스)도 리뷰 전 코드에서 모두 실패했다.
-- **설명된 곳**: `docs/GUIDE.md:161`·`docs/GUIDE.md:166`·`docs/GUIDE.md:179`, `docs/GUIDE.ko.md:120`·`docs/GUIDE.ko.md:125`·`docs/GUIDE.ko.md:138`, `skills/driftmap/SKILL.md:295`, `skills/driftmap/SKILL.md:303`, `skills/driftmap/SKILL.md:442`, `skills/driftmap/SKILL.md:209`. 스킬 문서는 2026-11-23부터 영어이고, 두 언어 메타 줄 대응표를 둔다(`skills/driftmap/SKILL.md:13`).
+- **설명된 곳**: `docs/GUIDE.md:161`·`docs/GUIDE.md:166`·`docs/GUIDE.md:179`, `docs/GUIDE.ko.md:120`·`docs/GUIDE.ko.md:125`·`docs/GUIDE.ko.md:138`, `skills/driftmap/SKILL.md:295`, `skills/driftmap/SKILL.md:304`, `skills/driftmap/SKILL.md:443`, `skills/driftmap/SKILL.md:209`. 스킬 문서는 2026-11-23부터 영어이고, 두 언어 메타 줄 대응표를 둔다(`skills/driftmap/SKILL.md:13`).
 - **어긋남** (모두 해소됨):
-  - 해소됨(2026-11-23, `4c4652a`) — `check.sh` 검사 수(2026-11-21 재확인 때 찾음). 코드는 [7](열린 채 끝난 펜스)이 더해져 일곱인데, 스킬 문서는 표와 본문 모두 "여섯 가지"라 적었다 — **낡은 문서**. 이 지도의 실제 동작 면도 "[1]~[6] 여섯"이라 적고 있었다. [7]을 더한 PR이 스킬 문서를 갱신 대상에 넣지 않은 것이다. 이제 표("Seven checks", `skills/driftmap/SKILL.md:295`)와 본문("It looks at seven things", `skills/driftmap/SKILL.md:303`)이 일곱 가지를 [7]까지 나열한다.
+  - 해소됨(2026-11-23, `4c4652a`) — `check.sh` 검사 수(2026-11-21 재확인 때 찾음). 코드는 [7](열린 채 끝난 펜스)이 더해져 일곱인데, 스킬 문서는 표와 본문 모두 "여섯 가지"라 적었다 — **낡은 문서**. 이 지도의 실제 동작 면도 "[1]~[6] 여섯"이라 적고 있었다. [7]을 더한 PR이 스킬 문서를 갱신 대상에 넣지 않은 것이다. 이제 표("Seven checks", `skills/driftmap/SKILL.md:295`)와 본문("It looks at seven things", `skills/driftmap/SKILL.md:304`)이 일곱 가지를 [7]까지 나열한다.
   - 해소됨(2026-11-21, `7954eef`) — **PR #11 독립 리뷰가 잡은 것들.** 처음 수정에서 생기거나 남은 것이다. 펜스 안 `# 주석`에서 개념 절이 닫혔다(그 수정이 만든 회귀). 문서 이름을 바꾸거나 지우면 `신선 (문서 경로 소실 N개)`로 끝나고 세션 시작 알림도 울리지 않았다. 다른 가지의 커밋을 기준으로 두면 신선으로 나왔다. 공백이 든 경로가 쪼개졌고, 글롭이 지금 폴더 기준으로 펼쳐졌다. 규칙 개념은 기준이 없을 때 문서를 못 본다는 말이 없었다. 리뷰의 재현 저장소 셋으로 다시 돌려 모두 맞게 나오는 것을 확인했다.
   - 해소됨(2026-11-21, `d0c3642`) — **후속 점검(PR #11 재검증)에서 남은 것.** 펜스가 열린 채 끝나면 그 뒤 개념이 경고 없이 사라졌다(재현 저장소 t4). README의 판정 설명은 "여섯 가지"였는데 스킬 문서는 "아홉 가지"였다 — 이제 README·README.ko·스킬 문서가 같은 아홉 가지를 적고, 테스트(`VerdictDocsTest`)가 `fresh.sh`의 판정 이름과 두 문서를 맞춰 본다. 규칙 개념의 기준 소실은 세션 알림이 안 울렸다.
   - 해소됨(2026-11-21, `7c71c9d`) — **마지막 후속(재현 저장소 t6).** 닫힌 펜스 안의 `## 2.` 예시가 제목 수 차이 경고를 냈다. 세션 알림도 grep으로 세어, 펜스 안 예시까지 개념으로 친 틀린 개수("메타 줄이 모자란다")를 매 세션 냈다. 경고는 열린 채 끝난 펜스에만 남겼고, 알림은 파서로 센다.
   - **관찰(낮음, 고치지 않음)**: 커밋 수는 `git log <확인>..HEAD -- <파일>` 그대로라서 merge commit도 한 건으로 센다. PR #10을 merge한 뒤 시험해 보니 #10과 그 merge가 둘 다 세어져 "문서 커밋 2건"이 됐다. 판정(재확인인지 아닌지)은 맞고 건수만 부푼다. `--no-merges`로 바꿀지는 merge 방식을 정한 뒤에 정한다.
   - 해소됨(2026-11-21) — README 첫 화면의 데모 출력이 상태로 `구현됨`을 보여 줬다(닫힌 어휘 밖). README를 다시 쓰면서 스크래치 폴더의 임시 데모 저장소에서 `fresh.sh`를 실제로 다시 돌린 출력으로 바꿨다(지금 `docs/GUIDE.md:142`~`docs/GUIDE.md:148`, `docs/GUIDE.ko.md:98`~`docs/GUIDE.ko.md:104`). 상태는 `일치`·`미구현`이고 요약 줄도 들어 있다. 영어판 표(`docs/GUIDE.md:120`~`docs/GUIDE.md:126`)는 처음에는 그 출력의 번역이었고, 2026-11-23부터는 영어 출력 모양(상태 `agrees`·`not built yet`, 칸 폭 = 가장 긴 글 + 2)과 같다.
   - 해소됨(2026-11-21) — **README의 메타 줄 예시가 이 스킬의 규칙을 어긴다(중간).** `docs/GUIDE.md:161`·`docs/GUIDE.ko.md:120`(지금 줄)의 예시는 `상태=구현됨`인데, `구현됨`은 닫힌 상태 어휘 여덟 개에 없다. 이 예시를 그대로 베낀 지도는 `check.sh` 검사 [4]에서 지적을 받는다. 같은 예시의 `파일=`에는 문서(`docs/guide.md`)가 들어 있어서, `파일`에는 실제 동작 근거만 둔다는 규칙과도 어긋난다. PR #3에서 들어왔고 PR #8 뒤에도 그대로다. 사용자가 가장 먼저 베끼는 줄이라 이 개념에서 가장 무거웠다. `상태=일치`, `문서=`docs/guide.md``로 고쳤다(2026-11-23부터 영어 가이드의 예시는 영어 메타 줄 `status=agrees` · `docs=`). 스킬 문서의 예시(`ROADMAP.md`를 `파일`에 넣음)도 같이 고쳤다.
-  - 해소됨(2026-11-21) — 판정 수: 스킬 문서의 판정 설명(지금 `skills/driftmap/SKILL.md:442`)은 "여섯 가지"라 하는데 코드에는 규칙 개념 판정이 하나 더 있다. README는 PR #8부터 여섯 판정 뒤에 규칙 개념을 따로 설명한다(지금 `docs/GUIDE.md:179`, `docs/GUIDE.ko.md:138`). 그래서 README 쪽은 코드와 맞고, 스킬 문서만 남아 있었다. 지금은 스킬 문서가 규칙 개념·문서 판정을 표에 더해 여덟 가지로 적는다.
+  - 해소됨(2026-11-21) — 판정 수: 스킬 문서의 판정 설명(지금 `skills/driftmap/SKILL.md:443`)은 "여섯 가지"라 하는데 코드에는 규칙 개념 판정이 하나 더 있다. README는 PR #8부터 여섯 판정 뒤에 규칙 개념을 따로 설명한다(지금 `docs/GUIDE.md:179`, `docs/GUIDE.ko.md:138`). 그래서 README 쪽은 코드와 맞고, 스킬 문서만 남아 있었다. 지금은 스킬 문서가 규칙 개념·문서 판정을 표에 더해 여덟 가지로 적는다.
   - 해소됨(2026-11-21) — **문서 쪽 근거는 신선도가 안 본다(미구현).** 스킬 문서는 메타 줄에 `문서` 항목을 두고 "신선도에서 낮은 우선순위로 본다"고 적었다(그 규칙 칸은 지금 `skills/driftmap/SKILL.md:129`). 하지만 파서와 `fresh.sh`에는 `문서` 항목을 읽는 코드가 없다. 그래서 PR #8이 README를 통째로 다시 쓴 뒤에도 `fresh.sh`는 12개 모두 신선으로 냈다. 이 지도의 "설명된 곳"에 적은 README 줄 번호 21개(서로 다른 파일:줄 기준)가 전부 다른 줄을 가리키고 있었고, 손으로 다시 찾아 맞췄다(2026-11-21). 이제 `fresh.sh`가 `문서` 항목의 파일이 움직이면 `재확인 필요 — 문서 커밋 N건`을 낸다(12-04부터 코드가 그대로면 `문서 확인`). 이 지도의 메타 줄에도 `문서=`를 채웠다. 회귀 확인: 이 지도의 확인 해시를 PR #8 직전(`5c185bd`)으로 되돌린 사본을 돌리면, README를 `문서`로 둔 개념이 모두 문서 커밋 재확인으로 뜬다.
-  - 해소됨(2026-11-21) — `check.sh` 검사 수: 스킬 문서가 표에서는 "여섯 가지", 바로 아래 본문에서는 "다섯 가지를 본다"라 적고 다섯만 나열했다(그 표·본문은 지금 `skills/driftmap/SKILL.md:295`·`skills/driftmap/SKILL.md:303`). 코드는 여섯.
+  - 해소됨(2026-11-21) — `check.sh` 검사 수: 스킬 문서가 표에서는 "여섯 가지", 바로 아래 본문에서는 "다섯 가지를 본다"라 적고 다섯만 나열했다(그 표·본문은 지금 `skills/driftmap/SKILL.md:295`·`skills/driftmap/SKILL.md:304`). 코드는 여섯.
   - 해소됨(2026-11-21) — 간선 종류: 절 제목은 "네 종류"인데 표에는 셋(전제·정본·공유파일)뿐이었다(그 제목은 지금 `skills/driftmap/SKILL.md:209` "three kinds").
 - **이번에 함께 찾은 잠복 결함 둘** — 둘 다 해소됨(2026-11-21, `6b51162`, 회귀 테스트 있음):
   - 파서는 숫자 없는 `##` 절을 마지막 개념 절의 본문으로 읽는다(고치기 전 `walk`). 스킬이 권하는 산출물 구성(일치 확인된 것·확인하지 못한 것·유지 규칙을 개념 뒤에 둔다)을 따르면 그 절들이 마지막 개념에 붙는다. 그러면 그 절들 속 "개념 N" 언급이 마지막 개념의 참조로 세어지고, 실험 기능 개념 주입은 마지막 개념을 고르면 뒤 절까지 함께 넣는다. 이 지도로 재면(2026-11-21) 마지막 개념 자체는 8줄·591자인데 주입 텍스트는 뒤 절을 포함해 1,970자다 — 2,000자 상한을 겨우 넘지 않아 실제로 들어간다. 이 지도는 그것을 피하려고 뒤 절에서 개념을 번호 대신 이름으로 불렀다. 지금은 숫자 없는 `##` 제목에서 절이 닫힌다.
@@ -167,11 +167,11 @@
 
 ## 8. 새 결정의 '관련' 가리킴
 
-- **메타**: 상태=미결 · 확인=2026-12-05(`fc44d93`) · 파일=`lib/fresh.sh`,`lib/concepts.py` · 이웃=개념 6(전제) · 문서=`skills/driftmap/SKILL.md`,`docs/NORTH_STAR.md`
+- **메타**: 상태=미결 · 확인=2026-12-05(`600269c`) · 파일=`lib/fresh.sh`,`lib/concepts.py` · 이웃=개념 6(전제) · 문서=`skills/driftmap/SKILL.md`,`docs/NORTH_STAR.md`
 
 - **정해진 것**: 결정 기록에 따로 없다. 스킬 문서 모드 ④ "Did the decisions move?"가 미구현을 잡는 유일한 경로라고 적는다.
 - **실제 동작**: 메타 줄의 확인 해시 이후 `DECISIONS.md`에 새로 들어온 줄 중 `관련` 뒤의 "개념 N"·개념 이름을 찾아 그 개념을 재확인으로 올린다(`lib/fresh.sh:107`, `lib/concepts.py:46`, `lib/concepts.py:201`). 2026-11-23(beta.4)부터 영어 결정 기록의 `Related:`(콜론까지 붙은 것만, `lib/concepts.py:52`)와 `Concept N`(`lib/concepts.py:40`)도 같은 방식으로 읽는다. 1.3.0(`872acb6`)부터 가리킨 번호는 999까지 읽고, 바로 뒤에 숫자가 이어지는 수(연도, 연도로 시작하는 날짜)는 번호가 아니다 — `관련:` 줄의 번호 범위(`~`)도 999를 넘지 않는다(`lib/concepts.py:29` `NUM`). 못 이은 것은 "0건이 아니라 못 셌다"로 따로 낸다. 2026-12-04(`734edb4`)부터 문서만 움직여 `문서 확인`이 될 개념도 새 결정이 가리키면 재확인으로 올린다(`lib/fresh.sh:52` — 결정이 가리키면 문서만의 일이 아니다). 새 결정 중 `- 관련:`·`- Related:` 줄이 없는 것을 구멍으로 센다(`lib/fresh.sh:268`). 확인 커밋이 HEAD의 조상이 아니면 `DECISIONS.md` 비교를 하지 않는다 — 비교할 기준이 없어서다.
-- **설명된 곳**: `skills/driftmap/SKILL.md` 모드 ④(`skills/driftmap/SKILL.md:461`), `docs/NORTH_STAR.md:78`.
+- **설명된 곳**: `skills/driftmap/SKILL.md` 모드 ④(`skills/driftmap/SKILL.md:462`), `docs/NORTH_STAR.md:78`.
 - **어긋남**:
   - 북극성 2절 표 개념 지도 점검 칸(`docs/NORTH_STAR.md:78`)이 "새 결정 → 재확인(09-30, **커밋 전**)"이라 적는다. 공개 이력 첫 커밋부터 커밋돼 있다. **낡은 문서**(낮음) → 해소됨(2026-11-21, `6b51162`).
   - **남음 — 갱신 경로의 구멍**(대신 채우지 않음, 그래서 이 개념의 상태가 `미결`): `DECISIONS.md` 25개 항목(2026-12-03 다시 셈. 11-23에는 22개였다 — 그 뒤 11-24 "1.0.0 정식판"·11-30 두 항목이 들어왔고, 셋 다 `- 관련:` 줄이 있다. 이 지도의 `fresh.sh`도 "새 결정 3건 · '관련:' 줄 3건 · 구멍 0건"으로 셌다) 중 09-22 "인계서 상한 200줄"과 09-22 "진실 신호 없이 라우팅 후보는 시험하지 않는다" 두 항목에 `- 관련:` 줄이 없다. 이 둘이 어느 개념을 건드렸는지는 결정한 사람이 적는다. 특히 앞의 것은 인계서 상한 개념의 "정해진 것"이다.
@@ -223,7 +223,7 @@
 
 ## 13. 개념 색인 — 에이전트가 고를 개념 목록
 
-- **메타**: 상태=낡은 문서 · 확인=2026-12-05(`fc44d93`) · 파일=`lib/concepts.py`,`hooks/handoff-inject.py`,`lib/rules.py`,`lib/test_concepts_index.py`,`hooks/test_handoff_inject.py`,`hooks/concept-caution.py`,`hooks/test_concept_caution.py` · 이웃=개념 7(전제), 개념 10(전제) · 문서=`README.md`,`README.ko.md`,`docs/GUIDE.md`,`docs/GUIDE.ko.md`,`skills/driftmap/SKILL.md`,`commands/baton-explain.md`
+- **메타**: 상태=낡은 문서 · 확인=2026-12-05(`600269c`) · 파일=`lib/concepts.py`,`hooks/handoff-inject.py`,`lib/rules.py`,`lib/test_concepts_index.py`,`hooks/test_handoff_inject.py`,`hooks/concept-caution.py`,`hooks/test_concept_caution.py` · 이웃=개념 7(전제), 개념 10(전제) · 문서=`README.md`,`README.ko.md`,`docs/GUIDE.md`,`docs/GUIDE.ko.md`,`skills/driftmap/SKILL.md`,`commands/baton-explain.md`
 
 - **정해진 것**: 결정 기록에 따로 없다. `docs/NORTH_STAR.md:111`(3절 "정본에서 벗어나는 선택" 3)의 기준선 ②("메인 모델이 개념 색인(제목·한 줄·별칭)만 보고 스스로 여는 방식", 추가 호출 0)를 구현했다. 별칭은 없다 — 지도에 별칭이 0개다. 계기는 오프라인 평가 — 프롬프트와 개념 제목의 규칙 단어 맞추기는 정밀도 0~1%, 별칭 0개, 로그에서 캐낼 것도 없었다. 사람의 말과 개념 이름이 달라서다.
 - **실제 동작**:
@@ -235,7 +235,7 @@
   - 2026-11-23(beta.4): 색인은 출력 언어를 따른다 — 머리말(영어 `lib/concepts.py:266` `INDEX_HEAD_EN`)과 `파일:`·`files:`, `… N개 더`·`… N more`. 훅·`/baton-explain`이 정한 언어를 넘긴다(`hooks/handoff-inject.py:520`, `lib/rules.py:174`, `af5f37c`). 영어 지도(`- **Meta**: … files=…`)도 같은 규칙으로 읽는다. 영어 머리말이 더 길어 같은 지도라도 영어 색인이 길다 — 이 지도(이번 판, 15개 개념)는 한국어 1,410자·영어 1,487자(2026-12-04 `concepts.py CONCEPTS.md index`, 12-05 다시 재도 같다, 주의 표시 다섯 개 포함 — 영어는 이미 1,500자 상한에 걸려 요약을 모두 떼고 파일을 줄인 결과다. 12-03에는 1,307자·1,466자, 11-23에는 1,277자·1,436자).
   - 테스트 `lib/test_concepts_index.py` 35개, `hooks/test_handoff_inject.py` `ConceptIndexHookTest` 7개·`HookOutputBudgetTest` 13개(그중 색인 이름이 붙은 것 3개) 통과(2026-12-05 실행, python3 3.14·`/usr/bin/python3` 3.9. 12-03에는 23개). 이 저장소 지도의 색인은 개념 13개·1,118자였다(요약표 칸을 쓰던 판은 1,477자, 머리말을 바꾸기 전 판은 1,092자. PR #20 병합 뒤 15개 개념·1,258자, 2026-11-23 이 판 1,277자). 개념마다 첫 파일이 저장소에 있다(`RealMapTest`).
   - 실측(2026-11-22, `d6b656a` 사본 — 머리말을 바꾸기 전 1,092자 판, `claude -p` sonnet, 도구 Read·Grep·Glob만, 사용자 설정·MCP·스킬 끔): 개념 제목을 피한 일상어 질문 4개 × 색인 있음·없음 × 3회 = 24회, $0.461. 정답 파일을 처음 겨냥한 도구 호출 순번 평균 1.50(범위 1~2) 대 2.33(2~3), 도구 호출 2.08 대 2.92, 모델 호출 2.92 대 3.58, 입력 토큰 21,701 대 24,347, 비용 $0.0186 대 $0.0198. 답은 24회 모두 맞는 파일을 댔다. 질문별로 갈린다 — 설정 우선순위·세션 끊기 질문은 색인 쪽이 도구 1번으로 끝났고(없으면 4번·2번), 인계서 경고·비밀값 질문은 색인 쪽이 모델 호출·토큰을 더 썼다. 같은 질문의 3회는 거의 같은 경로라 반복은 표본을 늘리지 못했다 — 사실상 질문 4개다. 판정: 결론 못 냄(평균은 색인 쪽이 조금 낫지만 질문 넷 중 둘에서만).
-- **설명된 곳**: `docs/GUIDE.md:82`, `docs/GUIDE.ko.md:72`, `skills/driftmap/SKILL.md:413`, `commands/baton-explain.md:19`·`commands/baton-explain.md:21`.
+- **설명된 곳**: `docs/GUIDE.md:82`, `docs/GUIDE.ko.md:72`, `skills/driftmap/SKILL.md:414`, `commands/baton-explain.md:19`·`commands/baton-explain.md:21`.
 - **어긋남**: 북극성 2절 표의 Context Selection 칸(`docs/NORTH_STAR.md:72`)은 "개념 제목 단어가 맞으면 그 절 하나 주입"만 적고 이 색인을 모른다. 단계 2의 개념 색인 항목(`docs/NORTH_STAR.md:127`)도 별칭·이웃을 넣는 설계 그대로다. **낡은 문서**(낮음) — 북극성은 이 작업 범위 밖이라 고치지 않았다(소유자 판단). 그래서 상태는 일치가 아니라 낡은 문서다. **소유자가 정할 것**: 지도에 개념 설명 항목(무엇에 관한 개념인지 한 줄)을 따로 둘까. 지금은 제목의 `—` 뒤만 쓰는데, 이 저장소 개념 13개 중 둘만 그것이 있었다(2026-11-23: 15개 중 넷 — 11·13·14·15번 절). 요약표의 `한 줄` 칸은 어긋남의 경과를 적는 칸이라 대신 쓸 수 없다. 메타 줄에 `설명=`을 더하면 파서·driftmap 스킬·`check.sh`를 같이 고쳐야 하고, 제목에 `— 설명`을 붙이는 쪽은 형식이 그대로다.
 
 ## 14. 맥락 조립기 — 개념 그래프로 고르기
@@ -254,7 +254,7 @@
 
 ## 15. 개념 후보 루프 — 별칭과 새 개념
 
-- **메타**: 상태=일치 · 확인=2026-12-05(`fc44d93`) · 파일=`lib/candidates.py`,`lib/test_candidates.py` · 이웃=개념 14(전제), 개념 11(전제) · 문서=`skills/driftmap/SKILL.md`,`docs/research/ONTOLOGY_DESIGN.md`,`README.md`,`README.ko.md`,`docs/GUIDE.md`,`docs/GUIDE.ko.md`
+- **메타**: 상태=일치 · 확인=2026-12-05(`600269c`) · 파일=`lib/candidates.py`,`lib/test_candidates.py` · 이웃=개념 14(전제), 개념 11(전제) · 문서=`skills/driftmap/SKILL.md`,`docs/research/ONTOLOGY_DESIGN.md`,`README.md`,`README.ko.md`,`docs/GUIDE.md`,`docs/GUIDE.ko.md`
 
 - **정해진 것**: `DECISIONS.md` 10-07 두 번째 — 개념 그래프 완성은 스펙 21절 루프(관찰 → 저장소 밖 후보 → 결정론 검증 → 사람 승격), 새 개념 신호는 구절 + 안 묶인 파일(소유자). 10-04 ④ — 후보는 `~/.cache/baton/`에만, `CONCEPTS.md`에는 사람이 승격할 때만. 10-08 — 별칭 승격은 개인 자료 검사를 거친다.
 - **실제 동작**:
@@ -262,7 +262,7 @@
   - 검증: 서로 다른 날 3일 이상, 기존 제목·별칭과 안 겹침, 트리거 말 아님, 오발화 ≤ 적중, 버린 것 아님(`lib/candidates.py:22`, `lib/candidates.py:252`). 후보는 저장소 밖 캐시에만 쓰고, 구절만 남기며 프롬프트 원문은 남기지 않는다(`lib/candidates.py:373`). 0건이면 어느 단계에서 0이 됐는지 낸다.
   - `promote-alias`: 사람이 고른 구절을 그 개념 메타 줄 `별칭=`에만 덧붙인다(`lib/candidates.py:451`). 2026-12-04(`5d0465e`)부터 CONCEPTS.md 옆에 `concepts/` 노트가 있으면 지도 대신 그 개념 노트의 머리 항목 `aliases`에 붙이고 CONCEPTS.md를 노트에서 다시 만든다(`lib/candidates.py:472`, `lib/candidates.py:537` `promote_note_alias`). 지도를 손으로 고쳐 노트와 다르면 거절하고(다시 만들면 그 내용이 사라져서), 노트 검사에 새 문제가 생기면 쓰지 않으며, 지도 쓰기가 실패하면 노트를 되돌린다. 거르는 규칙은 아래와 같다. 영어 지도면 `aliases=`에(키는 두 언어 다 찾고, 없으면 메타 줄 언어로 새로 단다 — `lib/candidates.py:30`, `lib/candidates.py:513`). 쓰기 전에 비밀값·홈 경로·개인 자료 단어·이 컴퓨터의 사용자 이름과 홈 폴더 이름을 거르고, 걸린 값은 다시 출력하지 않는다(`lib/candidates.py:464`). `개념 N`·`Concept N`이 든 구절은 가짜 간선이 되므로 거절한다(`lib/candidates.py:460`). 파서가 끝까지 못 읽는 지도에는 쓰지 않는다(`lib/candidates.py:475`). 고를 메타 줄은 읽는 쪽(조립기·`concepts.py meta`)과 같은 규칙 — 절 본문의 첫 메타 줄, 펜스 안 줄 포함 — 으로 찾고, 그 줄이 펜스 안이거나 메타 줄이 둘 이상이면 거절한다(`lib/candidates.py:482`, `lib/candidates.py:499`). 지도는 임시 파일에 쓴 뒤 통째로 바꾼다(`lib/candidates.py:522`). 세션 기록 시각의 `+0900` 꼴 오프셋은 Python 3.9에서도 읽도록 고쳐 읽는다(`lib/candidates.py:28`). 새 개념은 스크립트가 쓰지 않는다. 메시지는 출력 언어를 따른다. 승격한 별칭은 규칙 판단(`rules.concept_hits`)에서도 제목처럼 맞는다 — 후보 루프·조립기와 같은 `concepts.meta_aliases`를 읽는다(`lib/rules.py:141`). 영숫자로 시작·끝나는 별칭은 낱말 경계에서만 맞고(`ui`가 `build`에 안 걸린다), 한글 별칭은 조사 때문에 부분 문자열 그대로다(`lib/concepts.py:373`). 기본 색인에는 아직 안 들어간다.
   - 테스트 `lib/test_candidates.py` 41개 통과(2026-12-05 실행, Python 3.14). 관찰 → 승격 → 조립기가 그 별칭으로 개념을 고르기까지 끝까지 가는 테스트가 있다. 실제 기록으로는 소유자 작업 사본에서 세션 1개·관찰 182건이 모두 날 수·파일 문턱에서 빠져 후보 0건(재료 부족)이 나왔다 — 0은 버그가 아니라 재료가 적어서다.
-- **설명된 곳**: 스킬 모드 ⑤(`skills/driftmap/SKILL.md:67`, `skills/driftmap/SKILL.md:530`), `docs/research/ONTOLOGY_DESIGN.md` 8절, `docs/GUIDE.md:414`, `docs/GUIDE.ko.md:372`.
+- **설명된 곳**: 스킬 모드 ⑤(`skills/driftmap/SKILL.md:67`, `skills/driftmap/SKILL.md:531`), `docs/research/ONTOLOGY_DESIGN.md` 8절, `docs/GUIDE.md:414`, `docs/GUIDE.ko.md:372`.
 - **어긋남**: 없음.
 
 ## 일치 확인된 것
