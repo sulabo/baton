@@ -12,7 +12,7 @@ observer/research/split_sim(until_compaction → dollars / split_dollars). 단�
 2026-11-30 재계산: 11-29 소유자 결과(세션 50개, 옛 단가 두 벌 18.5–34.3%)를 청구 단가로 역산하면 보통 약 15%, 이론상 최대 약 25%.
 옛 단가 두 벌 중 하나(0.396·4.95)는 어떤 정가와도 맞지 않았고, 둘 다 출력을 뺐다.
 """
-import argparse, json, os, statistics, sys
+import argparse, collections, json, os, statistics, sys
 from datetime import date, timedelta
 
 sys.dont_write_bytecode = True  # 읽기만 하는 명령 — 플러그인 폴더에 __pycache__를 남기지 않는다
@@ -200,6 +200,7 @@ def report(r, days, tokens, min_calls, ko, is_installed=None):
 
 
 WHERE_TOP = 3
+RUN_TOP = 5
 
 
 def where_labels(ko):
@@ -207,33 +208,41 @@ def where_labels(ko):
     import area  # --where에서만 부른다 — 연구 코드가 깨져도 비용 보고는 돌게
     if ko:
         return {area.START: "고정 시작 맥락(시스템 지침·도구 목록·첫 주입)", area.TALK: "대화(사람 글·훅 주입·답글)",
-                area.RUN: "실행 출력(테스트·git·빌드)"}
+                area.RUN: "실행(명령을 쓰고 출력을 받는 호출)"}
     return {area.START: "fixed starting context (system prompt, tool list, first injections)",
             area.SUMMARY: "summaries left after compaction", area.TALK: "conversation (your messages, hook text, replies)",
             area.EDIT: "file edits", area.AGENT: "subagent answers", area.SKILL: "loading skills",
             area.EXPLORE: "exploring (reading and searching)", area.MCP: "MCP tools",
-            area.RUN: "command output (tests, git, builds)", area.OTHER: "other tools",
+            area.RUN: "running commands (writing them and reading the output)", area.OTHER: "other tools",
             area.S_INST: "instruction files (CLAUDE.md and the like)", area.S_MEM: "memory index", area.S_SKILL: "skill list",
             area.S_AGENT: "agent list", area.S_MCP: "MCP server instructions", area.S_TOOLS: "list of tools loaded on demand",
             area.S_HOOK: "text hooks add at the start", area.S_HOOK1: "text hooks add to the first request", area.S_SYS: "system prompt", area.S_BUILTIN: "built-in tool definitions",
-            area.S_MCPTOOL: "MCP tool definitions", area.S_REST: "the rest (the first request and whatever the record does not separate)"}
+            area.S_MCPTOOL: "MCP tool definitions", area.S_REST: "the rest (the first request and whatever the record does not separate)",
+            area.R_OUT: "command output", area.R_CMD: "commands the AI wrote (scripts included)",
+            area.R_SAY: "other text the AI wrote (thinking, replies)", area.R_IN: "text that came in between (hooks, your messages)",
+            area.R_REST: "not separated"}
 
 
 def where(days=30, today=None):
     """한도가 어디서 쌓이나: {"since", "seen", "counted", "calls", "top": [(범주, 몫)], "subs": (개수, 본선 대비 몫, 시작 맥락 중앙값,
     호출 수 중앙값) 또는 None, "reads", "rereads", "partial",
     "start": (나눈 세션 수, 시작 맥락 중앙값, [(출처, 그 세션들 맥락 합에서의 몫)]) 또는 None}. 시작 맥락 출처의 몫 = 그 출처 토큰 × 세션 호출 수
-    (압축 뒤에도 다시 붙으므로 — 그래서 첫 압축 전만 세는 "고정 시작 맥락"보다 크다). 첫 요청에 붙은 훅 글과 못 가른 것(area.S_ONCE)은 첫 압축 전 호출 수만. 몫 = 그 범주가 늘린 맥락 × 남은 호출 수 ÷ 본선 맥락 합(area.breakdown)."""
+    "run": (나눈 세션 수, [(내역, 그 세션들 맥락 합에서의 몫)], [(명령 종류, 그 출력의 몫)] 큰 순 RUN_TOP개, 명령 종류 수) 또는 None —
+    실행 범주 호출이 늘린 맥락의 내역(area.run_parts). 시작 맥락 출처의 몫은 (압축 뒤에도 다시 붙으므로 — 그래서 첫 압축 전만 세는 "고정 시작 맥락"보다 크다). 첫 요청에 붙은 훅 글과 못 가른 것(area.S_ONCE)은 첫 압축 전 호출 수만. 몫 = 그 범주가 늘린 맥락 × 남은 호출 수 ÷ 본선 맥락 합(area.breakdown)."""
     import area, explore_cost
     since = (today or date.today()) - timedelta(days=days - 1)
     sessions, _ = usage_week.collect("*", since)
     parts, subs, calls, total = [], [], 0, 0
     st, st_first, st_total = {}, [], 0
+    rp, rk, rn, r_total = collections.Counter(), collections.Counter(), 0, 0
     for s in sessions:
         rows = explore_cost.calls(s["file"])
         if not rows or len(rows) < 2: continue  # 호출 하나로는 무엇이 맥락을 늘렸는지 볼 수 없다
         parts.append(area.breakdown(rows)); calls += len(rows); total += sum(c for c, _ in rows)
         subs += area.subagents(s["file"])
+        r = area.run_parts(s["file"], rows)
+        if r:
+            rp += r[0]; rk += r[1]; rn += 1; r_total += sum(c for c, _ in rows)
         sp = area.start_parts(s["file"], rows[0][0])
         if sp:
             a0, b0 = area.segments([c for c, _ in rows])[0]; first_seg = b0 - a0
@@ -250,7 +259,9 @@ def where(days=30, today=None):
     tot = lambda k: sum(p[k] for p in parts)
     start = (len(st_first), statistics.median(st_first),
              sorted(((k, v / st_total) for k, v in st.items()), key=lambda kv: (kv[0] == area.S_REST, -kv[1]))) if st_total else None
-    return {"start": start, "since": since, "seen": len(sessions), "counted": len(parts), "calls": calls, "top": top, "subs": sub,
+    run = (rn, sorted(((k, v / r_total) for k, v in rp.items() if v > 0), key=lambda kv: (kv[0] == area.R_REST, -kv[1])),
+           [(k, v / r_total) for k, v in rk.most_common(RUN_TOP) if v > 0], sum(v > 0 for v in rk.values())) if r_total and sum(rp.values()) > 0 else None
+    return {"run": run, "start": start, "since": since, "seen": len(sessions), "counted": len(parts), "calls": calls, "top": top, "subs": sub,
             "reads": tot("reads"), "rereads": tot("rereads"), "partial": tot("partial")}
 
 
@@ -292,6 +303,12 @@ def where_report(w, days, ko):
                 lines += [f"    - {label.get(k, k)} {pct1(v)}" for k, v in given]
         else:
             lines.append("  시작할 때부터 실리는 것: 출처별 기록이 있는 세션이 없어 나누지 못했다(없다는 뜻이 아니다).")
+        if w["run"]:
+            n, rows, kinds, nk = w["run"]
+            lines.append(f"  실행 호출 안을 보면: 명령 출력만 쌓이는 것이 아니다. 세션 {n}개에서 실행 호출이 늘린 맥락을 나누면(순위와 같은 몫, 글자 수 어림)")
+            lines += [f"    - {label.get(k, k)} {pct1(v)}" for k, v in rows]
+            if kinds:
+                lines.append(f"    출력이 큰 명령(종류 {nk}개 중, 줄의 첫 명령으로 묶음): " + " · ".join(f"{k} {pct1(v)}" for k, v in kinds))
         if w["subs"]:
             n, share, base, c = w["subs"]
             lines.append(f"  서브에이전트: {n}개가 주 대화의 {pct(share)}만큼을 따로 썼다. 하나가 {base:,.0f}토큰을 안고 시작해 {c:g}번 호출한다(중앙값).")
@@ -305,6 +322,8 @@ def where_report(w, days, ko):
                   "  - 시작 맥락의 출처별 크기는 기록된 글을 글자 수로 어림한 토큰이다(ASCII 글자 2.8자에 1토큰, 그 밖 글자(한글 등) 1자에 2토큰 — 한 사람 기록의 합계에 맞춘 계수라"
                   " 출처 하나하나의 정확도는 모른다). 첫 요청에 붙은 훅 글과 못 가른 것은 첫 압축 전까지만, 나머지는 세션 내내 맥락에 남는다고 친다.",
                   "  - 그 글이 없었다면 AI가 더 찾아 읽었을 수 있다. 그 몫은 치지 않았다.",
+                  *(["  - 실행 호출의 내역: AI가 쓴 글은 기록된 출력 토큰이고, 그중 도구 입력 글만큼을 명령문으로, 나머지를 그 밖의 글로 친다."
+                     " 명령 출력과 끼어든 글은 글자 수 어림이다. 출력을 줄이는 도구(rtk 등)를 쓰고 있다면 줄어든 뒤의 크기다."] if w["run"] else []),
                   "  - 호출마다 맥락 크기를 더한 값은 한도 사용에 가까운 값이지 한도 그 자체가 아니다. 출력 토큰과 모델별 무게는 뺐다.",
                   "  - 서브에이전트는 주 대화와 다른 모델로 돌 수 있어 한도에서의 무게가 같지 않을 수 있다.",
                   "  - 임시 폴더(/tmp 등)나 .data/ 아래에서 연 세션, claude -p·SDK 실행, Codex 세션은 빠진다.",
@@ -328,6 +347,14 @@ def where_report(w, days, ko):
         else:
             lines.append("  Carried from the start: no session kept a record of its sources, so it could not be split "
                          "(that does not mean there is nothing).")
+        if w["run"]:
+            n, rows, kinds, nk = w["run"]
+            lines.append(f"  Inside the command calls: it is not only command output that piles up. What the command calls added to the "
+                         f"context in {n} session{'' if n == 1 else 's'}, split (same kind of share as the ranking, sized by character count)")
+            lines += [f"    - {label.get(k, k)} {pct1(v)}" for k, v in rows]
+            if kinds:
+                lines.append(f"    Commands with the most output (of {nk} kinds, grouped by the first command on the line): "
+                             + ", ".join(f"{k} {pct1(v)}" for k, v in kinds))
         if w["subs"]:
             n, share, base, c = w["subs"]
             lines.append(f"  Subagents: {n} of them used another {pct(share)} of the main thread's total. One starts with "
@@ -345,6 +372,10 @@ def where_report(w, days, ko):
                   "token, 2 tokens to any other character: fitted to the totals of one person's records, so the accuracy of a single source is unknown). Hook text on the first request and "
                   "the rest are counted up to the first compaction, everything else is assumed to stay in the context all session.",
                   "  - Without that text the agent might have read more to find things out. That is not counted.",
+                  *(["  - Inside the command calls: what the AI wrote is the recorded output tokens; as much of it as the tool input "
+                     "text is counted as the command, the remainder as other text. Command output and text that came in between are sized "
+                     "by character count. If a tool that trims output (rtk and the like) is in use, this is the size after trimming."]
+                    if w["run"] else []),
                   "  - The sum of context sizes is close to limit use, not the limit itself. Output tokens and per-model weights "
                   "are left out.",
                   "  - Subagents may run on a different model, so they may not weigh the same against your limit.",

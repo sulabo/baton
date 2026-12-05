@@ -166,5 +166,66 @@ class StartPartsTest(unittest.TestCase):
         self.assertAlmostEqual(area.start_parts(self.write(odd), 1000)[area.S_SKILL], 36)  # 모양이 어긋난 필드로 죽지 않는다
         self.assertIsNone(area.start_parts(self.write([{"type": "attachment", "attachment": "글"}, 3, self.call]), 1000))
 
+class RunPartsTest(unittest.TestCase):
+    def write(self, rows):
+        d = tempfile.mkdtemp(); self.addCleanup(__import__("shutil").rmtree, d)
+        p = os.path.join(d, "s.jsonl")
+        with open(p, "w", encoding="utf-8") as f:
+            f.write("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\nnot json\n")
+        return p
+
+    @staticmethod
+    def call(mid, ctx, out=0, tools=()):
+        return {"type": "assistant", "message": {"id": mid, "model": "claude-x", "usage": {"input_tokens": ctx, "output_tokens": out},
+                                                 "content": [{"type": "tool_use", "id": i, "name": n, "input": inp} for i, n, inp in tools]}}
+
+    result = staticmethod(lambda i, text: {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": i,
+                                                                                   "content": [{"type": "text", "text": text}]}]}})
+
+    def test_command_kind_drops_the_lead_in_and_keeps_the_first_command(self):
+        for cmd, kind in (("cd ~/x && rtk proxy git status --short", "git status"), ("S=/tmp/x && python3 $S/a.py", "python"),
+                          ("FOO=1 lockf ~/.l python3 -m unittest", "python"), ("/usr/bin/grep -n x f | head", "grep"),
+                          ("git -C x log", "git"), ("cd 'a b'; ls -la", "ls"), ("", "?"), (None, "None")):
+            self.assertEqual(area.command_kind(cmd), kind, cmd)
+
+    def test_splits_a_command_call_and_adds_up_to_its_area(self):
+        inp = {"command": "cd x && git push"}
+        cmd = area.rough_tokens(json.dumps(inp, ensure_ascii=False))
+        p = self.write([
+            {"type": "user", "message": {"content": "앞선 글은 세지 않는다"}},
+            self.call("m1", 1000, out=100, tools=[("a", "Bash", inp)]),
+            self.call("m1", 1000, out=100),                                       # 같은 호출의 둘째 줄 — 출력 토큰을 두 번 세지 않는다
+            {"type": "assistant", "isSidechain": True, "message": {"id": "side", "usage": {"output_tokens": 9999}}},
+            self.result("a", "r" * 1000),                                         # 360
+            {"type": "attachment", "attachment": {"type": "hook_additional_context", "content": ["h" * 100]}},  # 36
+            {"type": "attachment", "attachment": {"type": "hook_success", "stdout": "x" * 9999}},               # 맥락에 안 들어가는 기록
+            {"type": "assistant", "message": {"id": "syn", "model": "<synthetic>"}},
+            self.call("m2", 2000), self.call("m3", 2000)])
+        rows = area.ec.calls(p)
+        parts, kinds = area.run_parts(p, rows)
+        want = {area.R_OUT: 720, area.R_CMD: 2 * cmd, area.R_SAY: 2 * (100 - cmd), area.R_IN: 72, area.R_REST: 2 * (1000 - 496)}
+        for k, v in want.items():
+            self.assertAlmostEqual(parts[k], v, msg=k)
+        self.assertAlmostEqual(sum(parts.values()), area.breakdown(rows)["area"][area.RUN])
+        self.assertEqual(list(kinds), ["git push"]); self.assertAlmostEqual(kinds["git push"], 720)
+
+    def test_scales_down_when_the_recorded_text_is_more_than_the_growth(self):
+        p = self.write([self.call("m1", 1000, tools=[("a", "Bash", {"command": "make"}), ("b", "Bash", {"command": "pytest -q"})]),
+                        self.result("a", "r" * 1000), self.result("b", "r" * 3000),   # 360 + 1080, 늘어난 것은 720뿐
+                        self.call("m2", 1720), self.call("m3", 1720),
+                        self.call("m4", 100, tools=[("c", "Bash", {"command": "make"})]),  # 압축 뒤 구간의 마지막 앞 호출
+                        self.result("c", "r" * 100), self.call("m5", 90, tools=[("d", "Bash", {"command": "make"})])])  # 줄어들면 0
+        rows = area.ec.calls(p)
+        parts, kinds = area.run_parts(p, rows)
+        self.assertAlmostEqual(parts[area.R_OUT], 1440); self.assertAlmostEqual(parts[area.R_REST], 0)
+        self.assertAlmostEqual(kinds["make"], 360); self.assertAlmostEqual(kinds["pytest"], 1080)
+        self.assertAlmostEqual(sum(parts.values()), area.breakdown(rows)["area"][area.RUN])
+
+    def test_none_when_the_record_cannot_be_matched_to_the_calls(self):
+        p = self.write([self.call("m1", 1000, tools=[("a", "Bash", {"command": "make"})]), self.call("m2", 2000)])
+        self.assertIsNone(area.run_parts(p, area.ec.calls(p)[:1]))
+        self.assertIsNone(area.run_parts(os.path.join(os.path.dirname(p), "없는 파일.jsonl"), area.ec.calls(p)))
+
+
 if __name__ == "__main__":
     unittest.main()
