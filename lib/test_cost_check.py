@@ -14,6 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import cost_check  # noqa: E402
 import split_sim  # noqa: E402  (cost_check가 경로를 넣어 둔다)
+import area  # noqa: E402
 
 TODAY = date(2026, 11, 29)
 LONG = [30_000 + 10_000 * i for i in range(100)]  # 30K → 1.02M, 25만을 넘고도 한참 간다
@@ -182,6 +183,99 @@ class CostCheckTest(unittest.TestCase):
         en = cost_check.report(r, 30, 250_000, 20, ko=False)
         self.assertIn("could not be counted", en); self.assertIn("never leave this computer", en)
         self.assertNotIn("$", en)
+
+    def tool_session(self, calls, subagent=None, on=TODAY - timedelta(days=1)):
+        """calls: [(맥락, [(도구, 입력), …]), …]. subagent: 그 세션이 부른 서브에이전트의 호출 맥락 목록."""
+        self.n += 1
+        base = os.path.join(self.home, ".claude", "projects", "-Users-x-repo", f"t{self.n}")
+        os.makedirs(os.path.dirname(base), exist_ok=True)
+        start = datetime(on.year, on.month, on.day, 12).astimezone().astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+        line = lambda mid, c, tools, side=False: {
+            "type": "assistant", "isSidechain": side, "message": {
+                "id": mid, "model": "claude-x", "usage": {"input_tokens": c},
+                "content": [{"type": "tool_use", "name": n, "input": i} for n, i in tools]}}
+        rows = [{"type": "user", "timestamp": start, "cwd": "/Users/x/repo", "entrypoint": "cli", "message": {"content": "고쳐줘"}}]
+        rows += [line(f"t{self.n}-{i}", c, tools) for i, (c, tools) in enumerate(calls)]
+        with open(base + ".jsonl", "w", encoding="utf-8") as f:
+            f.write("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n")
+        if subagent:
+            os.makedirs(os.path.join(base, "subagents"))
+            with open(os.path.join(base, "subagents", "agent-a.jsonl"), "w", encoding="utf-8") as f:
+                f.write("\n".join(json.dumps(line(f"a{i}", c, [], True)) for i, c in enumerate(subagent)) + "\n")
+
+    def test_where_ranks_what_filled_the_context_and_counts_subagents(self):
+        read = lambda p, **kw: ("Read", dict(file_path=p, **kw))
+        self.tool_session([
+            (1000, [("Bash", {"command": "pytest"})]),  # +3000 × 남은 3 = 9000
+            (4000, [read("a.py")]),                     # +1000 × 2 = 2000
+            (5000, [read("a.py", offset=10)]),          # +500 × 1 = 500, 읽었던 파일·범위 읽기
+            (5500, []),
+        ], subagent=[2000, 3000, 2750])                 # 맥락 합 15500 → 7750은 본선의 50%
+        w = cost_check.where(today=TODAY)
+        self.assertEqual((w["seen"], w["counted"], w["calls"]), (1, 1, 4))
+        self.assertEqual([k for k, _ in w["top"]], [area.RUN, area.START, area.EXPLORE])
+        self.assertAlmostEqual(w["top"][0][1], 9000 / 15500)
+        self.assertEqual(w["subs"], (1, 0.5, 2000, 3))
+        self.assertEqual((w["reads"], w["rereads"], w["partial"]), (2, 1, 1))
+        ko = cost_check.where_report(w, 30, ko=True)
+        for s in ("한도가 어디서 쌓이나", "1. 실행 출력(테스트·git·빌드) 58%", "2. 고정 시작 맥락", "3. 탐색(읽기·검색) 16%",
+                  "1개가 주 대화의 50%만큼", "2,000토큰을 안고 시작해 3번", "Read 2번 중 1번(50%)", "그중 1번은 범위를 정한 읽기",
+                  "어림이다", "이 컴퓨터 밖으로 나가지 않는다"):
+            self.assertIn(s, ko)
+        en = cost_check.where_report(w, 30, ko=False)
+        for s in ("where your limit goes", "1. command output (tests, git, builds) 58%", "3. exploring (reading and searching) 16%",
+                  "1 of them used another 50%", "1 of 2 Read calls (50%)", "An estimate", "never leave this computer"):
+            self.assertIn(s, en)
+        for text in (ko, en):  # 비용 보고의 줄은 섞이지 않는다
+            self.assertNotIn("$", text); self.assertNotIn("공유용", text); self.assertNotIn("To share", text)
+            self.assertNotIn(area.SHRINK, text)
+
+    def test_where_without_subagents_or_sessions_says_so_not_zero(self):
+        w = cost_check.where(today=TODAY)
+        self.assertEqual((w["seen"], w["counted"], w["top"], w["subs"]), (0, 0, [], None))
+        self.assertIn("못 셌다는 뜻", cost_check.where_report(w, 30, ko=True))
+        self.assertIn("could not be", cost_check.where_report(w, 30, ko=False))
+        self.tool_session([(1000, [])])  # 호출 하나짜리는 세지 않는다
+        self.tool_session([(1000, [("Bash", {"command": "make"})]), (900, []), (2000, [])], on=TODAY - timedelta(days=40))  # 창 밖
+        w = cost_check.where(today=TODAY)
+        self.assertEqual((w["seen"], w["counted"]), (1, 0))
+        self.assertIn("찾은 세션 1개", cost_check.where_report(w, 30, ko=True))
+        self.tool_session([(1000, [("Bash", {"command": "make"})]), (900, []), (2000, [])])  # 줄었다 늘어남 — 줄어든 몫은 순위에 없다
+        w = cost_check.where(today=TODAY)
+        self.assertEqual(w["counted"], 1); self.assertIsNone(w["subs"]); self.assertEqual(w["reads"], 0)
+        self.assertTrue(all(k != area.SHRINK and v > 0 for k, v in w["top"]))
+        self.assertEqual(w["top"][0], (area.START, 3000 / 3900))  # 분모는 맥락 합 — 줄어든 몫을 뺀 뒤의 합이지 양수 면적의 합이 아니다
+        text = cost_check.where_report(w, 30, ko=True)
+        self.assertIn("서브에이전트: 이 기간 기록이 없다", text); self.assertNotIn("읽었던 파일 또 읽기", text)
+
+    def test_where_shows_three_at_most_and_every_category_has_an_english_name(self):
+        self.tool_session([(1000, [("Bash", {"command": "make"})]), (5000, [("Read", {"file_path": "a"})]), (8000, [("Edit", {})]),
+                           (10000, [("mcp__x__y", {})]), (11000, [])])  # 양수 범주 5개
+        w = cost_check.where(today=TODAY)
+        self.assertEqual([k for k, _ in w["top"]], [area.RUN, area.EXPLORE, area.START])
+        self.assertNotIn("4.", cost_check.where_report(w, 30, ko=False))
+        every = {v for k, v in vars(area).items() if k.isupper() and isinstance(v, str)} - {area.SHRINK}
+        self.assertEqual(len(every), 10)
+        self.assertLessEqual(every, set(cost_check.where_labels(False)))
+
+    def test_where_with_sessions_but_no_token_counts_says_could_not_count(self):
+        self.tool_session([(0, []), (0, [])])
+        w = cost_check.where(today=TODAY)
+        self.assertEqual((w["counted"], w["top"]), (1, []))
+        text = cost_check.where_report(w, 30, ko=True)
+        self.assertIn("세션 1개를 봤지만", text); self.assertNotIn("셀 세션이 0개", text)
+        self.assertIn("no token counts", cost_check.where_report(w, 30, ko=False))
+
+    def test_cli_where_prints_only_the_where_report(self):
+        self.tool_session([(1000, [("Bash", {"command": "make"})]), (3000, [])], on=date.today())
+        env = dict(os.environ, BATON_LANG="en")
+        r = subprocess.run([sys.executable, os.path.join(HERE, "cost_check.py"), "--where", "--days", "2"], capture_output=True, text=True, env=env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("where your limit goes", r.stdout); self.assertNotIn("At API prices", r.stdout)
+        ok = subprocess.run([sys.executable, os.path.join(HERE, "cost_check.py"), "--where", "--tokens", "5"], capture_output=True, text=True, env=env)
+        self.assertEqual(ok.returncode, 0, ok.stderr)  # --tokens는 이 출력에 쓰이지 않으니 값도 따지지 않는다
+        bad = subprocess.run([sys.executable, os.path.join(HERE, "cost_check.py"), "--where", "--days", "0"], capture_output=True, text=True, env=env)
+        self.assertEqual(bad.returncode, 2)
 
     def test_cli_follows_baton_lang_and_rejects_bad_values(self):
         self.session(LONG, on=date.today() - timedelta(days=1))  # CLI는 실제 오늘 기준

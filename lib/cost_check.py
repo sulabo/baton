@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """/cost-check — 지난 N일 Claude Code 세션 기록에 baton 규칙(맥락이 문턱을 넘으면 인계서를 쓰고 새 세션으로)을 대입해 본다.
    cost_check.py [--days 30] [--tokens 250000] [--min-calls 20]
+   cost_check.py --where [--days 30]   한도가 어디서 쌓이는지(면적 진단, observer/research/area.py)만 보인다
 
 계산상 값이다(측정이 아니다). 읽기만 한다 — ~/.claude/projects/*/*.jsonl을 읽고, 사용자 자료는 쓰거나 보내지 않는다.
 세는 방법은 연구 코드를 그대로 쓴다: 세션 고르기는 observer/research/usage_week.collect, 호출 맥락·달러·끊기 계산은
@@ -11,7 +12,7 @@ observer/research/split_sim(until_compaction → dollars / split_dollars). 단�
 2026-11-30 재계산: 11-29 소유자 결과(세션 50개, 옛 단가 두 벌 18.5–34.3%)를 청구 단가로 역산하면 보통 약 15%, 이론상 최대 약 25%.
 옛 단가 두 벌 중 하나(0.396·4.95)는 어떤 정가와도 맞지 않았고, 둘 다 출력을 뺐다.
 """
-import argparse, json, os, sys
+import argparse, json, os, statistics, sys
 from datetime import date, timedelta
 
 sys.dont_write_bytecode = True  # 읽기만 하는 명령 — 플러그인 폴더에 __pycache__를 남기지 않는다
@@ -198,16 +199,129 @@ def report(r, days, tokens, min_calls, ko, is_installed=None):
     return "\n".join(lines)
 
 
+WHERE_TOP = 3
+
+
+def where_labels(ko):
+    """area 범주 → 보일 이름. 한국어는 여기 없는 범주면 area의 이름을 그대로 쓴다."""
+    import area  # --where에서만 부른다 — 연구 코드가 깨져도 비용 보고는 돌게
+    if ko:
+        return {area.START: "고정 시작 맥락(시스템 지침·도구 목록·첫 주입)", area.TALK: "대화(사람 글·훅 주입·답글)",
+                area.RUN: "실행 출력(테스트·git·빌드)"}
+    return {area.START: "fixed starting context (system prompt, tool list, first injections)",
+            area.SUMMARY: "summaries left after compaction", area.TALK: "conversation (your messages, hook text, replies)",
+            area.EDIT: "file edits", area.AGENT: "subagent answers", area.SKILL: "loading skills",
+            area.EXPLORE: "exploring (reading and searching)", area.MCP: "MCP tools",
+            area.RUN: "command output (tests, git, builds)", area.OTHER: "other tools"}
+
+
+def where(days=30, today=None):
+    """한도가 어디서 쌓이나: {"since", "seen", "counted", "calls", "top": [(범주, 몫)], "subs": (개수, 본선 대비 몫, 시작 맥락 중앙값,
+    호출 수 중앙값) 또는 None, "reads", "rereads", "partial"}. 몫 = 그 범주가 늘린 맥락 × 남은 호출 수 ÷ 본선 맥락 합(area.breakdown)."""
+    import area, explore_cost
+    since = (today or date.today()) - timedelta(days=days - 1)
+    sessions, _ = usage_week.collect("*", since)
+    parts, subs, calls, total = [], [], 0, 0
+    for s in sessions:
+        rows = explore_cost.calls(s["file"])
+        if not rows or len(rows) < 2: continue  # 호출 하나로는 무엇이 맥락을 늘렸는지 볼 수 없다
+        parts.append(area.breakdown(rows)); calls += len(rows); total += sum(c for c, _ in rows)
+        subs += area.subagents(s["file"])
+    shares = {}
+    for p in parts:
+        for k, v in p["area"].items():
+            shares[k] = shares.get(k, 0) + v
+    top = sorted(((k, v / total) for k, v in shares.items() if k != area.SHRINK and v > 0), key=lambda kv: -kv[1])[:WHERE_TOP] if total else []
+    sub = (len(subs), sum(x[2] for x in subs) / total, statistics.median(x[0] for x in subs),
+           statistics.median(x[1] for x in subs)) if subs and total else None
+    tot = lambda k: sum(p[k] for p in parts)
+    return {"since": since, "seen": len(sessions), "counted": len(parts), "calls": calls, "top": top, "subs": sub,
+            "reads": tot("reads"), "rereads": tot("rereads"), "partial": tot("partial")}
+
+
+def where_report(w, days, ko):
+    privacy = ("기록은 이 컴퓨터 밖으로 나가지 않는다: ~/.claude/projects의 세션 기록을 읽기만 하고, 아무것도 보내거나 저장하지 않는다."
+               if ko else "Your records never leave this computer: this reads the session logs in ~/.claude/projects and "
+                          "sends or saves nothing.")
+    lines = [f"baton 비용 점검 — 한도가 어디서 쌓이나 · 어림(측정 아님) · 지난 {days}일({w['since']}~, 오늘 포함)에 시작한 세션" if ko else
+             f"baton cost check — where your limit goes · an estimate, not a measurement · sessions started in the last {days} "
+             f"days ({w['since']} to today)"]
+    if w["counted"] and not w["top"]:
+        lines.append(f"  세션 {w['counted']}개를 봤지만 기록에 토큰 수가 없어 나눌 수 없다. 쓴 게 없다는 뜻이 아니라 못 셌다는 뜻이다." if ko else
+                     f"  Looked at {w['counted']} sessions, but their logs carry no token counts, so there is nothing to split. "
+                     "That means they could not be counted, not that nothing was used.")
+        return "\n".join(lines + ["", privacy])
+    if not w["counted"]:
+        lines.append(f"  셀 세션이 0개다(찾은 세션 {w['seen']}개 중 호출이 2번 이상인 것이 없다). 쓴 게 없다는 뜻이 아니라 못 셌다는 뜻일 수 있다 — "
+                     "기록 폴더 ~/.claude/projects와 --days를 확인한다." if ko else
+                     f"  0 sessions counted (of {w['seen']} found, none had 2 or more calls). That may mean they could not be "
+                     "counted, not that nothing was used: check ~/.claude/projects and --days.")
+        return "\n".join(lines + ["", privacy])
+    pct = lambda x: f"{x * 100:.0f}%"
+    label = where_labels(ko)
+    if ko:
+        lines += [f"  세션 {w['counted']}개 · 호출 {w['calls']:,}번을 봤다. 한도 사용은 호출마다 맥락 크기를 더한 값에 가깝다 — 맥락에 한 번 들어온"
+                  " 토큰은 그 뒤 남은 호출마다 다시 읽힌다.",
+                  "  대화 맥락을 가장 많이 채운 것(다시 읽힌 횟수까지 친 몫)"]
+        lines += [f"    {i}. {label.get(k, k)} {pct(v)}" for i, (k, v) in enumerate(w["top"], 1)]
+        if w["subs"]:
+            n, share, base, c = w["subs"]
+            lines.append(f"  서브에이전트: {n}개가 주 대화의 {pct(share)}만큼을 따로 썼다. 하나가 {base:,.0f}토큰을 안고 시작해 {c:g}번 호출한다(중앙값).")
+        else:
+            lines.append("  서브에이전트: 이 기간 기록이 없다(부르지 않았거나 기록이 남지 않았다).")
+        if w["reads"]:
+            lines.append(f"  읽었던 파일 또 읽기: Read {w['reads']:,}번 중 {w['rereads']:,}번({pct(w['rereads'] / w['reads'])})"
+                         f" — 그중 {w['partial']:,}번은 범위를 정한 읽기라 나눠 읽은 것일 수 있다.")
+        lines += ["", "가정",
+                  "  - 어림이다. 맥락이 늘어난 만큼을 바로 앞 호출의 몫으로 돌린다 — 도구 결과에 그 사이 사람 글·훅 주입이 섞인다.",
+                  "  - 호출마다 맥락 크기를 더한 값은 한도 사용에 가까운 값이지 한도 그 자체가 아니다. 출력 토큰과 모델별 무게는 뺐다.",
+                  "  - 서브에이전트는 주 대화와 다른 모델로 돌 수 있어 한도에서의 무게가 같지 않을 수 있다.",
+                  "  - 임시 폴더(/tmp 등)나 .data/ 아래에서 연 세션, claude -p·SDK 실행, Codex 세션은 빠진다.",
+                  "", privacy]
+    else:
+        lines += [f"  Looked at {w['counted']} sessions, {w['calls']:,} calls. Limit use is close to the sum of the context size of "
+                  "every call, so a token that enters the context is read again on every call after it.",
+                  "  What filled the main thread's context most (share, counting the re-reads)"]
+        lines += [f"    {i}. {label.get(k, k)} {pct(v)}" for i, (k, v) in enumerate(w["top"], 1)]
+        if w["subs"]:
+            n, share, base, c = w["subs"]
+            lines.append(f"  Subagents: {n} of them used another {pct(share)} of the main thread's total. One starts with "
+                         f"{base:,.0f} tokens of context and makes {c:g} calls (medians).")
+        else:
+            lines.append("  Subagents: no records in this window (none were started, or no logs were kept).")
+        if w["reads"]:
+            lines.append(f"  Reading a file again: {w['rereads']:,} of {w['reads']:,} Read calls ({pct(w['rereads'] / w['reads'])}) "
+                         f"opened a file already read in that session; {w['partial']:,} of those read a range, so they may be "
+                         "one file read in parts.")
+        lines += ["", "Assumptions",
+                  "  - An estimate. Context growth is put down to the call just before it, so a tool result is mixed with any "
+                  "message or hook text that came in between.",
+                  "  - The sum of context sizes is close to limit use, not the limit itself. Output tokens and per-model weights "
+                  "are left out.",
+                  "  - Subagents may run on a different model, so they may not weigh the same against your limit.",
+                  "  - Sessions opened in a temp folder (/tmp and the like) or under .data/, claude -p and SDK runs, and Codex "
+                  "sessions are left out.",
+                  "", privacy]
+    return "\n".join(lines)
+
+
 def main(argv):
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--days", type=int, default=30, help="sessions started in the last N days, today included (default 30)")
     p.add_argument("--tokens", type=int, default=250_000,
                    help="context threshold in tokens (default 250000, the first default value of BATON_SPLIT_TOKENS)")
     p.add_argument("--min-calls", type=int, default=20, help="calls before the first compaction a session needs (default 20)")
+    p.add_argument("--where", action="store_true",
+                   help="show where the limit goes (what fills the context, subagents, repeated reads) instead of the cost")
     a = p.parse_args(argv)
+    ko = i18n.lang(os.getcwd()) == "ko"
+    if a.where:
+        if a.days < 1:
+            p.error("--days must be 1 or more")
+        print(where_report(where(a.days), a.days, ko))
+        return
     if a.days < 1 or a.tokens < 1000 or a.min_calls < 1:
         p.error("--days and --min-calls must be 1 or more, --tokens 1000 or more")
-    ko = i18n.lang(os.getcwd()) == "ko"
     print(report(check(a.days, a.tokens, a.min_calls), a.days, a.tokens, a.min_calls, ko))
 
 

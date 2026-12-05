@@ -1,11 +1,16 @@
 ---
-description: Works out, from your last 30 days of Claude Code sessions, what they cost at API prices and how much less (or more) they would have cost had baton's rule moved them to a fresh session. A calculation, reads only. 지난 30일 세션 기록에 baton 규칙을 대입해, API 단가로 얼마였고 계산상 얼마나 줄어드는지(또는 더 드는지) 보인다. 읽기만 한다.
+description: Works out, from your last 30 days of Claude Code sessions, what they cost at API prices and how much less (or more) they would have cost had baton's rule moved them to a fresh session. With --where it shows where the limit goes instead. A calculation, reads only. 지난 30일 세션 기록에 baton 규칙을 대입해, API 단가로 얼마였고 계산상 얼마나 줄어드는지(또는 더 드는지) 보인다. --where를 붙이면 한도를 어디에 쓰는지 보인다. 읽기만 한다.
 allowed-tools: Bash(python3 ${CLAUDE_PLUGIN_ROOT}/lib/cost_check.py), Bash(python3 ${CLAUDE_PLUGIN_ROOT}/lib/cost_check.py *)
 ---
 
 Run `python3 ${CLAUDE_PLUGIN_ROOT}/lib/cost_check.py` exactly in this form (pre-approved, read only). Claude Code fills in
 the plugin path when it loads this file; don't replace it with a shell variable. If `$ARGUMENTS` is given, append it
-(`--days N`, `--tokens N`, `--min-calls N`).
+(`--days N`, `--tokens N`, `--min-calls N`, `--where`).
+
+With `--where` the script prints a different report: where the limit goes (what filled the context most, subagents,
+files read again). Pass it on as it is, with its assumptions block and the line saying the records never leave this
+computer. Call it an estimate, not a measurement, and don't turn it into advice the script did not print. Rules 1 and 2
+below are for the cost report; 3 and 4 hold for both.
 
 Reply in the user's language. The script prints in English or Korean (`BATON_LANG`, then the system locale).
 
