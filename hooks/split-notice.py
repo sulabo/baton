@@ -47,6 +47,7 @@ CLAIM_MIN = 250000  # 재계산이 "끊는 쪽이 대개 싸다"를 뒷받침하
 CLAIM_BELOW = 367000
 # 자동 압축 창이 1M보다 작을 때(2.1.334 기본)도 비용 문장을 말하나 — 12-03 재계산의 판정(유지, 25만 문턱만 — 30만·35만은 그 표에서 대개 손해). 판정이 바뀌면 False로
 CLAIM_UNDER_AUTO_COMPACT = True
+CLAIM_LAST_UNDER_AUTO_COMPACT = 300000  # 그때 지금 맥락의 상한 — 미뤄진 25만 문턱이 30만 넘어 울리면 말하지 않는다(같은 표의 다음 줄)
 WINDOW_200K = 200_000  # 맥락이 이보다 크면 1M 창 모델이다(Claude Code의 창은 20만과 100만 두 가지)
 
 
@@ -64,7 +65,7 @@ def compact_at(last):
 def claims_cheaper(band, at=None, last=None):
     """이 문턱에서 "만든 사람의 기록으로 계산하면 … 대개 더 싸다"를 말해도 되나. at: compact_at 값(자동 압축 창이 1M보다 작으면 수).
     last: 지금 맥락 — 미뤄진 25만 문턱이 CLAIM_BELOW를 지난 맥락에서 울릴 때도 말하지 않는다."""
-    return CLAIM_MIN <= band < CLAIM_BELOW and (last or 0) < CLAIM_BELOW and (at is None or (CLAIM_UNDER_AUTO_COMPACT and band == CLAIM_MIN))
+    return CLAIM_MIN <= band < CLAIM_BELOW and (last or 0) < CLAIM_BELOW and (at is None or (CLAIM_UNDER_AUTO_COMPACT and band == CLAIM_MIN and (last or 0) < CLAIM_LAST_UNDER_AUTO_COMPACT))
 
 
 def compact_line(lang, at):

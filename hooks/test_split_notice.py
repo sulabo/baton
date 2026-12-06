@@ -815,10 +815,18 @@ class AutoCompactTest(unittest.TestCase):
                 self.assertNotIn("싸", split.user_line("ko", band, last))
                 self.assertNotIn("cheaper", split.user_line("en", band, last))
                 self.assertNotIn("cheaper", split.notice("en", band, 76000, last))
+                self.assertNotIn("싸", split.notice("ko", band, 76000, last))
                 self.assertNotIn("cheaper", hook.auto_reason([], self.root, "en", (band, 76000, last)))
+                self.assertNotIn("싸", hook.auto_reason([], self.root, "ko", (band, 76000, last)))
+            # 미뤄진 25만 문턱이 30만을 넘은 맥락에서 울릴 때도 말하지 않는다(표는 끊는 시점의 맥락 기준)
+            self.assertIn("대개 더 싸요", split.user_line("ko", 250000, 299999))
+            for last in (300000, 310000, 366000):
+                self.assertNotIn("싸", split.user_line("ko", 250000, last))
+                self.assertNotIn("cheaper", hook.auto_reason([], self.root, "en", (250000, 76000, last)))
             os.environ["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] = "1000000"
             self.assertIn("대개 더 싸요", split.user_line("ko", 300000, 310000))
             self.assertIn("usually cheaper", hook.auto_reason([], self.root, "en", (350000, 76000, 360000)))
+            self.assertIn("대개 더 싸요", split.user_line("ko", 250000, 340000))
 
 
 if __name__ == "__main__":
