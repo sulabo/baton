@@ -18,7 +18,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
 </p>
 
-baton은 Claude Code와 Codex를 위한 '검사형 세션 인계' 플러그인이에요. 새 대화에서 이어서 하자고 하면, 저장할 때 검사를 거친 한 장짜리 인계서를 AI에게 건네요. 그래서 AI가 프로젝트를 다시 읽는 일부터 시작하지 않아요.
+baton은 Claude Code와 Codex를 위한 '검사형 세션 인계' 플러그인이에요. 새 대화로 넘어가고 싶을 때 한 장짜리 인계서를 남겨요. 읽고 고칠 수 있는 파일이고, 저장할 때 검사해요. 새 대화에서 이어서 하자고 하면 AI는 프로젝트를 다시 읽는 대신 그 한 장부터 시작해요.
 
 Claude Code에서 설치해요. `git`과 `python3`가 필요해요. Codex에서 쓰려면 [자세한 설치](#자세한-설치)를 봐요.
 
