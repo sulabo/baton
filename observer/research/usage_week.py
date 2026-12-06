@@ -75,6 +75,26 @@ def handoff_read(block):
     return None
 
 
+_recent = [None, None]  # (경로·크기·수정 시각, 줄 목록) — 한 칸 캐시
+
+
+def records(path):
+    """세션 기록 파일의 JSON 줄들(파싱 안 되는 줄은 뺀다). 못 읽으면 OSError. 바로 앞에 읽은 파일이 그대로면(경로·크기·수정 시각) 다시 파싱하지
+    않는다 — `/cost-check --where`가 같은 파일을 explore_cost.calls·area.run_parts·area.start_parts로 세 번 파싱하던 것을 한 번으로 줄인다.
+    돌려준 목록과 그 안의 값은 고치지 않는다(다음 호출이 같은 것을 받는다).
+    ponytail: 파일 하나를 통째로 파싱해 들고 있다 — 150MB 기록 하나에서 최대 메모리가 약 49MB에서 약 320MB로 늘었다(2026-12-07 측정).
+    더 줄이려면 세 함수가 쓰는 필드만 한 번에 뽑는 단일 패스로 바꾼다."""
+    st = os.stat(path); key = (path, st.st_size, st.st_mtime_ns)
+    if _recent[0] != key:
+        out = []
+        with open(path, encoding="utf-8", errors="ignore") as fh:
+            for ln in fh:
+                try: out.append(json.loads(ln))
+                except json.JSONDecodeError: pass
+        _recent[:] = [key, out]
+    return _recent[1]
+
+
 def session_of(path):
     """세션 하나 요약. 메인 스레드 API 호출이 없거나 사람 프롬프트가 없으면 None."""
     calls, first_prompt, start, cwd, entry, injected, reread, prompts = {}, None, None, None, None, False, None, []

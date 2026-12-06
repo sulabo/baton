@@ -152,7 +152,7 @@ def rough_tokens(text):
     첫 호출과 어긋난 정도가 중앙값 1.1%, 최대 17%이고, 출처 하나하나의 정확도는 모른다. 세지 않는 글(첫 요청, 환경 안내 — 첫 호출의 1~2%)이
     계수에 녹아 있어 출처마다 조금 크게 나오고 "그 밖"은 작게 나온다. 비ASCII 글자는 표본의 3~6%뿐이라 그 계수는 1.7~2.1 사이에서 흔들린다.
     다른 언어·다른 모델에서는 더 어긋날 수 있다. 정확히 하려면 토큰 세기 API가 필요하다."""
-    asc = sum(ch < "\x80" for ch in text)
+    asc = len(text.encode("ascii", "ignore"))  # ASCII 글자 수 — 글자마다 도는 것보다 수십 배 빠르다
     return asc * 0.36 + (len(text) - asc) * 2
 
 
@@ -176,24 +176,21 @@ def start_parts(path, first, side=False):
     side=True면 서브에이전트 기록 파일을 읽는다 — 스킬 목록·지침을 안 받는 종류가 있어, 첫 요청 모양(시스템 지침·도구 정의)만 있어도 나눈다."""
     got, shaped = collections.Counter(), False
     try:
-        with open(path, encoding="utf-8", errors="ignore") as fh:
-            for ln in fh:
-                try: d = json.loads(ln)
-                except json.JSONDecodeError: continue
-                if not isinstance(d, dict): continue
-                if d.get("type") == "assistant" and bool(d.get("isSidechain")) == side:
-                    if usage_week.obj(d.get("message")).get("model") == "<synthetic>": continue  # ec.calls가 건너뛰는 줄 — 첫 호출이 아니다
-                    break
-                shape = d.get("shape") if d.get("type") == "api-request-shape" else None
-                if isinstance(shape, dict) and not shaped:  # 첫 요청의 것만 — 시스템 지침과 도구 정의가 그대로 적혀 있다
-                    shaped = True
-                    got[S_SYS] += rough_tokens(json.dumps(shape.get("system") or "", ensure_ascii=False))
-                    for t in shape.get("tools") if isinstance(shape.get("tools"), list) else []:
-                        mcp = isinstance(t, dict) and str(t.get("name")).startswith("mcp__")
-                        got[S_MCPTOOL if mcp else S_BUILTIN] += rough_tokens(json.dumps(t, ensure_ascii=False))
-                if d.get("type") == "attachment" and isinstance(d.get("attachment"), dict):
-                    for k, text in _start_texts(d["attachment"]):
-                        got[k] += rough_tokens(text)
+        for d in usage_week.records(path):
+            if not isinstance(d, dict): continue
+            if d.get("type") == "assistant" and bool(d.get("isSidechain")) == side:
+                if usage_week.obj(d.get("message")).get("model") == "<synthetic>": continue  # ec.calls가 건너뛰는 줄 — 첫 호출이 아니다
+                break
+            shape = d.get("shape") if d.get("type") == "api-request-shape" else None
+            if isinstance(shape, dict) and not shaped:  # 첫 요청의 것만 — 시스템 지침과 도구 정의가 그대로 적혀 있다
+                shaped = True
+                got[S_SYS] += rough_tokens(json.dumps(shape.get("system") or "", ensure_ascii=False))
+                for t in shape.get("tools") if isinstance(shape.get("tools"), list) else []:
+                    mcp = isinstance(t, dict) and str(t.get("name")).startswith("mcp__")
+                    got[S_MCPTOOL if mcp else S_BUILTIN] += rough_tokens(json.dumps(t, ensure_ascii=False))
+            if d.get("type") == "attachment" and isinstance(d.get("attachment"), dict):
+                for k, text in _start_texts(d["attachment"]):
+                    got[k] += rough_tokens(text)
     except OSError:
         return None
     if not first or not (got[S_SKILL] or got[S_INST] or (side and shaped)):
@@ -240,41 +237,38 @@ def run_parts(path, rows):
     센 합이 늘어난 맥락보다 크면 비율대로 줄이고, 모자라면 "못 가른 것"에 둔다."""
     order, at, ids = [], {}, {}
     try:
-        with open(path, encoding="utf-8", errors="ignore") as fh:
-            cur = None
-            for ln in fh:
-                try: d = json.loads(ln)
-                except json.JSONDecodeError: continue
-                if not isinstance(d, dict) or d.get("isSidechain"): continue
-                m = usage_week.obj(d.get("message")); content = m.get("content"); blocks = content if isinstance(content, list) else []
-                if d.get("type") == "assistant":
-                    if m.get("model") == "<synthetic>": continue
-                    cur = m.get("id") or d.get("uuid")
-                    if cur not in at:
-                        order.append(cur); at[cur] = {"out": 0, "cmd": 0, "in": 0, "res": []}
-                    e = at[cur]
-                    e["out"] = max(e["out"], usage_week.tokens(usage_week.obj(m.get("usage")).get("output_tokens")))
-                    for b in blocks:
-                        if isinstance(b, dict) and b.get("type") == "tool_use":
-                            e["cmd"] += rough_tokens(json.dumps(b.get("input"), ensure_ascii=False))
-                            if isinstance(b.get("id"), str):
-                                ids[b["id"]] = (cur, command_kind(usage_week.obj(b.get("input")).get("command", "")) if b.get("name") == "Bash" else None)
-                elif cur is None:
-                    continue
-                elif d.get("type") == "user":
-                    if isinstance(content, str): at[cur]["in"] += rough_tokens(content)
-                    for b in blocks:
-                        if not isinstance(b, dict): continue
-                        if b.get("type") == "text": at[cur]["in"] += rough_tokens(str(b.get("text") or ""))
-                        elif b.get("type") == "tool_result" and isinstance(b.get("tool_use_id"), str) and b["tool_use_id"] in ids:
-                            mid, kind = ids[b["tool_use_id"]]
-                            at[mid]["res"].append((kind, rough_tokens(_text(b.get("content")))))
-                elif d.get("type") == "attachment":
-                    a = usage_week.obj(d.get("attachment"))
-                    if a.get("type") == "hook_additional_context":
-                        c = a.get("content"); at[cur]["in"] += rough_tokens("\n".join(map(str, c)) if isinstance(c, list) else str(c or ""))
-                    elif a.get("type") == "queued_command":
-                        at[cur]["in"] += rough_tokens(_text(a.get("prompt")))
+        cur = None
+        for d in usage_week.records(path):
+            if not isinstance(d, dict) or d.get("isSidechain"): continue
+            m = usage_week.obj(d.get("message")); content = m.get("content"); blocks = content if isinstance(content, list) else []
+            if d.get("type") == "assistant":
+                if m.get("model") == "<synthetic>": continue
+                cur = m.get("id") or d.get("uuid")
+                if cur not in at:
+                    order.append(cur); at[cur] = {"out": 0, "cmd": 0, "in": 0, "res": []}
+                e = at[cur]
+                e["out"] = max(e["out"], usage_week.tokens(usage_week.obj(m.get("usage")).get("output_tokens")))
+                for b in blocks:
+                    if isinstance(b, dict) and b.get("type") == "tool_use":
+                        e["cmd"] += rough_tokens(json.dumps(b.get("input"), ensure_ascii=False))
+                        if isinstance(b.get("id"), str):
+                            ids[b["id"]] = (cur, command_kind(usage_week.obj(b.get("input")).get("command", "")) if b.get("name") == "Bash" else None)
+            elif cur is None:
+                continue
+            elif d.get("type") == "user":
+                if isinstance(content, str): at[cur]["in"] += rough_tokens(content)
+                for b in blocks:
+                    if not isinstance(b, dict): continue
+                    if b.get("type") == "text": at[cur]["in"] += rough_tokens(str(b.get("text") or ""))
+                    elif b.get("type") == "tool_result" and isinstance(b.get("tool_use_id"), str) and b["tool_use_id"] in ids:
+                        mid, kind = ids[b["tool_use_id"]]
+                        at[mid]["res"].append((kind, rough_tokens(_text(b.get("content")))))
+            elif d.get("type") == "attachment":
+                a = usage_week.obj(d.get("attachment"))
+                if a.get("type") == "hook_additional_context":
+                    c = a.get("content"); at[cur]["in"] += rough_tokens("\n".join(map(str, c)) if isinstance(c, list) else str(c or ""))
+                elif a.get("type") == "queued_command":
+                    at[cur]["in"] += rough_tokens(_text(a.get("prompt")))
     except OSError:
         return None
     if len(order) != len(rows):

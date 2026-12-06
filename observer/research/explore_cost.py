@@ -7,7 +7,7 @@
 세션 고르기는 usage_week.collect와 같다(대화형 메인 스레드, 실험 폴더·sdk 제외). 맥락 = 호출의 input+cache 합(usage_week.TOKEN_KEYS).
 탐색 호출 = 도구가 전부 탐색인 호출. 탐색 토큰 = 그 호출 뒤 다음 호출 맥락이 늘어난 만큼(양수만, 09-30 귀속과 같은 근사).
 """
-import argparse, json, os, re, statistics, sys
+import argparse, os, re, statistics, sys
 from datetime import date
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -36,26 +36,24 @@ def is_explore(name, inp):
 
 
 def calls(path, side=False):
-    """메인 스레드 호출을 순서대로 [(맥락 토큰, [(도구 이름, 입력), …]), …]. 못 읽으면 None. side=True면 서브에이전트 기록 파일을 읽는다."""
+    """메인 스레드 호출을 순서대로 [(맥락 토큰, [(도구 이름, 입력), …]), …]. 못 읽으면 None. side=True면 서브에이전트 기록 파일을 읽는다.
+    돌려준 입력은 usage_week.records의 캐시와 같은 객체다 — 고치지 않는다."""
     order, ctx, tools = [], {}, {}
     try:
-        with open(path, encoding="utf-8", errors="ignore") as fh:
-            for ln in fh:
-                try: d = json.loads(ln)
-                except json.JSONDecodeError: continue
-                if not isinstance(d, dict) or bool(d.get("isSidechain")) != side or d.get("type") != "assistant": continue
-                m = usage_week.obj(d.get("message"))
-                if m.get("model") == "<synthetic>": continue
-                mid = m.get("id") or d.get("uuid")
-                if mid not in ctx:
-                    order.append(mid)
-                    u = usage_week.obj(m.get("usage"))
-                    ctx[mid] = sum(usage_week.tokens(u.get(k)) for k in usage_week.TOKEN_KEYS)
-                    tools[mid] = []
-                content = m.get("content")
-                for b in content if isinstance(content, list) else []:
-                    if isinstance(b, dict) and b.get("type") == "tool_use":
-                        tools[mid].append((b.get("name"), b.get("input")))
+        for d in usage_week.records(path):
+            if not isinstance(d, dict) or bool(d.get("isSidechain")) != side or d.get("type") != "assistant": continue
+            m = usage_week.obj(d.get("message"))
+            if m.get("model") == "<synthetic>": continue
+            mid = m.get("id") or d.get("uuid")
+            if mid not in ctx:
+                order.append(mid)
+                u = usage_week.obj(m.get("usage"))
+                ctx[mid] = sum(usage_week.tokens(u.get(k)) for k in usage_week.TOKEN_KEYS)
+                tools[mid] = []
+            content = m.get("content")
+            for b in content if isinstance(content, list) else []:
+                if isinstance(b, dict) and b.get("type") == "tool_use":
+                    tools[mid].append((b.get("name"), b.get("input")))
     except OSError:
         return None
     return [(ctx[m], tools[m]) for m in order]
