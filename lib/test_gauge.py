@@ -166,7 +166,10 @@ class GaugeTest(unittest.TestCase):
     def test_cost_claim_only_from_250k(self):
         self.assertNotIn("cheaper", self.run_gauge(status(249_999, transcript=self.transcript), lang="en"))
         self.assertIn("cheaper", self.run_gauge(status(250_000, transcript=self.transcript), lang="en"))
-        self.assertIn("cheaper", self.run_gauge(status(600_000, transcript=self.transcript), lang="en"))
+        # 기본 설정이 자동 요약하는 자리(36만 7천)부터는 비용을 말하지 않는다 — 알림과 같은 규칙(split-notice CLAIM_BELOW)
+        self.assertIn("cheaper", self.run_gauge(status(366_999, transcript=self.transcript), lang="en"))
+        self.assertNotIn("cheaper", self.run_gauge(status(367_000, transcript=self.transcript), lang="en"))
+        self.assertNotIn("cheaper", self.run_gauge(status(600_000, transcript=self.transcript), lang="en"))
 
     def test_off_switch(self):
         self.assertEqual(self.run_gauge(status(310_000, transcript=self.transcript), env={"BATON_GAUGE": "off"}), "")

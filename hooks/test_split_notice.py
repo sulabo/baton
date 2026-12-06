@@ -217,6 +217,19 @@ class SplitNoticeTest(unittest.TestCase):
         second = self.message(self.run_hook(extra_env={"BATON_LANG": "en"}))
         self.assertTrue(second.startswith("[baton] The conversation passed 450K tokens (40K → 460K tokens).\n"), second)
         self.assertNotIn("save", second)  # 절감 추정은 말하지 않는다(11-24 /compact 맞대기 실험과 맞지 않음)
+        # 45만은 기본 설정이 자동 요약하는 자리를 지난 크기다 — 비용을 말하지 않는다(CLAIM_BELOW)
+        self.assertEqual(second.splitlines()[1], "If you're done with the current task, try moving to a new conversation.")
+        self.assertNotIn("cheaper", second)
+
+    def test_cost_claim_stops_where_default_settings_summarize(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("split_notice", SPLIT)
+        mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+        sys.path.insert(0, os.path.join(os.path.dirname(SPLIT), "..", "lib"))
+        import gauge
+        self.assertEqual(mod.CLAIM_BELOW, gauge.DEFAULT_1M_WINDOW - gauge.COMPACT_GAP)
+        self.assertEqual([mod.claims_cheaper(b) for b in (249_999, 250_000, 366_999, 367_000, 450_000)],
+                         [False, True, True, False, False])
 
     def test_korean_token_counts(self):
         import importlib.util
@@ -494,6 +507,12 @@ class AutoSplitTest(unittest.TestCase):
         self.assertIsNotNone(mixed)
         self.write([call(40000), WORK, call(160000), call(260000)])
         self.assertIn("만든 사람의 기록으로 계산하면", self.run_auto(sid="m", extra_env={"BATON_SPLIT_TOKENS": "150000,250000"})["reason"])
+        # 기본 설정이 자동 요약하는 자리를 지난 문턱(45만)도 비용을 말하지 않는다(CLAIM_BELOW) — 지시문과 사용자에게 쓸 한 줄 모두
+        self.write([call(40000), WORK, call(460000)])
+        high = self.run_auto(sid="h", extra_env={"BATON_SPLIT_TOKENS": "450000"})["reason"]
+        self.assertIn("이 대화의 맥락이 45만 토큰을 넘었다(4만 → 46만 토큰). 지금 baton 인계서 스킬(", high)
+        self.assertNotIn("싸", high)
+        self.assertNotIn("cheaper", self.run_auto(sid="he", extra_env={"BATON_SPLIT_TOKENS": "450000", "BATON_LANG": "en"})["reason"])
 
     def test_draft_off_keeps_threshold_lines_as_they_were(self):
         # BATON_HANDOFF_DRAFT=off — 문턱 문장(split.user_line)만, 초안 안내 없이 예전 그대로. 켜면 그 문장 뒤에 초안 안내만 붙는다
