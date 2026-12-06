@@ -91,12 +91,44 @@ class AreaTest(unittest.TestCase):
             with open(os.path.join(d, "s[1]", "subagents", "agent-a.jsonl"), "w") as f:
                 f.write(line("x", 500, True) + "\n" + line("y", 700, True) + "\n" + line("m", 9999, False) + "\n")
             open(os.path.join(d, "s[1]", "subagents", "agent-b.jsonl"), "w").close()  # 빈 기록은 세지 않는다
-            self.assertEqual(area.subagents(os.path.join(d, "s[1].jsonl")), [(500, 2, 1200)])
+            self.assertEqual(area.subagents(os.path.join(d, "s[1].jsonl")), [(500, 2, 1200, area.NO_KIND, None)])
             self.assertEqual(area.subagents(os.path.join(d, "none.jsonl")), [])
         self.assertIn("0개", area.sub_report([], 100)[0])
         self.assertIn("본선 2,400M의 50%", area.sub_report([(500e6, 2, 1200e6)], 2400e6)[1])
         self.assertIn("몫 83%", area.sub_report([(500, 2, 1200)], 2400)[1])
         self.assertIn("몫 0%", area.sub_report([(0, 1, 0)], 100)[1])
+
+    def test_subagent_start_is_split_by_source_and_named_by_its_meta_file(self):
+        side = lambda mid, ctx: {"type": "assistant", "isSidechain": True, "message": {"id": mid, "usage": {"input_tokens": ctx}, "content": []}}
+        att = lambda **a: {"type": "attachment", "attachment": a}
+        with tempfile.TemporaryDirectory() as d:
+            sub = os.path.join(d, "s", "subagents"); os.makedirs(sub)
+            def agent(name, rows, meta=None):
+                with open(os.path.join(sub, f"agent-{name}.jsonl"), "w", encoding="utf-8") as f:
+                    f.write("\n".join(json.dumps(r) for r in rows) + "\n")
+                if meta is not None:
+                    with open(os.path.join(sub, f"agent-{name}.meta.json"), "w", encoding="utf-8") as f: f.write(meta)
+            agent("a", [att(type="skill_listing", content="s" * 1000),                       # 360
+                        att(type="hook_additional_context", content="h" * 100),              # 36, 첫 압축 전까지만
+                        {"type": "assistant", "message": {"id": "main", "usage": {"input_tokens": 1}}},  # 본선 줄은 서브에이전트의 첫 호출이 아니다
+                        att(type="instructions", files=[{"content": "i" * 1000}]),           # 360
+                        side("x", 1000), att(type="skill_listing", content="s" * 99999),     # 첫 호출 뒤는 안 센다
+                        side("y", 1200), side("z", 300), side("w", 400)],                    # 1200 → 300은 압축
+                  json.dumps({"agentType": "review-85", "name": "review-85", "spawnedAgentType": "Explore"}))  # 이름 붙인 에이전트는 원래 종류로
+            agent("b", [{"type": "api-request-shape", "shape": {"system": "y" * 100, "tools": []}}, side("x", 100)], "{깨진 메타")
+            agent("c", [side("x", 100)], json.dumps({"agentType": 7, "spawnedAgentType": " "}))
+            agent("d", [side("x", 100)], json.dumps(["목록"]))
+            agent("e", [side("x", 100)], json.dumps({"agentType": "my-name", "spawnedAgentType": None}))
+            a, b, c, e, named = area.subagents(os.path.join(d, "s.jsonl"))
+        self.assertEqual(named[3], "my-name")  # 원래 종류가 없으면 적힌 이름 그대로
+        self.assertEqual(a[:4], (1000, 4, 2900, "Explore"))
+        self.assertAlmostEqual(a[4][area.S_SKILL], 360 * 4); self.assertAlmostEqual(a[4][area.S_INST], 360 * 4)
+        self.assertAlmostEqual(a[4][area.S_HOOK1], 36 * 2); self.assertAlmostEqual(a[4][area.S_REST], (1000 - 756) * 2)
+        self.assertEqual(b[3], area.NO_KIND)  # 스킬 목록·지침이 없어도 첫 요청 모양이 있으면 나눈다
+        self.assertAlmostEqual(b[4][area.S_SYS], area.rough_tokens('"' + "y" * 100 + '"')); self.assertAlmostEqual(sum(b[4].values()), 100)
+        self.assertEqual((c[3], c[4], e[3], e[4]), (area.NO_KIND, None, area.NO_KIND, None))
+        p = os.path.join(d, "main.jsonl")  # 본선은 그대로: 첫 요청 모양만으로는 나누지 않는다
+        self.assertIsNone(area.start_parts(StartPartsTest().write([{"type": "api-request-shape", "shape": {"system": "y" * 100}}, StartPartsTest.call]), 1000))
 
     def test_report_says_nothing_to_count_instead_of_zero(self):
         self.assertIn("셀 것이 없다", area.report([])[0])

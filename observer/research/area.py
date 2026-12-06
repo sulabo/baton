@@ -108,13 +108,32 @@ def scout_report(parts, main_total, B=SCOUT_BASE):
     return out
 
 
+NO_KIND = "종류 기록 없음"
+
+
+def agent_kind(agent_file):
+    """서브에이전트 종류 — 기록 옆 agent-*.meta.json의 spawnedAgentType(이름을 붙여 부른 에이전트의 원래 종류), 없으면 agentType.
+    이름 붙인 에이전트는 agentType이 그 이름이라, 그대로 쓰면 한 번 쓴 이름마다 종류가 하나씩 생긴다. 둘 다 없거나 못 읽으면 NO_KIND."""
+    try:
+        with open(agent_file[:-len(".jsonl")] + ".meta.json", encoding="utf-8") as fh:
+            m = usage_week.obj(json.load(fh))
+    except (OSError, ValueError):
+        return NO_KIND
+    return next((k for k in (m.get("spawnedAgentType"), m.get("agentType")) if isinstance(k, str) and k.strip()), NO_KIND)
+
+
 def subagents(session_file):
-    """그 세션이 부른 서브에이전트마다 (기본 맥락, 호출 수, 맥락 합). 기록은 <세션>/subagents/agent-*.jsonl."""
+    """그 세션이 부른 서브에이전트마다 (기본 맥락, 호출 수, 맥락 합, 종류, 시작 맥락의 출처별 면적 또는 None).
+    기록은 <세션>/subagents/agent-*.jsonl. 출처별 면적 = 그 출처 토큰 × 그 서브에이전트의 호출 수(S_ONCE는 첫 압축 전 호출 수만) —
+    본선의 start_parts 무게와 같은 셈이다. None은 0이 아니라 못 나눈 것이다."""
     out = []
     for f in sorted(glob.glob(os.path.join(glob.escape(session_file[:-len(".jsonl")]), "subagents", "agent-*.jsonl"))):
         rows = ec.calls(f, side=True)
         if rows:
-            out.append((rows[0][0], len(rows), sum(c for c, _ in rows)))
+            sp = start_parts(f, rows[0][0], side=True)
+            a0, b0 = segments([c for c, _ in rows])[0]
+            out.append((rows[0][0], len(rows), sum(c for c, _ in rows), agent_kind(f),
+                        {k: v * ((b0 - a0) if k in S_ONCE else len(rows)) for k, v in sp.items()} if sp else None))
     return out
 
 
@@ -151,9 +170,10 @@ def _start_texts(a):
     return []
 
 
-def start_parts(path, first):
+def start_parts(path, first, side=False):
     """첫 호출 전에 기록된 첨부로 시작 맥락(first 토큰)을 출처별로 나눈다: {출처: 토큰}, 다 더하면 first. 스킬 목록·지침 파일 기록이 둘 다
-    없으면(옛 버전, 이어 받은 세션) None — 0이 아니라 못 나눈 것이다. 센 합이 first를 넘으면 비율대로 줄인다."""
+    없으면(옛 버전, 이어 받은 세션) None — 0이 아니라 못 나눈 것이다. 센 합이 first를 넘으면 비율대로 줄인다.
+    side=True면 서브에이전트 기록 파일을 읽는다 — 스킬 목록·지침을 안 받는 종류가 있어, 첫 요청 모양(시스템 지침·도구 정의)만 있어도 나눈다."""
     got, shaped = collections.Counter(), False
     try:
         with open(path, encoding="utf-8", errors="ignore") as fh:
@@ -161,7 +181,7 @@ def start_parts(path, first):
                 try: d = json.loads(ln)
                 except json.JSONDecodeError: continue
                 if not isinstance(d, dict): continue
-                if d.get("type") == "assistant" and not d.get("isSidechain"):
+                if d.get("type") == "assistant" and bool(d.get("isSidechain")) == side:
                     if usage_week.obj(d.get("message")).get("model") == "<synthetic>": continue  # ec.calls가 건너뛰는 줄 — 첫 호출이 아니다
                     break
                 shape = d.get("shape") if d.get("type") == "api-request-shape" else None
@@ -176,7 +196,7 @@ def start_parts(path, first):
                         got[k] += rough_tokens(text)
     except OSError:
         return None
-    if not first or not (got[S_SKILL] or got[S_INST]):
+    if not first or not (got[S_SKILL] or got[S_INST] or (side and shaped)):
         return None
     scale = min(1, first / sum(got.values()))
     out = {k: v * scale for k, v in got.items() if v}

@@ -201,10 +201,14 @@ class CostCheckTest(unittest.TestCase):
             rows += [line(f"t{self.n}-{i}", c, tools)] + list((between or {}).get(i, ()))
         with open(base + ".jsonl", "w", encoding="utf-8") as f:
             f.write("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n")
-        if subagent:
-            os.makedirs(os.path.join(base, "subagents"))
-            with open(os.path.join(base, "subagents", "agent-a.jsonl"), "w", encoding="utf-8") as f:
-                f.write("\n".join(json.dumps(line(f"a{i}", c, [], True)) for i, c in enumerate(subagent)) + "\n")
+        for name, sub in (subagent.items() if isinstance(subagent, dict) else [("a", subagent)] if subagent else []):
+            kind, ctxs, pre = sub if isinstance(sub, tuple) else (None, sub, [])  # (종류, 호출 맥락들, 첫 호출 전 기록 줄들) 또는 맥락 목록만
+            os.makedirs(os.path.join(base, "subagents"), exist_ok=True)
+            with open(os.path.join(base, "subagents", f"agent-{name}.jsonl"), "w", encoding="utf-8") as f:
+                f.write("\n".join(json.dumps(r) for r in list(pre) + [line(f"{name}{i}", c, [], True) for i, c in enumerate(ctxs)]) + "\n")
+            if kind:
+                with open(os.path.join(base, "subagents", f"agent-{name}.meta.json"), "w", encoding="utf-8") as f:
+                    json.dump({"agentType": kind}, f)
 
     def test_where_ranks_what_filled_the_context_and_counts_subagents(self):
         read = lambda p, **kw: ("Read", dict(file_path=p, **kw))
@@ -219,19 +223,61 @@ class CostCheckTest(unittest.TestCase):
         self.assertEqual([k for k, _ in w["top"]], [area.RUN, area.START, area.EXPLORE])
         self.assertAlmostEqual(w["top"][0][1], 9000 / 15500)
         self.assertEqual(w["subs"], (1, 0.5, 2000, 3))
+        self.assertEqual(w["sub_start"], (0, [], [(area.NO_KIND, 1, 2000, 1.0)], 1))  # 출처 기록이 없으면 0이 아니라 못 나눈 것
         self.assertEqual((w["reads"], w["rereads"], w["partial"]), (2, 1, 1))
         ko = cost_check.where_report(w, 30, ko=True)
         for s in ("한도가 어디서 쌓이나", "1. 실행(명령을 쓰고 출력을 받는 호출) 58%", "2. 고정 시작 맥락", "3. 탐색(읽기·검색) 16%",
-                  "1개가 주 대화의 50%만큼", "2,000토큰을 안고 시작해 3번", "Read 2번 중 1번(50%)", "그중 1번은 범위를 정한 읽기",
+                  "1개가 주 대화의 50%만큼", "2,000토큰을 안고 시작해 3번", "출처별 기록이 있는 서브에이전트가 없어 나누지 못했다",
+                  "종류 1개 중", "- 종류 기록 없음 1개 · 시작 2,000토큰(중앙값) · 100.0%", "Read 2번 중 1번(50%)", "그중 1번은 범위를 정한 읽기",
                   "어림이다", "이 컴퓨터 밖으로 나가지 않는다"):
             self.assertIn(s, ko)
         en = cost_check.where_report(w, 30, ko=False)
         for s in ("where your limit goes", "1. running commands (writing them and reading the output) 58%", "3. exploring (reading and searching) 16%",
-                  "1 of them used another 50%", "1 of 2 Read calls (50%)", "An estimate", "never leave this computer"):
+                  "1 of them used another 50%", "no subagent kept a record of its sources", "of 1 kind,",
+                  "- kind not recorded: 1 subagent, starts with 2,000 tokens (median), 100.0%", "1 of 2 Read calls (50%)", "An estimate", "never leave this computer"):
             self.assertIn(s, en)
         for text in (ko, en):  # 비용 보고의 줄은 섞이지 않는다
             self.assertNotIn("$", text); self.assertNotIn("공유용", text); self.assertNotIn("To share", text)
             self.assertNotIn(area.SHRINK, text)
+
+    def test_where_splits_what_subagents_carry_from_the_start(self):
+        att = lambda **a: {"type": "attachment", "attachment": a}
+        shape = {"type": "api-request-shape", "shape": {"system": "y" * 998, "tools": []}}  # 따옴표까지 1000자 = 360토큰
+        self.tool_session([(1000, []), (3000, [])], subagent={
+            "a": ("Explore", [1000, 1000], [att(type="skill_listing", content="s" * 1000), shape]),  # 스킬 360 · 시스템 360 · 그 밖 280, ×2
+            "b": ("Explore", [3000], []),                                                              # 출처 기록 없음 — 종류에만 센다
+            "c": ("my-agent", [500, 500, 500, 500], [])})
+        self.tool_session([(1000, []), (3000, [])])  # 서브에이전트를 안 부른 세션은 서브에이전트 줄에 안 섞인다
+        w = cost_check.where(today=TODAY)
+        ns, rows, kinds, nk = w["sub_start"]
+        self.assertEqual((ns, nk), (1, 2))
+        self.assertEqual([k for k, _ in rows], [area.S_SKILL, area.S_SYS, area.S_REST])
+        for (_, v), want in zip(rows, (0.36, 0.36, 0.28)): self.assertAlmostEqual(v, want)  # 몫의 분모는 나눈 서브에이전트(a)의 맥락 합 2000
+        self.assertEqual([(k, n, b) for k, n, b, _ in kinds], [("Explore", 2, 2000), ("my-agent", 1, 500)])
+        self.assertAlmostEqual(kinds[0][3], 5000 / 7000)  # 종류별 몫의 분모는 서브에이전트 전체 맥락 합
+        ko = cost_check.where_report(w, 30, ko=True)
+        for s in ("서브에이전트가 안고 시작하는 것: 3개 중 출처 기록이 있는 1개의 시작 맥락", "- 스킬 목록 36.0%", "Claude Code가 넣는 것", "- 시스템 지침 36.0%",
+                  "- 그 밖(첫 요청 등 기록에서 못 가른 것) 28.0%", "종류 2개 중", "- Explore 2개 · 시작 2,000토큰(중앙값) · 71.4%",
+                  "- my-agent 1개 · 시작 500토큰(중앙값) · 28.6%", "메타 파일에 적힌 이름", "원래 종류로 묶고"):
+            self.assertIn(s, ko)
+        en = cost_check.where_report(w, 30, ko=False)
+        for s in ("What subagents carry from the start: the starting context of the 1 of 3 that kept a record of its sources, split", "- skill list 36.0%", "- system prompt 36.0%",
+                  "of 2 kinds,", "- Explore: 2 subagents, starts with 2,000 tokens (median), 71.4%", "- my-agent: 1 subagent, starts with 500 tokens",
+                  "the metadata file next to its log"):
+            self.assertIn(s, en)
+
+    def test_where_lists_only_the_largest_subagent_kinds(self):
+        self.tool_session([(1000, []), (3000, [])], subagent={f"k{i}": (f"kind{i}", [100 * (i + 1)], []) for i in range(cost_check.SUB_TOP + 2)})
+        ns, rows, kinds, nk = cost_check.where(today=TODAY)["sub_start"]
+        self.assertEqual((ns, rows, nk, len(kinds)), (0, [], cost_check.SUB_TOP + 2, cost_check.SUB_TOP))
+        self.assertEqual(kinds[0][0], f"kind{cost_check.SUB_TOP + 1}")  # 많이 쓴 순
+
+    def test_where_without_subagents_has_no_subagent_split(self):
+        self.tool_session([(1000, []), (3000, [])])
+        w = cost_check.where(today=TODAY)
+        self.assertIsNone(w["sub_start"])
+        self.assertNotIn("안고 시작하는 것", cost_check.where_report(w, 30, ko=True))
+        self.assertNotIn("What subagents carry", cost_check.where_report(w, 30, ko=False))
 
     def test_where_splits_what_the_command_calls_added(self):
         result = {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": f"t{self.n + 1}-0-0", "content": "r" * 1000}]}}
@@ -332,7 +378,7 @@ class CostCheckTest(unittest.TestCase):
         self.assertEqual([k for k, _ in w["top"]], [area.RUN, area.EXPLORE, area.START])
         self.assertNotIn("4.", cost_check.where_report(w, 30, ko=False))
         every = {v for k, v in vars(area).items() if k.isupper() and isinstance(v, str)} - {area.SHRINK}
-        self.assertEqual(len(every), 27)  # 범주 10 + 시작 맥락 출처 12 + 실행 호출 내역 5
+        self.assertEqual(len(every), 28)  # 범주 10 + 시작 맥락 출처 12 + 실행 호출 내역 5 + 서브에이전트 종류 기록 없음 1
         self.assertLessEqual(every, set(cost_check.where_labels(False)))
 
     def test_where_with_sessions_but_no_token_counts_says_could_not_count(self):
