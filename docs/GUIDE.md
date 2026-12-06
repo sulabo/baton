@@ -190,7 +190,7 @@ Instruction files such as `AGENTS.md` or `DECISIONS.md` don't go in `files=`. Th
 |---|---|
 | `/drift` | Shows which concepts need a re-check, and stops there |
 | `/promote` | Lists handoff items worth promoting to the decision log |
-| `/baton-setup` | Tunes thresholds, a private-words block list and the output language from your own session history. Writes only what you pick |
+| `/baton-setup` | Tunes thresholds, a private-words block list and the output language from your own session history. Writes only what you pick. If no auto-compact window is set, sets it to 1M and tells you |
 | `/baton-doctor` | Checks that this repo is ready: git, `CONCEPTS.md`, metadata lines, tracked handoff, `DECISIONS.md`, config. Shows the output language and where it came from, and warns when a personal skill with the same name as a plugin skill (such as `~/.claude/skills/handoff`) hides it |
 | `/baton-explain` | Shows what the rules decide for a prompt. Changes nothing |
 | `/seed` | Drafts `HANDOFF.md` from the git record: branch, recent commits, uncommitted changes. Guessed lines are marked `[?]`. Never overwrites an existing handoff |
@@ -199,11 +199,12 @@ Instruction files such as `AGENTS.md` or `DECISIONS.md` don't go in `files=`. Th
 
 ### Tune it to your history (optional, once)
 
-The default thresholds come from the author's history. `/baton-setup` runs the same method on yours and proposes changes (on Codex, ask "set up baton" to call the skill). Nothing changes until you pick.
+The default thresholds come from the author's history. `/baton-setup` runs the same method on yours and proposes changes (on Codex, ask "set up baton" to call the skill). Nothing in baton's config changes until you pick. The one thing it writes without asking is the auto-compact window, below.
 
 - **What it reads**: Claude Code session logs opened at this repo's top level (`~/.claude/projects`), the git author, tracked files and untracked files that aren't ignored, the working-folder names in other projects' session logs (as candidates for project names), and `HANDOFF.md`, `DECISIONS.md`, `CONCEPTS.md`. Codex sessions aren't counted yet.
 - **What it proposes**: the auto-write and nudge threshold (after how many edited files), extra trigger phrases, the output language (`BATON_LANG`, from the share of your past prompts that contain Korean), and a **private-words list** for the checker to block (your name, email, and other project names, only the ones you pick). With fewer than 10 sessions it recommends the defaults. It shows the context thresholds (250K and 450K tokens) and where they come from, but doesn't propose them from your history.
 - **What it writes**: only the values you pick, to `~/.config/baton/config.json` (under `XDG_CONFIG_HOME` if set), mode 600, with a per-repo section and a global section.
+- **The one thing written without asking**: if `autoCompactWindow` is not in Claude Code's user settings file (`~/.claude/settings.json`, or the one under `CLAUDE_CONFIG_DIR`), setup writes `1000000`. Since Claude Code 2.1.334, 1M-window models compact at about 367K tokens by default. With this value, compaction waits until the window is nearly full, so you decide when a conversation is cut. A value that is already there is kept. If the `CLAUDE_CODE_AUTO_COMPACT_WINDOW` environment variable or a per-model window saved with `/autocompact` is set, setup says that it takes precedence and leaves it alone. Right after writing, it tells you what it wrote and how to undo it: delete that one key. The longer a conversation, the more each call rereads, which is why baton saves a handoff at 250K and 450K tokens and suggests a new conversation. Whether this is cheaper or more accurate than automatic compaction has not been calculated. On a 200K-window model nothing changes.
 - **Where private data ends up**: when you run it as a skill, the scan output (the private-word candidates) and the apply command line go into the agent's context and the Claude Code session log. If you don't want that, put the words in a file outside the repo and pass it with `--private-terms-file`, or run it yourself in a terminal outside the session.
 - **Order of precedence**: environment variable > repo section > global section > default. `python3 lib/config.py` shows the values in effect.
 
