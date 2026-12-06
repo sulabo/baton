@@ -18,7 +18,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
 </p>
 
-baton is a checked session handoff for Claude Code and Codex. When you ask a new session to pick up where you left off, it hands the agent a one-page handoff, checked as it is saved, so the agent doesn't start by re-reading your project.
+baton is a checked session handoff for Claude Code and Codex. When you want to move on to a new session, you leave a one-page handoff: a file you can read and edit, checked as it is saved. Ask the new session to pick up where you left off, and the agent starts from that page instead of re-reading your project.
 
 Inside Claude Code (you need `git` and `python3`; for Codex, [see below](#install-in-detail)):
 
