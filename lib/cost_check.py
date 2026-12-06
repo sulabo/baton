@@ -242,11 +242,11 @@ def where(days=30, today=None):
         rows = explore_cost.calls(s["file"])
         if not rows or len(rows) < 2: continue  # 호출 하나로는 무엇이 맥락을 늘렸는지 볼 수 없다
         parts.append(area.breakdown(rows)); calls += len(rows); total += sum(c for c, _ in rows)
-        subs += area.subagents(s["file"])
         r = area.run_parts(s["file"], rows)
         if r:
             rp += r[0]; rk += r[1]; rn += 1; r_total += sum(c for c, _ in rows)
         sp = area.start_parts(s["file"], rows[0][0])
+        subs += area.subagents(s["file"])  # 다른 파일을 읽는다 — 같은 파일 읽기(calls·run_parts·start_parts)를 이어 붙여 한 번만 파싱되게 맨 뒤에
         if sp:
             a0, b0 = area.segments([c for c, _ in rows])[0]; first_seg = b0 - a0
             st_first.append(rows[0][0]); st_total += sum(c for c, _ in rows)
