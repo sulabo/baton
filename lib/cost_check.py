@@ -201,6 +201,7 @@ def report(r, days, tokens, min_calls, ko, is_installed=None):
 
 WHERE_TOP = 3
 RUN_TOP = 5
+SUB_TOP = 5
 
 
 def where_labels(ko):
@@ -220,7 +221,7 @@ def where_labels(ko):
             area.S_MCPTOOL: "MCP tool definitions", area.S_REST: "the rest (the first request and whatever the record does not separate)",
             area.R_OUT: "command output", area.R_CMD: "commands the AI wrote (scripts included)",
             area.R_SAY: "other text the AI wrote (thinking, replies)", area.R_IN: "text that came in between (hooks, your messages)",
-            area.R_REST: "not separated"}
+            area.R_REST: "not separated", area.NO_KIND: "kind not recorded"}
 
 
 def where(days=30, today=None):
@@ -228,7 +229,9 @@ def where(days=30, today=None):
     호출 수 중앙값) 또는 None, "reads", "rereads", "partial",
     "start": (나눈 세션 수, 시작 맥락 중앙값, [(출처, 그 세션들 맥락 합에서의 몫)]) 또는 None,
     "run": (나눈 세션 수, [(내역, 그 세션들 맥락 합에서의 몫)], [(명령 종류, 그 출력의 몫)] 큰 순 RUN_TOP개, 명령 종류 수) 또는 None —
-    실행 범주 호출이 늘린 맥락의 내역(area.run_parts)}. 시작 맥락 출처의 몫 = 그 출처 토큰 × 세션 호출 수 (압축 뒤에도 다시 붙으므로 — 그래서 첫 압축 전만 세는 "고정 시작 맥락"보다 크다). 첫 요청에 붙은 훅 글과 못 가른 것(area.S_ONCE)은 첫 압축 전 호출 수만. 몫 = 그 범주가 늘린 맥락 × 남은 호출 수 ÷ 본선 맥락 합(area.breakdown)."""
+    실행 범주 호출이 늘린 맥락의 내역(area.run_parts),
+    "sub_start": (출처별로 나눈 서브에이전트 수, [(출처, 그 서브에이전트들 맥락 합에서의 몫)], [(종류, 개수, 시작 맥락 중앙값, 서브에이전트 전체
+    맥락 합에서의 몫)] 큰 순 SUB_TOP개, 종류 수) 또는 None — 나눈 수가 0이면 출처 목록은 비고, 0이 아니라 못 나눈 것이다}. 시작 맥락 출처의 몫 = 그 출처 토큰 × 세션 호출 수 (압축 뒤에도 다시 붙으므로 — 그래서 첫 압축 전만 세는 "고정 시작 맥락"보다 크다). 첫 요청에 붙은 훅 글과 못 가른 것(area.S_ONCE)은 첫 압축 전 호출 수만. 몫 = 그 범주가 늘린 맥락 × 남은 호출 수 ÷ 본선 맥락 합(area.breakdown)."""
     import area, explore_cost
     since = (today or date.today()) - timedelta(days=days - 1)
     sessions, _ = usage_week.collect("*", since)
@@ -256,12 +259,22 @@ def where(days=30, today=None):
     top = sorted(((k, v / total) for k, v in shares.items() if k != area.SHRINK and v > 0), key=lambda kv: -kv[1])[:WHERE_TOP] if total else []
     sub = (len(subs), sum(x[2] for x in subs) / total, statistics.median(x[0] for x in subs),
            statistics.median(x[1] for x in subs)) if subs and total else None
+    sub_start = None
+    if sub:
+        split = [x for x in subs if x[4]]; split_total = sum(x[2] for x in split); src, kinds = collections.Counter(), {}
+        for x in split: src.update(x[4])
+        for x in subs: kinds.setdefault(x[3], []).append(x)
+        all_total = sum(x[2] for x in subs) or 1
+        sub_start = (len(split) if split_total else 0,
+                     sorted(((k, v / split_total) for k, v in src.items()), key=lambda kv: (kv[0] == area.S_REST, -kv[1])) if split_total else [],
+                     sorted(((k, len(v), statistics.median(x[0] for x in v), sum(x[2] for x in v) / all_total) for k, v in kinds.items()),
+                            key=lambda r: (-r[3], r[0]))[:SUB_TOP], len(kinds))
     tot = lambda k: sum(p[k] for p in parts)
     start = (len(st_first), statistics.median(st_first),
              sorted(((k, v / st_total) for k, v in st.items()), key=lambda kv: (kv[0] == area.S_REST, -kv[1]))) if st_total else None
     run = (rn, sorted(((k, v / r_total) for k, v in rp.items() if v > 0), key=lambda kv: (kv[0] == area.R_REST, -kv[1])),
            [(k, v / r_total) for k, v in rk.most_common(RUN_TOP) if v > 0], sum(v > 0 for v in rk.values())) if r_total and sum(rp.values()) > 0 else None
-    return {"run": run, "start": start, "since": since, "seen": len(sessions), "counted": len(parts), "calls": calls, "top": top, "subs": sub,
+    return {"run": run, "start": start, "sub_start": sub_start, "since": since, "seen": len(sessions), "counted": len(parts), "calls": calls, "top": top, "subs": sub,
             "reads": tot("reads"), "rereads": tot("rereads"), "partial": tot("partial")}
 
 
@@ -312,6 +325,19 @@ def where_report(w, days, ko):
         if w["subs"]:
             n, share, base, c = w["subs"]
             lines.append(f"  서브에이전트: {n}개가 주 대화의 {pct(share)}만큼을 따로 썼다. 하나가 {base:,.0f}토큰을 안고 시작해 {c:g}번 호출한다(중앙값).")
+            ns, rows, kinds, nk = w["sub_start"]
+            if ns:
+                given = [(k, v) for k, v in rows if k in area.S_GIVEN]
+                lines.append(f"  서브에이전트가 안고 시작하는 것: {n}개 중 출처 기록이 있는 {ns}개의 시작 맥락을 나누면 이렇다(그 서브에이전트들 맥락 합에서의 몫, 호출마다"
+                             " 다시 읽힌 횟수까지 침, 글자 수 어림). 맡긴 일(첫 요청)은 '그 밖'에 들어 있다")
+                lines += [f"    - {label.get(k, k)} {pct1(v)}" for k, v in rows if k not in area.S_GIVEN]
+                if given:
+                    lines.append("    Claude Code가 넣는 것(내가 고르는 내용이 아니다)")
+                    lines += [f"    - {label.get(k, k)} {pct1(v)}" for k, v in given]
+            else:
+                lines.append("  서브에이전트가 안고 시작하는 것: 출처별 기록이 있는 서브에이전트가 없어 나누지 못했다(없다는 뜻이 아니다).")
+            lines.append(f"    종류별(종류 {nk}개 중 많이 쓴 순, 몫은 서브에이전트 전체 맥락 합에서)")
+            lines += [f"    - {label.get(k, k)} {m}개 · 시작 {b:,.0f}토큰(중앙값) · {pct1(v)}" for k, m, b, v in kinds]
         else:
             lines.append("  서브에이전트: 이 기간 기록이 없다(부르지 않았거나 기록이 남지 않았다).")
         if w["reads"]:
@@ -327,6 +353,8 @@ def where_report(w, days, ko):
                      " 같은 호출에 다른 도구가 섞였으면 그 입력과 결과도 함께 센다."] if w["run"] else []),
                   "  - 호출마다 맥락 크기를 더한 값은 한도 사용에 가까운 값이지 한도 그 자체가 아니다. 출력 토큰과 모델별 무게는 뺐다.",
                   "  - 서브에이전트는 주 대화와 다른 모델로 돌 수 있어 한도에서의 무게가 같지 않을 수 있다.",
+                  *(["  - 서브에이전트의 종류는 기록 옆 메타 파일에 적힌 이름이다(이름을 붙여 부른 에이전트는 원래 종류로 묶고, 원래 종류가 안 적혀 있으면 그 이름으로 나온다). 출처별 크기는 주 대화에"
+                     " 맞춘 글자 수 계수를 그대로 쓴 어림이다."] if w["sub_start"] else []),
                   "  - 임시 폴더(/tmp 등)나 .data/ 아래에서 연 세션, claude -p·SDK 실행, Codex 세션은 빠진다.",
                   "", privacy]
     else:
@@ -360,6 +388,22 @@ def where_report(w, days, ko):
             n, share, base, c = w["subs"]
             lines.append(f"  Subagents: {n} of them used another {pct(share)} of the main thread's total. One starts with "
                          f"{base:,.0f} tokens of context and makes {c:g} calls (medians).")
+            ns, rows, kinds, nk = w["sub_start"]
+            if ns:
+                given = [(k, v) for k, v in rows if k in area.S_GIVEN]
+                lines.append(f"  What subagents carry from the start: the starting context of the {ns} of {n} that kept a record of "
+                             "its sources, split by "
+                             "source (share of those subagents' total context, counting the re-reads on every call, sized by character "
+                             "count). The task they were given (the first request) is inside 'the rest'")
+                lines += [f"    - {label.get(k, k)} {pct1(v)}" for k, v in rows if k not in area.S_GIVEN]
+                if given:
+                    lines.append("    Put in by Claude Code (not yours to choose)")
+                    lines += [f"    - {label.get(k, k)} {pct1(v)}" for k, v in given]
+            else:
+                lines.append("  What subagents carry from the start: no subagent kept a record of its sources, so it could not be split "
+                             "(that does not mean there is nothing).")
+            lines.append(f"    By kind (of {nk} kind{'' if nk == 1 else 's'}, largest first; share of all subagents' total context)")
+            lines += [f"    - {label.get(k, k)}: {m} subagent{'' if m == 1 else 's'}, starts with {b:,.0f} tokens (median), {pct1(v)}" for k, m, b, v in kinds]
         else:
             lines.append("  Subagents: no records in this window (none were started, or no logs were kept).")
         if w["reads"]:
@@ -381,6 +425,9 @@ def where_report(w, days, ko):
                   "  - The sum of context sizes is close to limit use, not the limit itself. Output tokens and per-model weights "
                   "are left out.",
                   "  - Subagents may run on a different model, so they may not weigh the same against your limit.",
+                  *(["  - A subagent's kind is the name in the metadata file next to its log (an agent started under a name is grouped under the kind it was "
+                     "started from, or under that name when the kind is not recorded). Its sources are sized with the same character-count factors that were fitted to the main thread."]
+                    if w["sub_start"] else []),
                   "  - Sessions opened in a temp folder (/tmp and the like) or under .data/, claude -p and SDK runs, and Codex "
                   "sessions are left out.",
                   "", privacy]
@@ -394,7 +441,7 @@ def main(argv):
                    help="context threshold in tokens (default 250000, the first default value of BATON_SPLIT_TOKENS)")
     p.add_argument("--min-calls", type=int, default=20, help="calls before the first compaction a session needs (default 20)")
     p.add_argument("--where", action="store_true",
-                   help="show where the limit goes (what fills the context, the starting context by source, subagents, repeated reads) instead of the cost")
+                   help="show where the limit goes (what fills the context, the starting context by source, subagents and their starting context, repeated reads) instead of the cost")
     a = p.parse_args(argv)
     ko = i18n.lang(os.getcwd()) == "ko"
     if a.where:
