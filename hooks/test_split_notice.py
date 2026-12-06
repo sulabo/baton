@@ -225,11 +225,13 @@ class SplitNoticeTest(unittest.TestCase):
         import importlib.util
         spec = importlib.util.spec_from_file_location("split_notice", SPLIT)
         mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
-        sys.path.insert(0, os.path.join(os.path.dirname(SPLIT), "..", "lib"))
         import gauge
         self.assertEqual(mod.CLAIM_BELOW, gauge.DEFAULT_1M_WINDOW - gauge.COMPACT_GAP)
         self.assertEqual([mod.claims_cheaper(b) for b in (249_999, 250_000, 366_999, 367_000, 450_000)],
                          [False, True, True, False, False])
+        # 미뤄진 25만 문턱이 36만 7천을 지난 맥락에서 울리면(읽기만 한 턴 뒤, 한 턴에 크게 는 뒤) 그때도 말하지 않는다
+        self.assertEqual([mod.claims_cheaper(250_000, last=n) for n in (260_000, 366_999, 367_000, 449_000)], [True, True, False, False])
+        self.assertIn("대개 더 싸요", mod.user_line("ko", 250_000, None))
 
     def test_korean_token_counts(self):
         import importlib.util
@@ -755,9 +757,12 @@ class AutoCompactTest(unittest.TestCase):
         # 직접 정한 창 50만 → 46만 7천에서 요약. 45만도 울린다. 환경변수가 설정보다 먼저(60만 → 56만 7천)
         self.settings({"autoCompactWindow": 500_000})
         self.write([call(76000), WORK, call(455000)])
-        self.assertIn("지금 설정이면 46만 7천 토큰쯤에서 대화가 자동으로 요약돼요.", self.run_default()["reason"])
+        own = self.run_default()["reason"]
+        self.assertIn("지금 설정이면 46만 7천 토큰쯤에서 대화가 자동으로 요약돼요.", own)
+        self.assertNotIn("싸", own)  # 45만 문턱은 직접 정한 창에서도 비용을 말하지 않는다(CLAIM_BELOW)
         out = self.run_default(sid="e", extra_env={"BATON_LANG": "en", "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "600000"})
         self.assertIn("With your current settings, the conversation is summarized automatically at about 567K tokens.", out["reason"])
+        self.assertNotIn("cheaper", out["reason"])
 
     def test_200k_window_is_unchanged(self):
         # 20만 창은 25만 전에 압축 — 기본 문턱은 울리지 않는다. 낮춘 문턱(15만)은 창을 모르므로 예전 중립 문장 그대로

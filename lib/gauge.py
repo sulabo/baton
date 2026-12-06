@@ -192,7 +192,7 @@ def line(data, lang):
     gain = tokens - (first + HANDOFF_TOKENS)
     out = head + (f" · 지금 넘기면 호출마다 약 {tok(lang, gain, split)} 덜 읽음 (추정)" if ko else
                   f" · hand off now: ~{tok(lang, gain, split)} fewer tokens per call (est.)")
-    # 비용 문장의 근거는 1M 창에서 97만 근처까지 간 세션이다. 압축 창이 그보다 작으면(기본 40만에서 약 37만에 요약) 확인되지 않았다
+    # 비용 문장의 근거는 1M 창에서 97만 근처까지 간 세션이다. 압축 창이 그보다 작으면(기본 40만에서 약 37만에 요약) 확인되지 않았다. 36만 7천부터도 말하지 않는다(claims_cheaper CLAIM_BELOW)
     if (window is None or window >= 1_000_000) and split.claims_cheaper(tokens):
         out += (" · 만든 사람의 기록으론 이 크기부터 새 대화가 대개 더 쌈" if ko else
                 " · by a recount of the author's sessions, a new conversation is usually cheaper from this size")
