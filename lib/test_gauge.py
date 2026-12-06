@@ -357,6 +357,95 @@ class GaugeSetupTest(unittest.TestCase):
             json.dump({"statusLine": {"type": "command", "command": "echo p"}}, f)
         self.assertIn("takes precedence", self.setup().stdout)
 
+    def test_window_writes_1m_only_with_apply_and_only_when_unset(self):
+        self.put({"model": "opus"})
+        r = self.setup("window")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("Nothing has been written yet", r.stdout)
+        self.assertEqual(self.read(), {"model": "opus"})  # 읽기만
+        self.assertNotEqual(self.setup("window", "yes").returncode, 0)
+        self.assertEqual(self.read(), {"model": "opus"})
+        r = self.setup("window", "apply", lang="ko")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.read(), {"model": "opus", "autoCompactWindow": 1_000_000})  # 다른 설정은 그대로
+        self.assertIn("autoCompactWindow만 지운다", r.stdout)  # 되돌리는 법
+        self.assertIn(".baton-bak", r.stdout)  # 이번에 만든 백업은 어디 있는지 알린다
+        with open(self.settings + ".baton-bak") as f:
+            self.assertEqual(json.load(f), {"model": "opus"})
+        self.assertIn("Not changing it", self.setup("window", "apply").stdout)  # 두 번째는 쓰지 않는다
+
+    def test_window_keeps_a_value_the_user_set(self):
+        for v in (500_000, 100_000, "400000", None):  # 무엇이든 이미 있으면 사용자의 선택
+            self.put({"autoCompactWindow": v})
+            r = self.setup("window", "apply")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("Not changing it", r.stdout)
+            self.assertEqual(self.read(), {"autoCompactWindow": v})
+            self.assertFalse(os.path.exists(self.settings + ".baton-bak"))
+
+    def test_window_creates_missing_settings_and_says_when_env_wins(self):
+        r = self.setup("window", "apply", env={"CLAUDE_CODE_AUTO_COMPACT_WINDOW": "300000"})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("takes precedence", r.stdout)
+        self.assertEqual(self.read(), {"autoCompactWindow": 1_000_000})
+
+    def test_window_says_when_a_per_model_window_wins_and_keeps_it(self):
+        ms = {"claude-x": {"autoCompactWindow": 400_000}, "claude-y": {"effort": "high"}}
+        self.put({"modelSettings": ms})
+        r = self.setup("window", "apply")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("claude-x", r.stdout)
+        self.assertNotIn("claude-y", r.stdout)
+        self.assertIn("takes precedence for that model", r.stdout)
+        self.assertEqual(self.read(), {"modelSettings": ms, "autoCompactWindow": 1_000_000})
+        self.put({"modelSettings": "odd"})  # 모양이 다르면 조용히 넘어간다
+        self.assertEqual(self.setup("window", "apply").returncode, 0)
+
+    def test_window_leaves_broken_settings_alone(self):
+        self.put("{broken")
+        r = self.setup("window", "apply")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("Not overwriting", r.stderr)
+        with open(self.settings) as f:
+            self.assertEqual(f.read(), "{broken")
+
+    def test_window_leaves_a_read_only_settings_file_alone(self):
+        self.put({"model": "opus"})
+        os.chmod(self.settings, 0o444)
+        r = self.setup("window", "apply")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("read-only", r.stdout)
+        self.assertEqual(self.read(), {"model": "opus"})
+        self.assertFalse(os.path.exists(self.settings + ".baton-bak"))
+
+    def test_window_keeps_a_backup_that_is_already_there(self):
+        self.put({"model": "opus"})
+        with open(self.settings + ".baton-bak", "w") as f:
+            f.write("the original before /baton-gauge")
+        r = self.setup("window", "apply")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.read(), {"model": "opus", "autoCompactWindow": 1_000_000})
+        with open(self.settings + ".baton-bak") as f:
+            self.assertEqual(f.read(), "the original before /baton-gauge")
+        self.assertNotIn(".baton-bak", r.stdout)  # 이번에 만든 백업이 아니면 가리키지 않는다
+
+    def test_window_written_by_setup_is_what_the_gauge_reads(self):
+        self.setup("window", "apply")
+        old = {k: os.environ.get(k) for k in ("HOME", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_AUTO_COMPACT_WINDOW")}
+        try:
+            os.environ["HOME"] = self.home
+            os.environ.pop("CLAUDE_CONFIG_DIR", None)
+            os.environ.pop("CLAUDE_CODE_AUTO_COMPACT_WINDOW", None)
+            import gauge
+            self.assertEqual(gauge.compact_window(1_000_000), 1_000_000)
+            self.assertEqual(gauge.compact_window(200_000), 200_000)  # 작은 창은 모델 창으로 상한
+        finally:
+            for k, v in old.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+
 
 if __name__ == "__main__":
     unittest.main()

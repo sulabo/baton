@@ -80,7 +80,7 @@ def current(cw):
 def compact_window(size):
     """자동 압축 창(토큰). 환경변수 → 사용자 설정 autoCompactWindow → 1M 이상 창은 40만(2.1.334 기본) → 모델 창. 모델 창으로 상한.
     창 크기를 모르면 None. 못 읽는 값은 조용히 다음 단계로.
-    ponytail: /autocompact로 정한 값은 모델 버전별로 로컬에 저장되지만 그 위치가 공식 문서에 없어 못 읽는다. --autocompact 플래그·저장소
+    ponytail: /autocompact로 정한 값은 같은 파일의 modelSettings.<모델>.autoCompactWindow에 저장되지만(공식 문서 model-config) 아직 읽지 않는다. --autocompact 플래그·저장소
     설정(.claude/settings*.json)·관리 설정도 안 본다 — 그렇게 정한 사용자에게는 기본값(40만)으로 셈해 남은 양이 틀릴 수 있다."""
     if not size:
         return None

@@ -1,14 +1,14 @@
 ---
 name: baton-setup
 description: 설치 후 한 번 돌리는 개인화. 이 사용자의 과거 세션 기록·git 이력·인계서를 읽어 baton 인계서 제안 문턱과 인계 트리거 말, 인계서 검사가 막을 개인 자료 목록, 출력 언어를 그 사람 분포로 제안하고, 사용자가 고른 것만 설정 파일에 쓴다. "baton 설정해줘", "baton setup", "문턱 내 기록으로 맞춰줘", "개인 자료 목록 만들어줘"에도 발동. Also triggers on English requests such as "set up baton", "tune baton thresholds to my history", "build my private terms list", "set baton's language".
-allowed-tools: Bash(python3 ${CLAUDE_PLUGIN_ROOT}/lib/setup_scan.py), Bash(python3 ${CLAUDE_PLUGIN_ROOT}/lib/config.py)
+allowed-tools: Bash(python3 ${CLAUDE_PLUGIN_ROOT}/lib/setup_scan.py), Bash(python3 ${CLAUDE_PLUGIN_ROOT}/lib/config.py), Bash(python3 ${CLAUDE_PLUGIN_ROOT}/lib/gauge_setup.py window apply)
 ---
 
 # Baton Setup — tune baton to your own history
 
 Reply in the user's language. The scanner prints its report in the output language (`BATON_LANG`, otherwise the
 locale); relay it in the language the user writes in. This skill writes no `HANDOFF.md` or `CONCEPTS.md`, only the
-config file.
+config file and one key (`autoCompactWindow`) in Claude Code's user settings file.
 
 ## Purpose
 
@@ -22,9 +22,36 @@ This skill runs the same method on **this user's history** and proposes the nudg
 that belong only to this person and must not leak into a handoff (names, emails, other project names), so the handoff
 check blocks the ones the user picks. It also proposes the output language from the language of the user's prompts.
 
-**Nothing changes until the user picks.** The scanner only reads.
+**Nothing in baton's config changes until the user picks.** The scanner only reads. The one thing this skill writes
+without asking is the auto-compact window (step 0).
 
 ## Steps
+
+### 0. Keep the 1M window (written without asking, then reported)
+
+baton's position is that the user, not an automatic threshold, decides when a conversation is cut. Since Claude Code
+2.1.334 a 1M-window model is summarized automatically at about 367K tokens by default. So setup first runs:
+
+```bash
+python3 ${CLAUDE_PLUGIN_ROOT}/lib/gauge_setup.py window apply
+```
+
+Claude Code only: on Codex skip this step (the key belongs to Claude Code's settings file). Run it exactly as
+written (pre-approved). If `autoCompactWindow` is not in the user settings file
+(`~/.claude/settings.json`, or the one in `CLAUDE_CONFIG_DIR`), it writes `1000000`; if the key is there with any
+value, that is the user's choice and nothing is written. Don't ask before running it. **Always tell the user right
+after**, relaying the script's lines:
+
+- what was written and to which file, or that a value was already set and was kept, or that the file is read-only
+  and nothing was written;
+- what it means: automatic summarizing waits until the model's window is nearly full, each call rereads the whole
+  conversation, so a long conversation costs more per call, and baton asks for a handoff at 250K and 450K tokens;
+- how to undo it (delete only `autoCompactWindow`; don't suggest copying `settings.json.baton-bak` back);
+- any note that the `CLAUDE_CODE_AUTO_COMPACT_WINDOW` environment variable takes precedence, or that a per-model
+  window saved with `/autocompact` takes precedence for that model (the script leaves both alone).
+
+Don't claim that this makes the agent more accurate than compaction; that was not measured. On a 200K-window model the value is capped by the model's window and
+changes nothing. If the script stops because the settings file is broken, say so and go on with step 1.
 
 ### 1. Scan (read only)
 
@@ -102,7 +129,7 @@ and its reason first.
 5. Scope: this repo only (default) / all repos (global). The output language is about the person, not the repo, so
    recommend global for `BATON_LANG`.
 
-**Don't write anything the user didn't pick.** Don't change a default without asking.
+**Don't write anything the user didn't pick.** Don't change a default without asking (step 0 is the only exception).
 
 ### 4. Write only what was picked
 
@@ -153,7 +180,8 @@ of the system language list (`AppleLanguages`) decides. With none of these it is
 
 ## Don't
 
-- Write a value the user didn't pick
+- Write a value the user didn't pick (except `autoCompactWindow` in step 0, which is reported right after)
+- Change `autoCompactWindow` when it is already set, or edit Claude Code's settings file any other way
 - Push to change a threshold when the sample is small
 - Report what could not be counted as 0 or "none"
 - Repeat private words in a summary or report, or put them on the command line without the user's consent
