@@ -890,7 +890,7 @@ class SkillCostRulesTest(unittest.TestCase):
         # 맥락 문턱의 정확한 조건은 1.0.3부터 REFERENCE.md의 "Stop hook" 절에 있다(같은 문장 그대로)
         self.assertIn("1M-token context window", self.ref_stop)
         self.assertIn("`Agent`/`Task` call whose subagent edited or wrote files", self.ref_stop)
-        self.assertIn("below 250K it makes no cost claim", self.ref_stop)
+        self.assertIn("below 250K, and at the 450K default, it makes no cost claim", self.ref_stop)
         self.assertIn("a value left in the config file or environment is ignored", self.ref_stop)  # 배수 규칙은 12-03에 뺐다
         self.assertIn("the rules are in `REFERENCE.md`", self.stop)
 

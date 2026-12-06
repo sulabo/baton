@@ -13,9 +13,9 @@
 #    15만 24%(-$1.05) · 20만 44%(-$0.53) · 25만 64%(+$1.37) · 30만 68% · 35만 84% · 40만 71% · 45만 60%(+$1.77) · 50만 80%.
 #    표준 단가 비율(읽기 0.396·5분 쓰기 4.95)로는 더 일찍 남는다(15만 51% · 20만 62% · 25만 84%).
 #  - 그래서 25만은 비관적인 단가로도 그 크기에 닿은 세션의 열에 여섯쯤에서 끊는 쪽이 싸지기 시작하는 자리, 45만은 소유자가 직접 느낀
-#    문턱(1M 창의 45~50%)이고 역시 이득이다. 세션은 1M 맥락 창에서 나왔다 — 200K 창은 25만 전에 자동 압축되어 이 규칙이 울리지 않는다.
+#    문턱(1M 창의 45~50%)이고 역시 이득이다(끊지 않고 이어 가는 쪽과 견줘서 — 자동 요약과는 견주지 않아 45만 알림은 비용을 말하지 않는다, CLAIM_BELOW). 세션은 1M 맥락 창에서 나왔다 — 200K 창은 25만 전에 자동 압축되어 이 규칙이 울리지 않는다.
 #    BATON_SPLIT_TOKENS를 낮출 수는 있지만 그 크기에서 더 싼지는 재지 않았다(1M 창 기록에서 15만은 대개 손해, 200K 창의 대안은 압축이고
-#    11-24 맞대기 실험에서는 /compact가 더 쌌다). 그래서 "대개 더 싸다"는 말은 CLAIM_MIN(25만) 이상 문턱에서만 하고, 그 아래는 중립 문장이다(리뷰 11-25).
+#    11-24 맞대기 실험에서는 /compact가 더 쌌다). 그래서 "대개 더 싸다"는 말은 CLAIM_MIN(25만) 이상 CLAIM_BELOW(36만 7천) 미만에서만 하고, 그 밖은 중립 문장이다(리뷰 11-25·12-07).
 #  - 한 사람의 기록이고 가정이 있는 추정이다(끊은 뒤에도 같은 일을 한다, 방향 잡기 3호출, 새 세션 앞부분은 전부 캐시 쓰기).
 #  - Claude Code 2.1.334부터 1M 창 모델도 기본은 자동 압축 창 40만(약 36만 7천에서 요약, lib/gauge.py compact_window·COMPACT_GAP)이다.
 #    그래서 기본 설정에서는 25만만 울리고 45만은 압축 창을 1M으로 되돌린 사용자에게만 울린다. 25만 알림은 그때 요약이 곧 온다고 함께 알린다
@@ -42,6 +42,9 @@ DEFAULT_TOKENS = "250000,450000"
 # observer/research/split_sim.py split_dollars의 끊기 조건(cur > first + handoff + 20_000)과 같은 수다
 MIN_GAIN = 24000
 CLAIM_MIN = 250000  # 재계산이 "끊는 쪽이 대개 싸다"를 뒷받침하는 가장 낮은 문턱. 이 아래 토큰 문턱은 비용을 말하지 않는다
+# 이 크기부터도 비용을 말하지 않는다 — 기본 설정이 자동 요약하는 자리다(lib/gauge.py DEFAULT_1M_WINDOW − COMPACT_GAP).
+# 재계산은 끊기를 "끊지 않고 이어 가기"와만 견줬다. 여기까지 온 대화는 자동 요약을 미룬 대화뿐인데, 끊기와 자동 요약을 견준 근거는 없다
+CLAIM_BELOW = 367000
 # 자동 압축 창이 1M보다 작을 때(2.1.334 기본)도 비용 문장을 말하나 — 12-03 재계산의 판정(유지). 판정이 바뀌면 False로
 CLAIM_UNDER_AUTO_COMPACT = True
 WINDOW_200K = 200_000  # 맥락이 이보다 크면 1M 창 모델이다(Claude Code의 창은 20만과 100만 두 가지)
@@ -58,9 +61,10 @@ def compact_at(last):
     return w - gauge.COMPACT_GAP if w < 1_000_000 else None
 
 
-def claims_cheaper(band, at=None):
-    """이 문턱에서 "만든 사람의 기록으로 계산하면 … 대개 더 싸다"를 말해도 되나. at: compact_at 값(자동 압축 창이 1M보다 작으면 수)."""
-    return band >= CLAIM_MIN and (at is None or CLAIM_UNDER_AUTO_COMPACT)
+def claims_cheaper(band, at=None, last=None):
+    """이 문턱에서 "만든 사람의 기록으로 계산하면 … 대개 더 싸다"를 말해도 되나. at: compact_at 값(자동 압축 창이 1M보다 작으면 수).
+    last: 지금 맥락 — 미뤄진 25만 문턱이 CLAIM_BELOW를 지난 맥락에서 울릴 때도 말하지 않는다."""
+    return CLAIM_MIN <= band < CLAIM_BELOW and (last or 0) < CLAIM_BELOW and (at is None or CLAIM_UNDER_AUTO_COMPACT)
 
 
 def compact_line(lang, at):
@@ -143,7 +147,7 @@ def notice(lang, band, first, last):
     head = (f"[baton] 대화가 {band_label(lang, band)}을 넘었어요({man(first)} → {man(last)} 토큰)." if ko else
             f"[baton] The conversation passed {band_label(lang, band)} ({first // 1000}K → {last // 1000}K tokens).")
     at = compact_at(last)
-    if claims_cheaper(band, at):
+    if claims_cheaper(band, at, last):
         why = ("만든 사람의 기록으로 계산하면, 이 크기부터는 새 대화로 넘어가는 쪽이 대개 더 싸요." if ko else
                "By a recount of the author's sessions, from this size on, moving to a new conversation is usually cheaper.")
     else:
@@ -160,7 +164,7 @@ def user_line(lang, band, last=None):
     label = band_label(lang, band)
     at = compact_at(last)
     if at and last < at:
-        cheap = claims_cheaper(band, at=at)
+        cheap = claims_cheaper(band, at=at, last=last)
         if lang == "ko":
             return " ".join([f"대화가 {label}을 넘어서 인계서를 남겨 뒀어요.", compact_line(lang, at)]
                             + (["만든 사람의 기록으로 계산하면, 이 크기부터는 새 대화로 넘어가는 쪽이 대개 더 싸요."] if cheap else [])
@@ -169,7 +173,7 @@ def user_line(lang, band, last=None):
                         + (["By a recount of the author's sessions, from this size on, moving to a new conversation is usually "
                             "cheaper."] if cheap else [])
                         + ["If you're done with the current task, start a new conversation and say \"where were we\"."])
-    if claims_cheaper(band, at=at):
+    if claims_cheaper(band, at=at, last=last):
         if lang == "ko":
             return (f"대화가 {label}을 넘어서 인계서를 남겨 뒀어요. 만든 사람의 기록으로 계산하면, 이 크기부터는 새 대화에서 "
                     f"\"이어서\"라고 하는 쪽이 대개 더 싸요.")

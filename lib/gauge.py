@@ -13,7 +13,7 @@
  - 덜 읽을 토큰(추정): 지금 맥락 − (이 대화 첫 호출 맥락 + 인계서 4천). 지금이 첫 호출 + MIN_GAIN(2만 4천) 이하면 수 대신 "아직 없음".
    observer/research/split_sim.py split_dollars의 끊기 조건(cur > first + handoff + 20_000, handoff=4000)과 같은 수다.
    호출마다 다시 읽는 토큰의 추정일 뿐 돈이 아니다 — 새 대화로 넘기는 데 드는 몫(인계서 쓰기·새 세션 캐시 쓰기)은 빼지 않았다.
- - 비용 문장: 지금 맥락이 CLAIM_MIN(25만) 이상일 때만 "만든 사람의 기록으로는 대개 더 싸다"(split-notice claims_cheaper). 그 아래는 비용을 말하지 않는다.
+ - 비용 문장: 지금 맥락이 CLAIM_MIN(25만) 이상 CLAIM_BELOW(36만 7천) 미만일 때만 "만든 사람의 기록으로는 대개 더 싸다"(split-notice claims_cheaper). 그 밖은 비용을 말하지 않는다.
  - 자동 압축(Claude Code 2.1.334부터): 1M 창 모델도 기본은 약 40만 창에서 약 36만 7천에 요약한다. 그 창(compact_window)이 모델 창보다 작으면
    used_percentage(1M 기준, 압축 직전에도 약 37%)가 사람을 속이므로 %를 빼고 토큰 수와 "요약까지 남은 양"을 보인다.
 빠르게: git을 부르지 않는다(언어·끄기는 환경변수와 설정 파일 전역 절만). 기록은 첫 assistant 줄까지만 읽고(HEAD_BYTES 상한),
@@ -192,7 +192,7 @@ def line(data, lang):
     gain = tokens - (first + HANDOFF_TOKENS)
     out = head + (f" · 지금 넘기면 호출마다 약 {tok(lang, gain, split)} 덜 읽음 (추정)" if ko else
                   f" · hand off now: ~{tok(lang, gain, split)} fewer tokens per call (est.)")
-    # 비용 문장의 근거는 1M 창에서 97만 근처까지 간 세션이다. 압축 창이 그보다 작으면(기본 40만에서 약 37만에 요약) 확인되지 않았다
+    # 비용 문장의 근거는 1M 창에서 97만 근처까지 간 세션이다. 압축 창이 그보다 작으면(기본 40만에서 약 37만에 요약) 확인되지 않았다. 36만 7천부터도 말하지 않는다(claims_cheaper CLAIM_BELOW)
     if (window is None or window >= 1_000_000) and split.claims_cheaper(tokens):
         out += (" · 만든 사람의 기록으론 이 크기부터 새 대화가 대개 더 쌈" if ko else
                 " · by a recount of the author's sessions, a new conversation is usually cheaper from this size")

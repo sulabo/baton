@@ -217,6 +217,21 @@ class SplitNoticeTest(unittest.TestCase):
         second = self.message(self.run_hook(extra_env={"BATON_LANG": "en"}))
         self.assertTrue(second.startswith("[baton] The conversation passed 450K tokens (40K → 460K tokens).\n"), second)
         self.assertNotIn("save", second)  # 절감 추정은 말하지 않는다(11-24 /compact 맞대기 실험과 맞지 않음)
+        # 45만은 기본 설정이 자동 요약하는 자리를 지난 크기다 — 비용을 말하지 않는다(CLAIM_BELOW)
+        self.assertEqual(second.splitlines()[1], "If you're done with the current task, try moving to a new conversation.")
+        self.assertNotIn("cheaper", second)
+
+    def test_cost_claim_stops_where_default_settings_summarize(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("split_notice", SPLIT)
+        mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+        import gauge
+        self.assertEqual(mod.CLAIM_BELOW, gauge.DEFAULT_1M_WINDOW - gauge.COMPACT_GAP)
+        self.assertEqual([mod.claims_cheaper(b) for b in (249_999, 250_000, 366_999, 367_000, 450_000)],
+                         [False, True, True, False, False])
+        # 미뤄진 25만 문턱이 36만 7천을 지난 맥락에서 울리면(읽기만 한 턴 뒤, 한 턴에 크게 는 뒤) 그때도 말하지 않는다
+        self.assertEqual([mod.claims_cheaper(250_000, last=n) for n in (260_000, 366_999, 367_000, 449_000)], [True, True, False, False])
+        self.assertIn("대개 더 싸요", mod.user_line("ko", 250_000, None))
 
     def test_korean_token_counts(self):
         import importlib.util
@@ -494,6 +509,12 @@ class AutoSplitTest(unittest.TestCase):
         self.assertIsNotNone(mixed)
         self.write([call(40000), WORK, call(160000), call(260000)])
         self.assertIn("만든 사람의 기록으로 계산하면", self.run_auto(sid="m", extra_env={"BATON_SPLIT_TOKENS": "150000,250000"})["reason"])
+        # 기본 설정이 자동 요약하는 자리를 지난 문턱(45만)도 비용을 말하지 않는다(CLAIM_BELOW) — 지시문과 사용자에게 쓸 한 줄 모두
+        self.write([call(40000), WORK, call(460000)])
+        high = self.run_auto(sid="h", extra_env={"BATON_SPLIT_TOKENS": "450000"})["reason"]
+        self.assertIn("이 대화의 맥락이 45만 토큰을 넘었다(4만 → 46만 토큰). 지금 baton 인계서 스킬(", high)
+        self.assertNotIn("싸", high)
+        self.assertNotIn("cheaper", self.run_auto(sid="he", extra_env={"BATON_SPLIT_TOKENS": "450000", "BATON_LANG": "en"})["reason"])
 
     def test_draft_off_keeps_threshold_lines_as_they_were(self):
         # BATON_HANDOFF_DRAFT=off — 문턱 문장(split.user_line)만, 초안 안내 없이 예전 그대로. 켜면 그 문장 뒤에 초안 안내만 붙는다
@@ -736,9 +757,12 @@ class AutoCompactTest(unittest.TestCase):
         # 직접 정한 창 50만 → 46만 7천에서 요약. 45만도 울린다. 환경변수가 설정보다 먼저(60만 → 56만 7천)
         self.settings({"autoCompactWindow": 500_000})
         self.write([call(76000), WORK, call(455000)])
-        self.assertIn("지금 설정이면 46만 7천 토큰쯤에서 대화가 자동으로 요약돼요.", self.run_default()["reason"])
+        own = self.run_default()["reason"]
+        self.assertIn("지금 설정이면 46만 7천 토큰쯤에서 대화가 자동으로 요약돼요.", own)
+        self.assertNotIn("싸", own)  # 45만 문턱은 직접 정한 창에서도 비용을 말하지 않는다(CLAIM_BELOW)
         out = self.run_default(sid="e", extra_env={"BATON_LANG": "en", "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "600000"})
         self.assertIn("With your current settings, the conversation is summarized automatically at about 567K tokens.", out["reason"])
+        self.assertNotIn("cheaper", out["reason"])
 
     def test_200k_window_is_unchanged(self):
         # 20만 창은 25만 전에 압축 — 기본 문턱은 울리지 않는다. 낮춘 문턱(15만)은 창을 모르므로 예전 중립 문장 그대로

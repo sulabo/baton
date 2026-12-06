@@ -215,8 +215,8 @@ notification opens, or in a running turn it is queued into if a notification or 
 the turn did work itself. Queued into a turn a person opened, it does not make that turn work; it counts in the next
 turn a notification or another session opens. It also
 doesn't ask when the new conversation would start almost as large (the context is not yet 24K tokens past the first
-call). Then the line tells the user the handoff was saved; from 250K up it adds that, by a
-recount of the author's sessions, a new conversation is usually cheaper from this size on (below 250K it makes no cost
+call). Then the line tells the user the handoff was saved; from 250K up to about 367K (`CLAIM_BELOW`, where default settings would summarize) it adds that, by a
+recount of the author's sessions, a new conversation is usually cheaper from this size on (below 250K, and at the 450K default, it makes no cost
 claim). The 250K and 450K defaults come from sessions with a 1M-token context window; with a 200K window the
 conversation is compacted before 250K and the rule doesn't fire; `BATON_SPLIT_TOKENS` can be lowered, but whether that
 is cheaper at that size wasn't measured (in the 1M-window sessions, 150K was usually a loss). The older ratio rule
@@ -262,9 +262,9 @@ that window. Since 2.1.334 a 1M-window model compacts at about 367K by default. 
 readable); when it is smaller than the model's window, the gauge shows tokens and the room left until compaction
 (window − 33K, an estimate) instead of the %. It also shows, as an estimate, the tokens each call would read less after a handoff now: context now − (first-call context + 4K for the handoff). At or below
 first call + 24K (`MIN_GAIN`, the same rule as the Stop hook) it says there is nothing to gain yet instead of a number.
-It says "per call (est.)", never money saved. Only at 250K and up (`CLAIM_MIN`), and only with a 1M compact window (the recount is of sessions that ran close to
+It says "per call (est.)", never money saved. Only from 250K (`CLAIM_MIN`) up to about 367K (`CLAIM_BELOW`), and only with a 1M compact window (the recount is of sessions that ran close to
 970K), does it add that a new conversation is
-usually cheaper by the author's recount; below that it makes no cost claim. With a 200K window the Stop hook's 250K
+usually cheaper by the author's recount; outside that range it makes no cost claim. With a 200K window the Stop hook's 250K
 rule never fires, so the gauge's % is the only size signal there. If the user asks whether to hand off, the gauge's
 line is the number to use; the decision stays theirs. Off: `BATON_GAUGE=off`.
 

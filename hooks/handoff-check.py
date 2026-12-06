@@ -839,7 +839,7 @@ def auto_reason(files, cwd, lang, grown=None, draft=True):
             band, first, last = grown
             why.append(f"이 대화의 맥락이 {split.band_label(lang, band)}을 넘었다({split.man(first)} → {split.man(last)} 토큰)."
                        + (" 만든 사람의 기록으로 계산하면, 이 크기부터는 이어 가는 것보다 인계서를 쓰고 새 대화로 넘기는 쪽이 대개 더 싸다."
-                          if split.claims_cheaper(band, at) else ""))
+                          if split.claims_cheaper(band, at, last) else ""))
         line = user_line(lang, grown, draft)
         return ("[baton] " + " ".join(why) + " "
                 f"지금 baton 인계서 스킬({skill}의 'When the Stop hook asks' 절)대로 저장소 루트의 HANDOFF.md를 쓰거나 갱신한다 — "
@@ -855,7 +855,7 @@ def auto_reason(files, cwd, lang, grown=None, draft=True):
         band, first, last = grown
         why.append(f"This conversation's context passed {split.band_label(lang, band)} ({first // 1000}K → {last // 1000}K tokens)."
                    + (" By a recount of the author's sessions, from this size on, writing a handoff and moving to a new "
-                      "conversation is usually cheaper than continuing." if split.claims_cheaper(band, at) else ""))
+                      "conversation is usually cheaper than continuing." if split.claims_cheaper(band, at, last) else ""))
     line = user_line(lang, grown, draft)
     return ("[baton] " + " ".join(why) + " "
             f"Write or update HANDOFF.md at the repo root now, following the baton handoff skill ({skill}, "
