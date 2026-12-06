@@ -801,6 +801,25 @@ class AutoCompactTest(unittest.TestCase):
             self.assertIn("대개 더 싸요", split.user_line("ko", 250000, 260000))
             self.assertIn("usually cheaper", hook.auto_reason([], self.root, "en", grown))
 
+    def test_under_auto_compact_only_the_250k_threshold_makes_the_cost_claim(self):
+        # 12-03 표: 367K에서 자르면 30만은 이득 31%, 35만은 0% — 판정(유지)은 25만에만 해당한다. 창을 1M으로 둔 사용자는 그대로
+        import importlib.util
+        from unittest import mock
+        spec = importlib.util.spec_from_file_location("handoff_check_ac2", HOOK)
+        hook = importlib.util.module_from_spec(spec); spec.loader.exec_module(hook)
+        split = hook.split_mod()
+        with mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": os.path.join(self.root, "claude")}):
+            os.environ.pop("CLAUDE_CODE_AUTO_COMPACT_WINDOW", None)
+            self.assertIn("대개 더 싸요", split.user_line("ko", 250000, 260000))
+            for band, last in ((300000, 310000), (350000, 360000), (260000, 270000)):
+                self.assertNotIn("싸", split.user_line("ko", band, last))
+                self.assertNotIn("cheaper", split.user_line("en", band, last))
+                self.assertNotIn("cheaper", split.notice("en", band, 76000, last))
+                self.assertNotIn("cheaper", hook.auto_reason([], self.root, "en", (band, 76000, last)))
+            os.environ["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] = "1000000"
+            self.assertIn("대개 더 싸요", split.user_line("ko", 300000, 310000))
+            self.assertIn("usually cheaper", hook.auto_reason([], self.root, "en", (350000, 76000, 360000)))
+
 
 if __name__ == "__main__":
     unittest.main()
