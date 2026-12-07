@@ -232,6 +232,22 @@ class ResearchPagesTest(unittest.TestCase):
         self.assertEqual(read("ko", "index.html").count('href="research/"'), 2)  # 한국어 홈은 한국어 연구로
         self.assertNotIn("../research/", read("ko", "index.html"))
 
+    def test_hub_tabs_point_at_their_panels_and_reading_entries_at_real_anchors(self):
+        # 2026-12-07: 연구 목록은 두 탭(우리 실험 / 함께 읽을 연구). 탭은 스크립트 없이도 그 자리로 가는 링크여야 하고,
+        # 읽을거리 항목은 읽을거리 쪽에 실제로 있는 닻만 가리킨다.
+        for pre in ((), ("ko",)):
+            hub, reading = read(*pre, "research", "index.html"), read(*pre, "research", "reading", "index.html")
+            tabs = re.findall(r'<a id="tab-[a-z]+" href="#([a-z]+)"', hub)
+            self.assertEqual(tabs, ["ours", "reading"], pre)
+            for t in tabs:
+                self.assertEqual(hub.count('<section class="panel" id="%s">' % t), 1, (pre, t))
+            ours = hub.split('id="ours">')[1].split('id="reading">')[0]
+            self.assertEqual(sorted(re.findall(r'class="entry" href="([a-z-]+)/"', ours)), [d for d in RESEARCH if d != "reading"], pre)
+            ids = re.findall(r'<h3 id="([a-z0-9-]+)"', reading)
+            self.assertGreaterEqual(len(ids), 14, pre)  # 0개를 "다 맞음"으로 읽지 않게
+            self.assertEqual(len(set(ids)), len(ids), pre)
+            self.assertEqual(re.findall(r'class="entry" href="reading/#([a-z0-9-]+)"', hub), ids, pre)
+
 
 ROOT = os.path.dirname(SITE)
 
