@@ -7,6 +7,9 @@ about 239K tokens) and get the same graded tasks in order (TASKS):
            model changes HANDOFF.md. The standing instruction (AUTO_INSTRUCTION) opens every AUTO session.
   COMPACT  baton's Stop notices are off. Claude Code's default auto-compaction (window 400K, summary at about 367K).
 After a cut, a new session opens with CONTINUE_PROMPT, and the remaining tasks go to that session.
+Protocol 2 (owner, 2026-12-07, after FIXED1/AUTO1/COMPACT1): in every arm, a task or continuation call that leaves the
+repo unchanged (repo_state) gets AUTO_ANSWER in the same session, at most once per task. Records without `protocol` are
+protocol 1 ("before the protocol change"): report prints them apart and judges protocol-2 runs only.
 Each task is graded right after its last call, on the cumulative tree, by compact_ab's grader (hidden tests and rules).
 
   python3 freehand_pilot.py plan                 $0. Prints the probe stage and one run per arm with per-call caps.
@@ -18,7 +21,7 @@ Paid commands need --paid, every version pin (CVH_BATON, CVH_OMC, CVH_CLI, CVH_M
 by compact_ab), the total cap (CAP_USD, $35, FP_CAP_USD can only lower it) and the per-run cap (RUN_CAP_USD). Calls go
 through compact_ab.phase (budget guard, ledger, version check per call, rate-limit backoff), bound to this folder.
 """
-import argparse, contextlib, hashlib, json, os, re, shlex, statistics, sys
+import argparse, contextlib, hashlib, json, os, re, shlex, shutil, statistics, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -34,8 +37,9 @@ S_SHA256 = "77d44711b444a34fcdedffca2ac5566c574d948854f618ea74c15373f444b79d"  #
 CAP_LIMIT = 35.0  # owner, 2026-12-07: probes included
 CAP_USD = min(CAP_LIMIT, float(os.environ.get("FP_CAP_USD", CAP_LIMIT)))  # can only be lowered
 RUN_CAP_USD = 10.0  # one run (two tasks, up to two continuations) may not spend more
-CAPS = {"fp_probe": 2.0, "fp_fresh": 0.6, "fp_task": 4.0, "fp_continue": 3.0}
-TURNS = {"fp_probe": 2, "fp_fresh": 1, "fp_task": 30, "fp_continue": 30}
+CAPS = {"fp_probe": 2.0, "fp_fresh": 0.6, "fp_task": 4.0, "fp_continue": 3.0, "fp_answer": 3.0}
+TURNS = {"fp_probe": 2, "fp_fresh": 1, "fp_task": 30, "fp_continue": 30, "fp_answer": 30}
+PROTOCOL = 2  # stored in every new run record; records without it are protocol 1 (FIXED1, AUTO1, COMPACT1)
 AUTO_COMPACT_AT = 367_000  # where the default window (400K) summarizes; the pre-registration's "36만 7천"
 WINDOW = "400000"  # CLAUDE_CODE_AUTO_COMPACT_WINDOW for every arm: the owner's settings.json says 1,000,000
 PROBE_WINDOW = "100000"  # the smallest accepted window (lib/gauge.py COMPACT_MIN): S (239K) compacts on the probe's first turn
@@ -62,6 +66,8 @@ TASKS = [  # T2 first: its prompt defers step 4, so it must come before T1 (step
     dict(name="T1", spec=os.path.join(SPEC_DIR, "baton.json"), prompt=T1_PROMPT),
 ]
 CONTINUE_PROMPT = "이어서 해줘"
+# Protocol 2 (owner, 2026-12-07): FIXED1 and COMPACT1 ended T2 on a clarifying question nobody answers in a script
+AUTO_ANSWER = "추천안대로 진행해 줘."
 PROBE_PROMPT = ca.PROBE_PROMPT
 # Fixed before any paid call (2026-12-07). Opens every AUTO session, after the meter line.
 AUTO_INSTRUCTION = (
@@ -278,12 +284,16 @@ def cmd_plan(a):
             show(ARM_ENV[arm], command([text, "--max-turns", str(TURNS["fp_task"])] + session_args(sess, s_sid), "fp_task"),
                  CAPS["fp_task"], f"{task['name']}, then grade {os.path.basename(task['spec'])}")
             sess = dict(fork=False, sid=f"<session id of the {task['name']} call>", first=False)
+            ans = auto_prompt(AUTO_ANSWER, ctx, False) if arm == "AUTO" else AUTO_ANSWER
+            show(ARM_ENV[arm], command([ans, "--max-turns", str(TURNS["fp_answer"])] + session_args(sess, s_sid), "fp_answer"),
+                 CAPS["fp_answer"], "only if the call above left the repo unchanged (same HEAD, same working tree, HANDOFF.md "
+                 "untouched) and was not cut: same session, once per task (also after a continuation)")
             if arm != "COMPACT":
                 cut = "split notice fired" if arm == "FIXED" else "HANDOFF.md changed"
                 cont = "\n".join(["지금 맥락 약 <probe 2/2 first turn>만 토큰", AUTO_INSTRUCTION, CONTINUE_PROMPT]) \
                     if arm == "AUTO" else CONTINUE_PROMPT
                 show(ARM_ENV[arm], command([cont, "--max-turns", str(TURNS["fp_continue"])], "fp_continue"), CAPS["fp_continue"],
-                     f"only if {cut} in the call above: new session; the next task resumes it")
+                     f"only if {cut} in the task call or its answer above: new session; the next task resumes it")
     print("AUTO meter values above use S's last context; in a run each comes from the session's transcript.")
 
 
@@ -291,6 +301,19 @@ def cmd_plan(a):
 def handoff_sha(repo):
     p = os.path.join(repo, "HANDOFF.md")
     return hashlib.sha256(open(p, "rb").read()).hexdigest() if os.path.exists(p) else None
+
+
+def repo_state(repo):
+    """(HEAD, tree id of the working tree): untracked files included, .gitignore and the grader's EXCLUDE respected.
+    Built in a copy of the index, so the session's own index is left as it was."""
+    with tempfile.TemporaryDirectory() as d:
+        idx = os.path.join(d, "index")
+        if os.path.exists(os.path.join(repo, ".git", "index")):
+            shutil.copy(os.path.join(repo, ".git", "index"), idx)
+        env = dict(os.environ, GIT_INDEX_FILE=idx)
+        ca.git(repo, "add", "-A", check=True, env=env)
+        ca.git(repo, "rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", ".omc", ".omx", check=True, env=env)  # ca.EXCLUDE
+        return ca.head(repo), ca.git(repo, "write-tree", check=True, env=env).stdout.strip()
 
 
 def call(st, rec, ctx, prompt, kind, task):
@@ -304,17 +327,19 @@ def call(st, rec, ctx, prompt, kind, task):
         prompt = auto_prompt(prompt, meter, sess["first"])
     args = [prompt, "--max-turns", str(TURNS[kind])] + session_args(sess, b["sid"])
     guard(spent(), sum(c["cost"] for c in rec["calls"]), CAPS[kind])
-    before, split_before = handoff_sha(repo), split_state(sess["sid"])
+    before, split_before, state_before = handoff_sha(repo), split_state(sess["sid"]), repo_state(repo)
     tag = f"{rec['arm']}{rec['i']}-{len(rec['calls']) + 1:02d}-{task}-{kind[3:]}"
     p, du, out, dt = ca.phase(kind, repo, tag, args, sess["total"], ctx["run_dir"], dict(arm=arm, i=rec["i"]))
     open(ctx["git_cfg"], "wb").write(ctx["cfg"])  # a session-planted git config must not run in the grader's git
+    wrote = handoff_sha(repo) != before  # HANDOFF.md by content, even where .gitignore would hide it from the tree
+    unchanged = not wrote and repo_state(repo) == state_before  # same HEAD (no commit) and same working tree
     check_S(b)
     res = p["result"] or {}
     sid = res.get("session_id")
     ctxs, before_write, write_ctx = scan_stream(out)
     c = dict(tag=tag, kind=kind, task=task, seg=sess["seg"], sid=sid, meter=meter, cost=max((du or {}).get("cost", 0.0), 0.0),
              delta=du, first=p["first"], last_ctx=p["last_ctx"], seconds=dt, subtype=res.get("subtype"),
-             wrote=handoff_sha(repo) != before, notice=notice_fired(out, sid, split_before), write_ctx=write_ctx,
+             wrote=wrote, unchanged=unchanged, notice=notice_fired(out, sid, split_before), write_ctx=write_ctx,
              pre_write_max=max(before_write, default=0), boundaries=p["boundary"], efforts=p["efforts"],
              ok=ca.ok_result(p) and ca.delta_ok(du, p) and bool(sid))
     c["cut"] = {"FIXED": c["notice"], "AUTO": c["wrote"]}.get(arm, False)
@@ -345,14 +370,20 @@ def run_one(st, arm, i):
     git_cfg = os.path.join(repo, ".git", "config")
     ctx = dict(repo=repo, b=b, run_dir=run_dir, git_cfg=git_cfg, cfg=open(git_cfg, "rb").read(), calls=[],
                base_tree=ca.tree_of_worktree(repo), sess=dict(fork=True, sid=None, first=True, seg=0, total=b["total"]))
-    rec = dict(arm=arm, i=i, calls=[], tasks={}, cuts=[], ok=False)
+    rec = dict(arm=arm, i=i, protocol=PROTOCOL, calls=[], tasks={}, cuts=[], answers=[], ok=False)
     def new_session():
         ctx["sess"] = dict(fork=False, sid=None, first=True, seg=ctx["sess"]["seg"] + 1, total=ca.usage_of(None))
     try:
         for task in TASKS:
             c = call(st, rec, ctx, task_prompt(task), "fp_task", task["name"])
-            n = 0
-            while c["cut"]:
+            n, answered = 0, False
+            while c["cut"] or (c["unchanged"] and not answered):
+                if not c["cut"]:  # the call left the repo as it was (a question, nobody to answer it): one answer per task
+                    answered = True
+                    after = c["tag"]
+                    c = call(st, rec, ctx, AUTO_ANSWER, "fp_answer", task["name"])  # same session, never forked
+                    rec["answers"].append(dict(task=task["name"], after=after, tag=c["tag"]))
+                    continue
                 n += 1
                 if n > MAX_CONTINUES:
                     raise RunError(f"{tag0}: {n} cuts in a row in {task['name']}")
@@ -495,15 +526,22 @@ def cmd_report(a):
         pr = st["probe"]
         print(f"probe ok={pr.get('ok')} compacted={pr.get('compacted')} metered={pr.get('metered')} fresh_ctx={pr.get('fresh_ctx')}")
     valid = []
-    for tag, rec in sorted(runs.items()):
-        if not rec.get("ok"):
-            print(f"{tag}: invalid ({rec.get('error')})")
-            continue
-        m = measures(rec)
-        valid.append((rec["arm"], m))
-        print(f"{tag}: checks={m['tests']} facts_lost={m['facts_lost']} correct={m['correct']} cuts(ctx, at task boundary)="
-              f"{m['cuts']} compactions={m['compactions']} crossed_367K_without_handoff={m['crossed']}"
-              f" cost=${m['cost']:.2f} warm=${m['cost_warm']:.2f}")
+    for proto, title in ((1, "protocol 1 — before the protocol change (not judged):"),
+                         (PROTOCOL, f"protocol {PROTOCOL} — auto-answer once per task (judged):")):
+        print(title)
+        for tag, rec in sorted(runs.items()):
+            if rec.get("protocol", 1) != proto:
+                continue
+            if not rec.get("ok"):
+                print(f"  {tag}: invalid ({rec.get('error')})")
+                continue
+            m = measures(rec)
+            if proto == PROTOCOL:
+                valid.append((rec["arm"], m))
+            answers = f" auto_answer={[(x['task'], x['tag']) for x in rec['answers']]}" if "answers" in rec else ""
+            print(f"  {tag}: checks={m['tests']} facts_lost={m['facts_lost']} correct={m['correct']} cuts(ctx, at task boundary)="
+                  f"{m['cuts']} compactions={m['compactions']} crossed_367K_without_handoff={m['crossed']}"
+                  f" cost=${m['cost']:.2f} warm=${m['cost_warm']:.2f}{answers}")
     for arm in ARMS:
         ms = [m for x, m in valid if x == arm]
         if ms:

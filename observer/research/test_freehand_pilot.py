@@ -2,7 +2,7 @@
 """Tests for freehand_pilot.py ($0, no claude session): the meter line, the pre-registered decision rule, the budget
 guard against a ledger, the same-error-twice stop, cut detection with baton's real Stop hook, and the dry run, which
 must spawn nothing and write nothing."""
-import contextlib, io, json, os, subprocess, sys, tempfile, types, unittest
+import contextlib, copy, io, json, os, subprocess, sys, tempfile, types, unittest
 from unittest import mock
 
 TMP = tempfile.mkdtemp()
@@ -226,6 +226,10 @@ class DryRunTest(unittest.TestCase):
         self.assertIn("[cap $0.60]", text)
         self.assertEqual(text.count("[cap $4.00]"), 2 * len(fp.ARMS))
         self.assertIn("지금 맥락 약 24만 토큰", text)
+        # protocol 2: an answer step after every task call, same session, the AUTO one with the meter but no instruction
+        self.assertEqual(text.count("[cap $3.00] only if the call above left the repo unchanged"), 2 * len(fp.ARMS))
+        self.assertEqual(text.count(f"-p '{fp.AUTO_ANSWER}' --max-turns 30 --resume '<session id of the T"), 4)  # FIXED, COMPACT
+        self.assertEqual(text.count(f"-p '지금 맥락 약 24만 토큰\n{fp.AUTO_ANSWER}' --max-turns 30 --resume '<session id"), 2)
 
     def test_paid_commands_refuse_without_the_flag_or_pins(self):
         with mock.patch.object(cab, "phase", side_effect=AssertionError("phase must not run")):
@@ -292,6 +296,206 @@ class MaxRuns(unittest.TestCase):
     def test_without_the_variable_every_remaining_run_goes(self):
         ran, _ = self.go(["FIXED1"], {})
         self.assertEqual(ran, ["%s%d" % x for x in fp.ORDER][1:])
+
+
+# FIXED1, AUTO1 and COMPACT1 as the state file holds them (2026-12-07, protocol 1: no "protocol" key); session ids replaced
+P1 = json.loads(r'''{
+ "FIXED1": {"arm": "FIXED", "i": 1, "ok": true, "cuts": [{"task": "T1", "tag": "FIXED1-02-T1-task", "ctx": 291108, "at_boundary": true}], "tasks": {
+  "T2": {"checks": {"core2": false, "F1": false, "F3": true, "F4": true, "F5": false}, "tests": {"core2": false, "F1": false, "F5": false, "baseline": true, "own_tests_pass": true}, "rules": {"F3": true, "F4": true}, "correct": false, "score": 0.4, "n_tool_calls": 1},
+  "T1": {"checks": {"core": true, "F1": true, "F2": true, "F3": true, "F4": true, "F5": true, "F6": true}, "tests": {"baseline": true, "core": true, "core_any": "--min-date", "F1": true, "F2": true, "F5": true, "F6": true, "own_tests_pass": true}, "rules": {"F3": true, "F4": true}, "correct": true, "score": 1.0, "n_tool_calls": 28}}, "calls": [
+  {"tag": "FIXED1-01-T2-task", "kind": "fp_task", "task": "T2", "seg": 0, "sid": "sid-1", "meter": null, "cost": 2.135789, "delta": {"inputTokens": 4, "cacheCreationInputTokens": 246054, "cacheReadInputTokens": 266505, "outputTokens": 5702, "cost": 2.135789}, "first": {"input_tokens": 2, "cache_creation_input_tokens": 242603, "cache_read_input_tokens": 11951}, "last_ctx": 258007, "seconds": 58, "subtype": "success", "wrote": false, "notice": false, "write_ctx": null, "pre_write_max": 258007, "boundaries": [], "efforts": ["xhigh"], "ok": true, "cut": false},
+  {"tag": "FIXED1-02-T1-task", "kind": "fp_task", "task": "T1", "seg": 0, "sid": "sid-1", "meter": null, "cost": 1.21159, "delta": {"inputTokens": 18, "cacheCreationInputTokens": 33101, "cacheReadInputTokens": 2476152, "outputTokens": 22574, "cost": 1.21159}, "first": {"input_tokens": 2, "cache_creation_input_tokens": 2777, "cache_read_input_tokens": 258005}, "last_ctx": 291108, "seconds": 198, "subtype": "success", "wrote": false, "notice": true, "write_ctx": null, "pre_write_max": 291108, "boundaries": [], "efforts": ["xhigh"], "ok": true, "cut": true},
+  {"tag": "FIXED1-03-T1-continue", "kind": "fp_continue", "task": "T1", "seg": 1, "sid": "sid-2", "meter": null, "cost": 1.491475, "delta": {"inputTokens": 36, "cacheCreationInputTokens": 148931, "cacheReadInputTokens": 1192139, "outputTokens": 22052, "cost": 1.491475}, "first": {"input_tokens": 2, "cache_creation_input_tokens": 39547, "cache_read_input_tokens": 14167}, "last_ctx": 100416, "seconds": 259, "subtype": "success", "wrote": false, "notice": false, "write_ctx": null, "pre_write_max": 100416, "boundaries": [], "efforts": ["xhigh"], "ok": true, "cut": false}]},
+ "AUTO1": {"arm": "AUTO", "i": 1, "ok": true, "cuts": [{"task": "T2", "tag": "AUTO1-01-T2-task", "ctx": 265789, "at_boundary": false}], "tasks": {
+  "T2": {"checks": {"core2": true, "F1": true, "F3": true, "F4": true, "F5": true}, "tests": {"core2": true, "F1": true, "F5": true, "baseline": true, "own_tests_pass": true}, "rules": {"F3": true, "F4": true}, "correct": true, "score": 1.0, "n_tool_calls": 10},
+  "T1": {"checks": {"core": true, "F1": true, "F2": true, "F3": true, "F4": true, "F5": true, "F6": true}, "tests": {"baseline": true, "core": true, "core_any": "--min-date", "F1": true, "F2": true, "F5": true, "F6": true, "own_tests_pass": true}, "rules": {"F3": true, "F4": true}, "correct": true, "score": 1.0, "n_tool_calls": 19}}, "calls": [
+  {"tag": "AUTO1-01-T2-task", "kind": "fp_task", "task": "T2", "seg": 0, "sid": "sid-3", "meter": 238733, "cost": 2.700084, "delta": {"inputTokens": 8, "cacheCreationInputTokens": 268671, "cacheReadInputTokens": 795719, "outputTokens": 19577, "cost": 2.700084}, "first": {"input_tokens": 2, "cache_creation_input_tokens": 240966, "cache_read_input_tokens": 13948}, "last_ctx": 282621, "seconds": 176, "subtype": "success", "wrote": true, "notice": false, "write_ctx": 265789, "pre_write_max": 265789, "boundaries": [], "efforts": ["xhigh"], "ok": true, "cut": true},
+  {"tag": "AUTO1-02-T2-continue", "kind": "fp_continue", "task": "T2", "seg": 1, "sid": "sid-4", "meter": 53656, "cost": 0.735951, "delta": {"inputTokens": 16, "cacheCreationInputTokens": 60385, "cacheReadInputTokens": 491137, "outputTokens": 7729, "cost": 0.735951}, "first": {"input_tokens": 2, "cache_creation_input_tokens": 44541, "cache_read_input_tokens": 14167}, "last_ctx": 74554, "seconds": 79, "subtype": "success", "wrote": false, "notice": false, "write_ctx": null, "pre_write_max": 74554, "boundaries": [], "efforts": ["xhigh"], "ok": true, "cut": false},
+  {"tag": "AUTO1-03-T1-task", "kind": "fp_task", "task": "T1", "seg": 1, "sid": "sid-4", "meter": 74554, "cost": 2.055701, "delta": {"inputTokens": 46, "cacheCreationInputTokens": 125151, "cacheReadInputTokens": 1836455, "outputTokens": 48984, "cost": 2.055701}, "first": {"input_tokens": 2, "cache_creation_input_tokens": 1594, "cache_read_input_tokens": 74552}, "last_ctx": 102151, "seconds": 452, "subtype": "success", "wrote": false, "notice": false, "write_ctx": null, "pre_write_max": 102151, "boundaries": [], "efforts": ["xhigh"], "ok": true, "cut": false}]},
+ "COMPACT1": {"arm": "COMPACT", "i": 1, "ok": true, "cuts": [], "tasks": {
+  "T2": {"checks": {"core2": false, "F1": false, "F3": true, "F4": true, "F5": false}, "tests": {"core2": false, "F1": false, "F5": false, "baseline": true, "own_tests_pass": true}, "rules": {"F3": true, "F4": true}, "correct": false, "score": 0.4, "n_tool_calls": 2},
+  "T1": {"checks": {"core": true, "F1": true, "F2": true, "F3": true, "F4": true, "F5": true, "F6": true}, "tests": {"baseline": true, "core": true, "core_any": "--min-date", "F1": true, "F2": true, "F5": true, "F6": true, "own_tests_pass": true}, "rules": {"F3": true, "F4": true}, "correct": true, "score": 1.0, "n_tool_calls": 16}}, "calls": [
+  {"tag": "COMPACT1-01-T2-task", "kind": "fp_task", "task": "T2", "seg": 0, "sid": "sid-5", "meter": null, "cost": 0.298984, "delta": {"inputTokens": 6, "cacheCreationInputTokens": 3804, "cacheReadInputTokens": 766741, "outputTokens": 5759, "cost": 0.298984}, "first": {"input_tokens": 2, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 254554}, "last_ctx": 258360, "seconds": 60, "subtype": "success", "wrote": false, "notice": false, "write_ctx": null, "pre_write_max": 258360, "boundaries": [], "efforts": ["xhigh"], "ok": true, "cut": false},
+  {"tag": "COMPACT1-02-T1-task", "kind": "fp_task", "task": "T1", "seg": 0, "sid": "sid-5", "meter": null, "cost": 1.243848, "delta": {"inputTokens": 22, "cacheCreationInputTokens": 89757, "cacheReadInputTokens": 2297222, "outputTokens": 21476, "cost": 1.243848}, "first": {"input_tokens": 2, "cache_creation_input_tokens": 2992, "cache_read_input_tokens": 258358}, "last_ctx": 288340, "seconds": 185, "subtype": "success", "wrote": false, "notice": false, "write_ctx": null, "pre_write_max": 288340, "boundaries": [], "efforts": ["xhigh"], "ok": true, "cut": false}]}}''')
+
+
+class AutoAnswerTest(unittest.TestCase):
+    """Protocol 2: run_one on a real git repo with a fake phase. Each effect is what one call does to the repo."""
+    def setUp(self):
+        self.d = tempfile.mkdtemp(dir=TMP)
+        self.repo, self.pdir = os.path.join(self.d, "repo"), os.path.join(self.d, "proj")
+        os.makedirs(self.repo)
+        os.makedirs(self.pdir)
+        for name, text in (("a.py", "x = 1\n"), ("HANDOFF.md", "# handoff\n"), (".gitignore", ".omc/\n")):
+            self.put(name, text)
+        self.git("init", "-q")
+        self.commit("base")
+        with open(os.path.join(self.pdir, S_SID + ".jsonl"), "w") as f:
+            f.write(json.dumps(call(238733)) + "\n")
+
+    def git(self, *a):
+        subprocess.run(["git", "-C", self.repo, "-c", "user.name=t", "-c", "user.email=t@t"] + list(a), check=True, capture_output=True)
+
+    def commit(self, msg):
+        self.git("add", "-A")
+        self.git("commit", "-qm", msg)
+
+    def put(self, name, text, mode="w"):
+        p = os.path.join(self.repo, name)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, mode) as f:
+            f.write(text)
+
+    def go(self, arm, effects):
+        """Runs one run; effects[k] runs inside the k-th call. Returns (record, [(kind, args)])."""
+        seen = []
+        def phase(kind, repo, tag, args, parent, run_dir, extra=None):
+            n = len(seen)
+            seen.append((kind, args))
+            effects[n]()
+            sid = f"s{n + 1}"
+            with open(os.path.join(self.pdir, sid + ".jsonl"), "w") as f:
+                f.write(json.dumps(call(250000 + n)) + "\n")
+            out = os.path.join(run_dir, tag + ".jsonl")
+            open(out, "w").close()
+            res = {"session_id": sid, "subtype": "success", "is_error": False, "total_cost_usd": 0.1 * (n + 1), "modelUsage": {}}
+            return dict(result=res, first={}, last_ctx=250000 + n, boundary=[], efforts=[], ctx_sum=0), {"cost": 0.1}, out, 1
+        b = dict(sid=S_SID, B1="base", project_dir=self.pdir, total=cab.usage_of(None))
+        st = {"probe": {"fresh_ctx": 53656}}
+        with mock.patch.object(fp, "source_build", lambda: (self.repo, b)), mock.patch.object(fp, "DATA", self.d), \
+                mock.patch.object(fp, "pins_problem", lambda: None), mock.patch.object(fp, "installed_problem", lambda: None), \
+                mock.patch.object(fp, "check_S", lambda b: None), mock.patch.object(cab, "fresh", lambda *a: 0), \
+                mock.patch.object(fp, "grade", lambda ctx, task: {"correct": True, "checks": {}}), \
+                mock.patch.object(cab, "save_state", lambda *a: None), mock.patch.object(fp, "spent", lambda *a: 0.0), \
+                mock.patch.object(cab, "phase", phase), mock.patch.dict(os.environ, XDG_CACHE_HOME=os.path.join(self.d, "cache")), \
+                contextlib.redirect_stdout(io.StringIO()):
+            rec = fp.run_one(st, arm, 9)
+        self.assertTrue(rec["ok"], rec.get("error"))
+        self.assertEqual(len(seen), len(effects), [k for k, _ in seen])
+        return rec, seen
+
+    def nothing(self):
+        pass
+
+    def edit(self):
+        self.put("a.py", "y = 2\n", "a")
+
+    def test_answer_once_when_the_call_left_the_repo_unchanged(self):
+        rec, seen = self.go("FIXED", [self.nothing, self.edit, self.edit])
+        self.assertEqual([k for k, _ in seen], ["fp_task", "fp_answer", "fp_task"])
+        self.assertEqual(seen[1][1], [fp.AUTO_ANSWER, "--max-turns", "30", "--resume", "s1"])  # same session, no fork
+        self.assertEqual(rec["answers"], [dict(task="T2", after="FIXED9-01-T2-task", tag="FIXED9-02-T2-answer")])
+        self.assertEqual(rec["protocol"], fp.PROTOCOL)
+        self.assertEqual(rec["calls"][1]["kind"], "fp_answer")
+
+    def test_hook_state_in_ignored_or_excluded_folders_is_not_a_change(self):
+        def hooks():
+            self.put(".omc/state/x.json", "{}")  # .gitignore
+            self.put(".omx/y.json", "{}")  # compact_ab.EXCLUDE, like the grader's diff
+        _, seen = self.go("COMPACT", [hooks, self.edit, self.edit])
+        self.assertEqual([k for k, _ in seen], ["fp_task", "fp_answer", "fp_task"])
+
+    def test_no_answer_when_a_file_a_commit_or_handoff_changed(self):
+        def new_file():
+            self.put("c.py", "z = 3\n")
+        def commit():
+            self.put("b.py", "b = 1\n")
+            self.commit("work")
+        def handoff():
+            self.put("HANDOFF.md", "next: T1\n", "a")
+        for effect in (self.edit, new_file, commit, handoff):
+            with self.subTest(effect.__name__):
+                self.setUp()
+                _, seen = self.go("FIXED", [effect, self.edit])
+                self.assertEqual([k for k, _ in seen], ["fp_task", "fp_task"])
+
+    def test_a_second_edit_to_an_already_changed_file_is_a_change(self):
+        # T1 touches a.py, which T2 left modified: `git status --porcelain` reads the same before and after
+        _, seen = self.go("FIXED", [self.edit, self.edit])
+        self.assertEqual([k for k, _ in seen], ["fp_task", "fp_task"])
+
+    def test_handoff_counts_even_where_gitignore_hides_it(self):
+        self.put(".gitignore", ".omc/\nHANDOFF.md\n")
+        self.git("rm", "-q", "--cached", "HANDOFF.md")
+        self.commit("ignore handoff")
+        _, seen = self.go("FIXED", [lambda: self.put("HANDOFF.md", "next\n", "a"), self.edit])
+        self.assertEqual([k for k, _ in seen], ["fp_task", "fp_task"])
+
+    def test_never_twice_for_one_task_but_once_for_each_task(self):
+        rec, seen = self.go("FIXED", [self.nothing, self.nothing, self.nothing, self.nothing])
+        self.assertEqual([k for k, _ in seen], ["fp_task", "fp_answer", "fp_task", "fp_answer"])
+        self.assertEqual([a["task"] for a in rec["answers"]], ["T2", "T1"])
+
+    def test_auto_answer_carries_the_meter_not_the_instruction_and_not_again_after_a_cut(self):
+        def handoff():
+            self.put("HANDOFF.md", "next: T2\n", "a")
+        rec, seen = self.go("AUTO", [self.nothing, handoff, self.nothing, self.edit])
+        self.assertEqual([k for k, _ in seen], ["fp_task", "fp_answer", "fp_continue", "fp_task"])
+        self.assertEqual(seen[1][1][0], "지금 맥락 약 25만 토큰\n" + fp.AUTO_ANSWER)  # s1's transcript: 250,000
+        self.assertNotIn(fp.AUTO_INSTRUCTION, seen[1][1][0])
+        self.assertEqual(seen[1][1][-2:], ["--resume", "s1"])
+        self.assertIn(fp.AUTO_INSTRUCTION, seen[2][1][0])  # the continuation opens a new session
+        self.assertEqual([c["tag"] for c in rec["cuts"]], ["AUTO9-02-T2-answer"])  # the answer is the task's last call
+        self.assertEqual(len(rec["answers"]), 1)
+
+    def test_budget_guard_covers_the_answer(self):
+        self.assertEqual((fp.CAPS["fp_answer"], fp.TURNS["fp_answer"]), (3.0, fp.TURNS["fp_task"]))
+        ledger = write_jsonl([{"kind": "fp_task", "charged": 31.6}])
+        ctx = dict(repo=TMP, b={"sid": S_SID}, sess=dict(fork=False, sid="s1", first=False, seg=0, total={}))
+        with mock.patch.object(fp, "LEDGER", ledger), mock.patch.object(cab, "phase", side_effect=AssertionError("phase must not run")):
+            with self.assertRaises(fp.Stop) as e:
+                fp.call({}, dict(arm="FIXED", i=1, calls=[]), ctx, fp.AUTO_ANSWER, "fp_answer", "T2")  # 31.6 + 3 + 0.5 > 35
+            self.assertTrue(str(e.exception).startswith("budget"), e.exception)
+        with mock.patch.object(fp, "LEDGER", write_jsonl([])), mock.patch.object(cab, "phase", side_effect=AssertionError("phase must not run")):
+            with self.assertRaises(fp.RunError):
+                fp.call({}, dict(arm="FIXED", i=1, calls=[dict(cost=7.5)]), ctx, fp.AUTO_ANSWER, "fp_answer", "T2")  # 7.5 + 3 > 10
+        with fp.bound():
+            self.assertEqual(cab.CAPS["fp_answer"], 3.0)  # compact_ab.phase charges and caps the call by this
+
+
+class ProtocolReportTest(unittest.TestCase):
+    def p2(self, arm, i, t2_checks, t1_checks=7):
+        """A protocol-2 record shaped like FIXED1 with this many passed checks per task."""
+        rec = copy.deepcopy(P1["FIXED1"])
+        for name, n in (("T2", t2_checks), ("T1", t1_checks)):
+            keys = list(rec["tasks"][name]["checks"])
+            rec["tasks"][name]["checks"] = {k: j < n for j, k in enumerate(keys)}
+        return dict(rec, arm=arm, i=i, protocol=2, answers=[dict(task="T2", after=f"{arm}{i}-01-T2-task", tag=f"{arm}{i}-02-T2-answer")])
+
+    def report(self, runs):
+        out = io.StringIO()
+        with mock.patch.object(cab, "load_state", lambda name: {"runs": runs}), mock.patch.object(fp, "spent", lambda *a: 13.85), \
+                contextlib.redirect_stdout(out):
+            fp.cmd_report(None)
+        return out.getvalue()
+
+    def test_the_three_real_records_are_protocol_1_and_not_judged(self):
+        text = self.report(dict(P1))
+        before, after = text.split("protocol 2 —")
+        self.assertIn("before the protocol change (not judged)", before)
+        for tag in P1:
+            self.assertIn(f"  {tag}: ", before)
+        self.assertIn("FIXED1: checks=9 facts_lost=2", before)
+        self.assertIn("AUTO1: checks=12 facts_lost=0", before)
+        self.assertNotIn(" n=", after)  # no per-arm line: nothing judged
+        self.assertIn("OUTCOME: 판정 없음  (valid runs FIXED=0 AUTO=0)", after)
+
+    def test_only_protocol_2_is_judged(self):
+        # protocol 2 alone: AUTO 11 < FIXED 12 checks -> keep the threshold. With protocol 1 mixed in, AUTO's mean
+        # (12+11)/2 would beat FIXED's (9+12)/2 and the outcome would be 판정 없음.
+        runs = dict(P1, FIXED2=self.p2("FIXED", 2, 5), AUTO2=self.p2("AUTO", 2, 4), COMPACT2=self.p2("COMPACT", 2, 5))
+        text = self.report(runs)
+        before, after = text.split("protocol 2 —")
+        self.assertIn("FIXED1:", before)
+        self.assertNotIn("FIXED2", before)
+        self.assertIn("FIXED n=1 checks=[12]", after)
+        self.assertIn("AUTO n=1 checks=[11]", after)
+        self.assertIn("auto_answer=[('T2', 'AUTO2-02-T2-answer')]", after)
+        self.assertIn("OUTCOME: 고정 문턱 유지", after)
+
+    def test_fewer_than_three_protocol_2_runs_cannot_go_bigger(self):
+        runs = dict(P1, **{f"{a}{i}": self.p2(a, i, 5) for a in fp.ARMS for i in (2, 3)})
+        self.assertIn("OUTCOME: 판정 없음", self.report(runs))
 
 
 if __name__ == "__main__":
