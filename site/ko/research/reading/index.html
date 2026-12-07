@@ -80,58 +80,58 @@
         <p>마지막 확인: 2026-12-07. 프리프린트(동료 심사 전 논문)는 새 버전이 나오면 숫자가 바뀔 수 있어요.</p>
 
         <h2>길어질수록 흔들려요</h2>
-        <h3>Lost in the Middle: How Language Models Use Long Contexts</h3>
-        <p>Nelson F. Liu 외 (Stanford, UC Berkeley, Samaya AI) · arXiv 2023-07, TACL 게재 · <a href="https://arxiv.org/abs/2307.03172">원문</a></p>
+        <h3><span lang="en">Lost in the Middle: How Language Models Use Long Contexts</span></h3>
+        <p>Nelson F. Liu 외 (Stanford, UC Berkeley, Samaya AI) · arXiv 2023-07, TACL 게재 · <a href="https://arxiv.org/abs/2307.03172" aria-label="원문: Lost in the Middle: How Language Models Use Long Contexts">원문</a></p>
         <ul>
           <li><strong>찾은 것:</strong> 필요한 정보가 입력의 처음이나 끝에 있을 때 가장 잘 찾고, 가운데에 있으면 크게 못 찾았어요.</li>
           <li><strong>조건:</strong> 여러 문서 질의응답과 키-값 찾기 과제, 2023년 모델이에요.</li>
           <li><strong>baton에서 읽은 점:</strong> 긴 세션 한가운데에서 정한 내용은 따로 적어 두는 편이 안전해요.</li>
         </ul>
-        <h3>RULER: What's the Real Context Size of Your Long-Context Language Models?</h3>
-        <p>Cheng-Ping Hsieh 외 · 2024-04 (COLM 2024) · <a href="https://arxiv.org/abs/2404.06654">원문</a></p>
+        <h3><span lang="en">RULER: What's the Real Context Size of Your Long-Context Language Models?</span></h3>
+        <p>Cheng-Ping Hsieh 외 · 2024-04 (COLM 2024) · <a href="https://arxiv.org/abs/2404.06654" aria-label="원문: RULER: What's the Real Context Size of Your Long-Context Language Models?">원문</a></p>
         <ul>
           <li><strong>찾은 것:</strong> 32K 이상을 지원한다는 17개 모델 중, 32K에서 만족할 만한 성능을 지킨 건 절반쯤이었어요. 단순한 "바늘 찾기" 시험은 거의 만점이어도 그랬어요.</li>
           <li><strong>조건:</strong> 2024년 모델, 직접 만든 합성 과제예요.</li>
           <li><strong>baton에서 읽은 점:</strong> 모델이 받아들이는 길이와 잘 쓰는 길이는 달라요.</li>
         </ul>
-        <h3>NoLiMa: Long-Context Evaluation Beyond Literal Matching</h3>
-        <p>Ali Modarressi 외 (LMU 뮌헨, Adobe Research 인턴십 중 연구) · 2025-02 (ICML 2025) · <a href="https://arxiv.org/abs/2502.05167">원문</a></p>
+        <h3><span lang="en">NoLiMa: Long-Context Evaluation Beyond Literal Matching</span></h3>
+        <p>Ali Modarressi 외 (LMU 뮌헨, Adobe Research 인턴십 중 연구) · 2025-02 (ICML 2025) · <a href="https://arxiv.org/abs/2502.05167" aria-label="원문: NoLiMa: Long-Context Evaluation Beyond Literal Matching">원문</a></p>
         <ul>
           <li><strong>찾은 것:</strong> 질문과 정답 문장에 같은 단어가 거의 없게 만들자, 128K 이상을 지원한다는 13개 모델 중 11개가 32K에서 짧은 입력 때 성능의 절반 아래로 떨어졌어요.</li>
           <li><strong>조건:</strong> 단어가 아니라 뜻으로 연결해야 하는 과제에 한정돼요.</li>
           <li><strong>baton에서 읽은 점:</strong> 인계 메모에는 바꿔 말한 설명보다 파일 이름, 함수 이름 같은 정확한 이름을 적어요.</li>
         </ul>
-        <h3>Context Rot: How Increasing Input Tokens Impacts LLM Performance</h3>
-        <p>Kelly Hong, Anton Troynikov, Jeff Huber (Chroma) · 2025-07-14 · <a href="https://www.trychroma.com/research/context-rot">원문</a></p>
+        <h3><span lang="en">Context Rot: How Increasing Input Tokens Impacts LLM Performance</span></h3>
+        <p>Kelly Hong, Anton Troynikov, Jeff Huber (Chroma) · 2025-07-14 · <a href="https://www.trychroma.com/research/context-rot" aria-label="원문: Context Rot: How Increasing Input Tokens Impacts LLM Performance">원문</a></p>
         <ul>
           <li><strong>찾은 것:</strong> 시험한 18개 모델 모두 입력이 길어질수록 단순한 과제에서도 성능이 흔들렸어요. 대화 기록 질문에서는 필요한 부분만 추린 짧은 입력이 전체 기록을 넣은 긴 입력보다 점수가 높았어요.</li>
           <li><strong>조건:</strong> 일부러 단순한 과제만 썼고, 원인은 다루지 않았어요. 채점은 다른 모델이 했어요.</li>
           <li><strong>baton에서 읽은 점:</strong> 다 넣어 주는 것보다 필요한 것만 골라 넘기는 쪽이 나을 때가 있어요.</li>
         </ul>
         <h2>만드는 쪽은 이렇게 해요</h2>
-        <h3>Effective context engineering for AI agents</h3>
-        <p>Anthropic Applied AI 팀 · 2025-09-29 · <a href="https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents">원문</a></p>
+        <h3><span lang="en">Effective context engineering for AI agents</span></h3>
+        <p>Anthropic Applied AI 팀 · 2025-09-29 · <a href="https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents" aria-label="원문: Effective context engineering for AI agents">원문</a></p>
         <ul>
           <li><strong>찾은 것:</strong> 컨텍스트를 한정된 자원으로 보고, 긴 작업에 세 가지 방법을 소개해요. 대화를 압축하기, 에이전트가 노트 파일에 적어 두고 다시 읽기, 서브에이전트에게 맡기고 요약만 받기예요.</li>
           <li><strong>조건:</strong> 어떤 방법이 맞는지는 작업 성격에 따라 다르다고 적었어요.</li>
           <li><strong>baton에서 읽은 점:</strong> 세션 밖 파일에 적어 두는 방식은 모델을 만드는 쪽도 쓰는 방법이에요.</li>
         </ul>
-        <h3>How we built our multi-agent research system</h3>
-        <p>Anthropic · 2025-06-13 · <a href="https://www.anthropic.com/engineering/multi-agent-research-system">원문</a></p>
+        <h3><span lang="en">How we built our multi-agent research system</span></h3>
+        <p>Anthropic · 2025-06-13 · <a href="https://www.anthropic.com/engineering/multi-agent-research-system" aria-label="원문: How we built our multi-agent research system">원문</a></p>
         <ul>
           <li><strong>찾은 것:</strong> 리드 에이전트가 처음 세운 계획을 메모리에 따로 저장해요. 컨텍스트가 한도에 가까워지면 새 서브에이전트를 띄우고 필요한 정보만 넘겨요. 에이전트는 채팅보다 토큰을 훨씬 많이 쓴다고 적었어요.</li>
           <li><strong>조건:</strong> 사내 리서치 과제 기준이에요.</li>
           <li><strong>baton에서 읽은 점:</strong> 계획처럼 잃으면 안 되는 것은 컨텍스트 밖에 둬요.</li>
         </ul>
-        <h3>Managing context on the Claude Developer Platform</h3>
-        <p>Anthropic · 2025-09-29 · <a href="https://claude.com/blog/context-management">원문</a></p>
+        <h3><span lang="en">Managing context on the Claude Developer Platform</span></h3>
+        <p>Anthropic · 2025-09-29 · <a href="https://claude.com/blog/context-management" aria-label="원문: Managing context on the Claude Developer Platform">원문</a></p>
         <ul>
           <li><strong>찾은 것:</strong> 파일로 기억하는 메모리 도구와, 오래된 도구 결과를 자동으로 지우는 컨텍스트 편집 기능을 발표했어요. 사내 평가에서 둘을 함께 쓸 때 성능이 올랐다고 적었어요.</li>
           <li><strong>조건:</strong> 사내 평가이고, API 기능이라 Claude Code에 그대로 적용되는 수치는 아니에요.</li>
           <li><strong>baton에서 읽은 점:</strong> "기억은 파일에"가 제품 기능이 되고 있어요.</li>
         </ul>
-        <h3>Context Engineering for AI Agents: Lessons from Building Manus</h3>
-        <p>Yichao "Peak" Ji (Manus) · 2025-07-18 · <a href="https://manus.im/blog/Context-Engineering-for-AI-Agents-Lessons-from-Building-Manus">원문</a></p>
+        <h3><span lang="en">Context Engineering for AI Agents: Lessons from Building Manus</span></h3>
+        <p>Yichao "Peak" Ji (Manus) · 2025-07-18 · <a href="https://manus.im/blog/Context-Engineering-for-AI-Agents-Lessons-from-Building-Manus" aria-label="원문: Context Engineering for AI Agents: Lessons from Building Manus">원문</a></p>
         <ul>
           <li><strong>찾은 것:</strong> 실서비스 에이전트에서 캐시 적중률을 가장 중요한 지표로 꼽아요. 파일 시스템을 기억 장소로 쓰고, 할 일 목록을 계속 고쳐 쓰고, 실패한 시도를 지우지 않고 남긴다고 적었어요.</li>
           <li><strong>조건:</strong> 한 회사의 실무 경험과 저자 의견이고, 통제 실험은 아니에요.</li>
@@ -145,37 +145,37 @@
           <li><strong>baton에서 읽은 점:</strong> 새로 시작할 때 무엇을 넘길지가 남는 질문이에요.</li>
         </ul>
         <h2>요약은 무엇을 잃나</h2>
-        <h3>Evaluating Context Compression for AI Agents</h3>
-        <p>Factory Research · 2025-12-16 · <a href="https://factory.com/news/evaluating-compression">원문</a></p>
+        <h3><span lang="en">Evaluating Context Compression for AI Agents</span></h3>
+        <p>Factory Research · 2025-12-16 · <a href="https://factory.com/news/evaluating-compression" aria-label="원문: Evaluating Context Compression for AI Agents">원문</a></p>
         <ul>
           <li><strong>찾은 것:</strong> 실제 세션을 압축한 뒤 앞의 내용을 묻는 방식으로 압축 방법 세 가지를 비교했어요. 세 방법 모두 가장 약한 항목이 "어떤 파일을 만들고 고쳤는지"였어요.</li>
           <li><strong>조건:</strong> Factory가 직접 설계한 평가라 자기 방식에 유리할 수 있어요. 채점은 다른 모델이 했어요.</li>
           <li><strong>baton에서 읽은 점:</strong> 인계 메모에는 바꾼 파일 목록을 꼭 넣어요.</li>
         </ul>
-        <h3>The Complexity Trap: Simple Observation Masking Is as Efficient as LLM Summarization for Agent Context Management</h3>
-        <p>Tobias Lindenbauer 외 (JetBrains Research, TU München) · 2025-08 · <a href="https://arxiv.org/abs/2508.21433">원문</a></p>
+        <h3><span lang="en">The Complexity Trap: Simple Observation Masking Is as Efficient as LLM Summarization for Agent Context Management</span></h3>
+        <p>Tobias Lindenbauer 외 (JetBrains Research, TU München) · 2025-08 · <a href="https://arxiv.org/abs/2508.21433" aria-label="원문: The Complexity Trap: Simple Observation Masking Is as Efficient as LLM Summarization for Agent Context Management">원문</a></p>
         <ul>
           <li><strong>찾은 것:</strong> 코드 수정 과제에서 오래된 도구 출력만 가리는 단순한 방법이, 아무 관리도 하지 않은 에이전트보다 비용을 절반쯤 줄였어요. 해결률은 모델이 쓰는 요약 방식과 비슷하거나 조금 나았어요.</li>
           <li><strong>조건:</strong> 특정 에이전트 틀과 버그 수정 과제예요. 캐시 할인을 함께 보면 결론이 달라질 수 있어요(아래 "Context Has a Price").</li>
           <li><strong>baton에서 읽은 점:</strong> 똑똑하게 요약하는 것보다 무엇을 남길지 정하는 게 먼저일 수 있어요.</li>
         </ul>
-        <h3>Agentic Context Engineering (ACE)</h3>
-        <p>Qizheng Zhang 외 (Stanford, SambaNova, UC Berkeley) · 2025-10 (ICLR 2026) · <a href="https://arxiv.org/abs/2510.04618">원문</a></p>
+        <h3><span lang="en">Agentic Context Engineering (ACE)</span></h3>
+        <p>Qizheng Zhang 외 (Stanford, SambaNova, UC Berkeley) · 2025-10 (ICLR 2026) · <a href="https://arxiv.org/abs/2510.04618" aria-label="원문: Agentic Context Engineering (ACE)">원문</a></p>
         <ul>
           <li><strong>찾은 것:</strong> 맥락을 매번 통째로 다시 쓰게 하면 세부가 깎여 나가는 "맥락 붕괴"를 보고했어요. 한 사례에서는 긴 맥락이 한 번에 아주 짧게 줄면서, 맥락이 없을 때보다도 정확도가 낮아졌어요.</li>
           <li><strong>조건:</strong> 단계마다 전체를 다시 쓰는 특정 방식의 사례예요. 모든 요약이 그렇다는 뜻은 아니에요.</li>
           <li><strong>baton에서 읽은 점:</strong> 인계 메모는 매번 새로 쓰기보다 정해진 칸에 덧붙이는 편이 안전해요.</li>
         </ul>
         <h2>비용은 단순하지 않아요</h2>
-        <h3>Context Has a Price: Adding and Removing Context for LLM Coding Agents under Prefix Caching (프리프린트)</h3>
-        <p>Zerui Yang 외 (Huawei Technologies) · 2026-11-17 · <a href="https://arxiv.org/abs/2611.22238">원문</a></p>
+        <h3><span lang="en">Context Has a Price: Adding and Removing Context for LLM Coding Agents under Prefix Caching</span> (프리프린트)</h3>
+        <p>Zerui Yang 외 (Huawei Technologies) · 2026-11-17 · <a href="https://arxiv.org/abs/2611.22238" aria-label="원문: Context Has a Price: Adding and Removing Context for LLM Coding Agents under Prefix Caching">원문</a></p>
         <ul>
           <li><strong>찾은 것:</strong> 캐시 읽기가 싼 조건에서는 오래된 기록을 지우는 쪽이 오히려 비용을 늘렸어요. 앞부분이 바뀌면 캐시를 다시 써야 하기 때문이에요. 캐시 할인이 없으면 결과는 반대였어요.</li>
           <li><strong>조건:</strong> 공개 모델 7종과 SWE-bench Verified 등 코드 수정 과제로 잰 결과이고, Claude Code 자체를 잰 건 아니에요.</li>
           <li><strong>baton에서 읽은 점:</strong> 세션 중간에 이것저것 지우기보다, 이어 갈 땐 두고 넘어갈 땐 깔끔하게 새로 여는 편이 계산이 단순해요.</li>
         </ul>
-        <h3>You don't need long context (프리프린트)</h3>
-        <p>Peter Belcak 외 11명 (NVIDIA) · 2026-11-03 · <a href="https://arxiv.org/abs/2611.05306">원문</a></p>
+        <h3><span lang="en">You don't need long context</span> (프리프린트)</h3>
+        <p>Peter Belcak 외 11명 (NVIDIA) · 2026-11-03 · <a href="https://arxiv.org/abs/2611.05306" aria-label="원문: You don't need long context">원문</a></p>
         <ul>
           <li><strong>찾은 것:</strong> 컨텍스트가 길수록 직접 서빙하는 비용이 커진다고 계산했어요. 자주 압축해 짧은 컨텍스트를 유지해도, 최신 모델은 여러 벤치마크에서 정확도를 거의 잃지 않았다고 보고했어요.</li>
           <li><strong>조건:</strong> 비용 차이는 공개 모델을 직접 서빙한 추정이에요. 저자도 보통 API 요금에는 이 차이가 드러나지 않는다고 적었어요. 압축은 정확히 기억해야 할 정보를 잃을 수 있다고도 적었어요.</li>

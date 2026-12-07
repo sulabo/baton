@@ -81,28 +81,28 @@
 
         <h2>Longer input, shakier results</h2>
         <h3>Lost in the Middle: How Language Models Use Long Contexts</h3>
-        <p>Nelson F. Liu et al. (Stanford, UC Berkeley, Samaya AI) · arXiv 2023-07, published in TACL · <a href="https://arxiv.org/abs/2307.03172">source</a></p>
+        <p>Nelson F. Liu et al. (Stanford, UC Berkeley, Samaya AI) · arXiv 2023-07, published in TACL · <a href="https://arxiv.org/abs/2307.03172" aria-label="source: Lost in the Middle: How Language Models Use Long Contexts">source</a></p>
         <ul>
           <li><strong>Finding:</strong> models found information best when it sat at the start or end of the input, and much worse when it sat in the middle.</li>
           <li><strong>Conditions:</strong> multi-document QA and key-value retrieval tasks; 2023 models.</li>
           <li><strong>What we take from it:</strong> decisions made in the middle of a long session are safer written down somewhere else.</li>
         </ul>
         <h3>RULER: What's the Real Context Size of Your Long-Context Language Models?</h3>
-        <p>Cheng-Ping Hsieh et al. · 2024-04 (COLM 2024) · <a href="https://arxiv.org/abs/2404.06654">source</a></p>
+        <p>Cheng-Ping Hsieh et al. · 2024-04 (COLM 2024) · <a href="https://arxiv.org/abs/2404.06654" aria-label="source: RULER: What's the Real Context Size of Your Long-Context Language Models?">source</a></p>
         <ul>
           <li><strong>Finding:</strong> of 17 models claiming 32K or more, only about half kept satisfactory performance at 32K, even though they nearly aced simple needle-in-a-haystack tests.</li>
           <li><strong>Conditions:</strong> 2024 models, synthetic tasks.</li>
           <li><strong>What we take from it:</strong> the length a model accepts and the length it uses well are different numbers.</li>
         </ul>
         <h3>NoLiMa: Long-Context Evaluation Beyond Literal Matching</h3>
-        <p>Ali Modarressi et al. (LMU Munich; work done during an Adobe Research internship) · 2025-02 (ICML 2025) · <a href="https://arxiv.org/abs/2502.05167">source</a></p>
+        <p>Ali Modarressi et al. (LMU Munich; work done during an Adobe Research internship) · 2025-02 (ICML 2025) · <a href="https://arxiv.org/abs/2502.05167" aria-label="source: NoLiMa: Long-Context Evaluation Beyond Literal Matching">source</a></p>
         <ul>
           <li><strong>Finding:</strong> when the question and the answer share almost no words, 11 of 13 models that claim 128K+ fell below half of their short-input performance at 32K.</li>
           <li><strong>Conditions:</strong> tasks that require linking by meaning rather than by matching words.</li>
           <li><strong>What we take from it:</strong> handoff notes should use exact names (files, functions) rather than paraphrases.</li>
         </ul>
         <h3>Context Rot: How Increasing Input Tokens Impacts LLM Performance</h3>
-        <p>Kelly Hong, Anton Troynikov, Jeff Huber (Chroma) · 2025-07-14 · <a href="https://www.trychroma.com/research/context-rot">source</a></p>
+        <p>Kelly Hong, Anton Troynikov, Jeff Huber (Chroma) · 2025-07-14 · <a href="https://www.trychroma.com/research/context-rot" aria-label="source: Context Rot: How Increasing Input Tokens Impacts LLM Performance">source</a></p>
         <ul>
           <li><strong>Finding:</strong> all 18 models tested became less reliable as input grew, even on simple tasks. On a conversation-memory benchmark, a short input with only the relevant part scored higher than the full long history.</li>
           <li><strong>Conditions:</strong> deliberately simple tasks; causes not explained; graded by another model.</li>
@@ -110,28 +110,28 @@
         </ul>
         <h2>What the builders do</h2>
         <h3>Effective context engineering for AI agents</h3>
-        <p>Anthropic Applied AI team · 2025-09-29 · <a href="https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents">source</a></p>
+        <p>Anthropic Applied AI team · 2025-09-29 · <a href="https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents" aria-label="source: Effective context engineering for AI agents">source</a></p>
         <ul>
           <li><strong>Finding:</strong> treats context as a limited resource and describes three techniques for long tasks: compaction, structured notes the agent writes to a file and re-reads, and sub-agents that return only a summary.</li>
           <li><strong>Conditions:</strong> which technique fits depends on the kind of task.</li>
           <li><strong>What we take from it:</strong> keeping notes in a file outside the session is a method model builders use too.</li>
         </ul>
         <h3>How we built our multi-agent research system</h3>
-        <p>Anthropic · 2025-06-13 · <a href="https://www.anthropic.com/engineering/multi-agent-research-system">source</a></p>
+        <p>Anthropic · 2025-06-13 · <a href="https://www.anthropic.com/engineering/multi-agent-research-system" aria-label="source: How we built our multi-agent research system">source</a></p>
         <ul>
           <li><strong>Finding:</strong> the lead agent saves its plan to memory; near the context limit, it starts fresh sub-agents and passes on only what they need. Agents use far more tokens than chat.</li>
           <li><strong>Conditions:</strong> internal research tasks.</li>
           <li><strong>What we take from it:</strong> what you can't afford to lose, like the plan, lives outside the context.</li>
         </ul>
         <h3>Managing context on the Claude Developer Platform</h3>
-        <p>Anthropic · 2025-09-29 · <a href="https://claude.com/blog/context-management">source</a></p>
+        <p>Anthropic · 2025-09-29 · <a href="https://claude.com/blog/context-management" aria-label="source: Managing context on the Claude Developer Platform">source</a></p>
         <ul>
           <li><strong>Finding:</strong> announces a file-based memory tool and context editing that clears stale tool results; reports gains on an internal agentic-search evaluation when the two are combined.</li>
           <li><strong>Conditions:</strong> internal evaluation; API features, so the numbers don't carry over to Claude Code as is.</li>
           <li><strong>What we take from it:</strong> "memory goes in files" is becoming a product feature.</li>
         </ul>
         <h3>Context Engineering for AI Agents: Lessons from Building Manus</h3>
-        <p>Yichao "Peak" Ji (Manus) · 2025-07-18 · <a href="https://manus.im/blog/Context-Engineering-for-AI-Agents-Lessons-from-Building-Manus">source</a></p>
+        <p>Yichao "Peak" Ji (Manus) · 2025-07-18 · <a href="https://manus.im/blog/Context-Engineering-for-AI-Agents-Lessons-from-Building-Manus" aria-label="source: Context Engineering for AI Agents: Lessons from Building Manus">source</a></p>
         <ul>
           <li><strong>Finding:</strong> argues that cache hit rate is the key metric for production agents; uses the file system as memory, keeps rewriting a to-do list, and keeps failed attempts in context instead of deleting them.</li>
           <li><strong>Conditions:</strong> one company's experience and the author's view; not a controlled study.</li>
@@ -146,21 +146,21 @@
         </ul>
         <h2>What summaries lose</h2>
         <h3>Evaluating Context Compression for AI Agents</h3>
-        <p>Factory Research · 2025-12-16 · <a href="https://factory.com/news/evaluating-compression">source</a></p>
+        <p>Factory Research · 2025-12-16 · <a href="https://factory.com/news/evaluating-compression" aria-label="source: Evaluating Context Compression for AI Agents">source</a></p>
         <ul>
           <li><strong>Finding:</strong> compared three compression methods by compressing real sessions and then asking about earlier details. For all three, the weakest category was which files were created and changed.</li>
           <li><strong>Conditions:</strong> Factory designed and ran the evaluation, which may favor its own method; graded by another model.</li>
           <li><strong>What we take from it:</strong> a handoff should always list the files that changed.</li>
         </ul>
         <h3>The Complexity Trap: Simple Observation Masking Is as Efficient as LLM Summarization for Agent Context Management</h3>
-        <p>Tobias Lindenbauer et al. (JetBrains Research, TU Munich) · 2025-08 · <a href="https://arxiv.org/abs/2508.21433">source</a></p>
+        <p>Tobias Lindenbauer et al. (JetBrains Research, TU Munich) · 2025-08 · <a href="https://arxiv.org/abs/2508.21433" aria-label="source: The Complexity Trap: Simple Observation Masking Is as Efficient as LLM Summarization for Agent Context Management">source</a></p>
         <ul>
           <li><strong>Finding:</strong> on code-fixing tasks, simply masking old tool outputs cut cost by about half compared with an unmanaged agent, with solve rates similar to or slightly better than LLM summarization.</li>
           <li><strong>Conditions:</strong> one agent framework and bug-fixing tasks; prompt caching can change the picture (see "Context Has a Price" below).</li>
           <li><strong>What we take from it:</strong> deciding what to keep may matter more than summarizing cleverly.</li>
         </ul>
         <h3>Agentic Context Engineering (ACE)</h3>
-        <p>Qizheng Zhang et al. (Stanford, SambaNova, UC Berkeley) · 2025-10 (ICLR 2026) · <a href="https://arxiv.org/abs/2510.04618">source</a></p>
+        <p>Qizheng Zhang et al. (Stanford, SambaNova, UC Berkeley) · 2025-10 (ICLR 2026) · <a href="https://arxiv.org/abs/2510.04618" aria-label="source: Agentic Context Engineering (ACE)">source</a></p>
         <ul>
           <li><strong>Finding:</strong> reports "context collapse", where rewriting the whole context each step erodes detail; in one case a long context shrank sharply in a single step and accuracy fell below having no context at all.</li>
           <li><strong>Conditions:</strong> one specific rewrite-everything method; it doesn't mean all summaries do this.</li>
@@ -168,14 +168,14 @@
         </ul>
         <h2>Cost is not that simple</h2>
         <h3>Context Has a Price: Adding and Removing Context for LLM Coding Agents under Prefix Caching (preprint)</h3>
-        <p>Zerui Yang et al. (Huawei Technologies) · 2026-11-17 · <a href="https://arxiv.org/abs/2611.22238">source</a></p>
+        <p>Zerui Yang et al. (Huawei Technologies) · 2026-11-17 · <a href="https://arxiv.org/abs/2611.22238" aria-label="source: Context Has a Price: Adding and Removing Context for LLM Coding Agents under Prefix Caching">source</a></p>
         <ul>
           <li><strong>Finding:</strong> when cached input is cheap, removing old history raised cost, because changing the prefix forces the cache to be rebuilt; without a cache discount, the result flipped.</li>
           <li><strong>Conditions:</strong> 7 open models and SWE-bench Verified-style code tasks; not a measurement of Claude Code.</li>
           <li><strong>What we take from it:</strong> rather than trimming mid-session, keep the session as is while continuing, and start cleanly when you move on.</li>
         </ul>
         <h3>You don't need long context (preprint)</h3>
-        <p>Peter Belcak and 11 co-authors (NVIDIA) · 2026-11-03 · <a href="https://arxiv.org/abs/2611.05306">source</a></p>
+        <p>Peter Belcak and 11 co-authors (NVIDIA) · 2026-11-03 · <a href="https://arxiv.org/abs/2611.05306" aria-label="source: You don't need long context">source</a></p>
         <ul>
           <li><strong>Finding:</strong> estimates that serving cost rises with context length, and reports that frontier models lost almost no accuracy across several benchmarks when frequent compression kept the context short.</li>
           <li><strong>Conditions:</strong> the cost gap is an estimate from self-hosting open models; the authors note it usually doesn't show up in API prices. They also note compression can lose information that must be remembered exactly.</li>
