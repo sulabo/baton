@@ -430,9 +430,14 @@ def cmd_run(a):
         st = ca.load_state("freehand")
         if not (st.get("probe") or {}).get("ok"):
             raise Stop("the probe stage has not passed (pre-registered: no runs without it)")
+        left = int(os.environ.get("FP_MAX_RUNS", len(ORDER)))  # stage by stage: stop after this many new runs
         for arm, i in ORDER:
             if f"{arm}{i}" in st.get("runs", {}):
                 continue
+            if left <= 0:
+                print(f"stopped: FP_MAX_RUNS reached, next would be {arm}{i}", flush=True)
+                break
+            left -= 1
             with env_set(ARM_ENV[arm]):
                 rec = run_one(st, arm, i)
             print(f"{arm}{i}: ok={rec['ok']} {rec.get('error', '')} spent ${spent():.2f}", flush=True)

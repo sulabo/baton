@@ -269,5 +269,30 @@ class DryRunTest(unittest.TestCase):
         self.assertEqual((cab.DATA, cab.LEDGER, cab.CAP_USD, dict(cab.CAPS)), before)
 
 
+class MaxRuns(unittest.TestCase):
+    """FP_MAX_RUNS (2026-12-07): the pilot runs stage by stage, so one invocation stops after that many new runs."""
+
+    def go(self, done, env):
+        ran, st = [], {"probe": {"ok": True}, "runs": {k: {} for k in done}}
+        out = io.StringIO()
+        with mock.patch.object(fp, "bound", lambda: contextlib.nullcontext()), \
+                mock.patch.object(fp.ca, "load_state", lambda name: st), \
+                mock.patch.object(fp, "run_one", lambda st, arm, i: ran.append(f"{arm}{i}") or {"ok": True}), \
+                mock.patch.object(fp, "spent", lambda: 0.0), mock.patch.dict(os.environ, env), \
+                contextlib.redirect_stdout(out):
+            os.environ.pop("FP_MAX_RUNS", None) if "FP_MAX_RUNS" not in env else None
+            fp.cmd_run(types.SimpleNamespace(paid=True))
+        return ran, out.getvalue()
+
+    def test_stops_after_n_new_runs_and_skips_finished_ones(self):
+        ran, out = self.go(["FIXED1"], {"FP_MAX_RUNS": "2"})
+        self.assertEqual(ran, ["AUTO1", "COMPACT1"])
+        self.assertIn("next would be AUTO2", out)
+
+    def test_without_the_variable_every_remaining_run_goes(self):
+        ran, _ = self.go(["FIXED1"], {})
+        self.assertEqual(ran, ["%s%d" % x for x in fp.ORDER][1:])
+
+
 if __name__ == "__main__":
     unittest.main()
