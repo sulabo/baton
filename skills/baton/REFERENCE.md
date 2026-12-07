@@ -217,7 +217,7 @@ turn a notification or another session opens. It also
 doesn't ask when the new conversation would start almost as large (the context is not yet 24K tokens past the first
 call). Then the line tells the user the handoff was saved; from 250K up to about 367K (`CLAIM_BELOW`, where default settings would summarize) it adds that, by a
 recount of the author's sessions, a new conversation is usually cheaper from this size on (below 250K, and at the 450K default, it makes no cost
-claim). The 250K and 450K defaults come from sessions with a 1M-token context window; with a 200K window the
+claim; with an auto-compact window smaller than 1M, only the 250K threshold makes it, and only under 300K of context). The 250K and 450K defaults come from sessions with a 1M-token context window; with a 200K window the
 conversation is compacted before 250K and the rule doesn't fire; `BATON_SPLIT_TOKENS` can be lowered, but whether that
 is cheaper at that size wasn't measured (in the 1M-window sessions, 150K was usually a loss). The older ratio rule
 (`BATON_SPLIT_RATIOS`) was removed on 2026-12-03; a value left in the config file or environment is ignored. Never
