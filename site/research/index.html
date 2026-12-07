@@ -53,10 +53,16 @@
     <div class="hub-head">
       <p class="crumb"><a href="../">baton</a> · Research</p>
       <h1>Research</h1>
-      <p>What we measured while building baton. Each report gives the question, how it was measured, the numbers, and what they don't show. Most of it comes from one person's sessions, and every report says so.</p>
     </div>
 
-    <ul class="reports">
+    <nav class="tabs" aria-label="Kinds of research">
+      <a id="tab-ours" href="#ours" aria-selected="true">Our experiments<span class="n">4</span></a>
+      <a id="tab-reading" href="#reading">Further reading<span class="n">14</span></a>
+    </nav>
+
+    <section class="panel" id="ours">
+      <p class="panel-lead">What we measured while building baton. Each report gives the question, how it was measured, the numbers, and what they don't show. Most of it comes from one person's sessions, and every report says so.</p>
+      <ul class="reports">
       <li>
         <a class="entry" href="long-session-cost/">
           <time datetime="2026-11-30">2026-11-30</time>
@@ -97,19 +103,156 @@
           </div>
         </a>
       </li>
-      <li>
-        <a class="entry" href="reading/">
-          <time datetime="2026-12-07">2026-12-07</time>
-          <div class="body">
-            <h2>Further reading</h2>
-            <p>Work by other researchers and companies on long context, compaction, and handing work between sessions. Each source has a link, its conditions, and what we take from it.</p>
-            <p class="facts">14 sources from elsewhere · last checked 2026-12-07</p>
-          </div>
-        </a>
-      </li>
-    </ul>
-
+      </ul>
     <p class="hub-note">The raw write-ups, scripts and tests are in the repository under <a href="https://github.com/sulabo/baton/tree/main/docs/research">docs/research</a> and <a href="https://github.com/sulabo/baton/tree/main/observer/research">observer/research</a>. Each report is also in <a href="../ko/research/" hreflang="ko" lang="ko">Korean</a>.</p>
+    </section>
+
+    <section class="panel" id="reading">
+      <p class="panel-lead">Work by other researchers and companies on long context, compaction, and handing work between sessions. The summaries are ours and short; please read the originals for the details. Numbers keep the conditions stated in each source.</p>
+      <ul class="reports compact">
+        <li>
+          <a class="entry" href="reading/#lost-in-the-middle">
+            <span class="when">arXiv 2023-07, published in TACL</span>
+            <div class="body">
+              <h2><span>Lost in the Middle: How Language Models Use Long Contexts</span></h2>
+              <p>models found information best when it sat at the start or end of the input, and much worse when it sat in the middle.</p>
+              <p class="facts">Nelson F. Liu et al. (Stanford, UC Berkeley, Samaya AI) · Longer input, shakier results</p>
+            </div>
+          </a>
+        </li>
+        <li>
+          <a class="entry" href="reading/#ruler-what-s-the">
+            <span class="when">2024-04 (COLM 2024)</span>
+            <div class="body">
+              <h2><span>RULER: What's the Real Context Size of Your Long-Context Language Models?</span></h2>
+              <p>of 17 models claiming 32K or more, only about half kept satisfactory performance at 32K, even though they nearly aced simple needle-in-a-haystack tests.</p>
+              <p class="facts">Cheng-Ping Hsieh et al. · Longer input, shakier results</p>
+            </div>
+          </a>
+        </li>
+        <li>
+          <a class="entry" href="reading/#nolima-long-context-evaluation">
+            <span class="when">2025-02 (ICML 2025)</span>
+            <div class="body">
+              <h2><span>NoLiMa: Long-Context Evaluation Beyond Literal Matching</span></h2>
+              <p>when the question and the answer share almost no words, 11 of 13 models that claim 128K+ fell below half of their short-input performance at 32K.</p>
+              <p class="facts">Ali Modarressi et al. (LMU Munich; work done during an Adobe Research internship) · Longer input, shakier results</p>
+            </div>
+          </a>
+        </li>
+        <li>
+          <a class="entry" href="reading/#context-rot-how-increasing">
+            <span class="when">2025-07-14</span>
+            <div class="body">
+              <h2><span>Context Rot: How Increasing Input Tokens Impacts LLM Performance</span></h2>
+              <p>all 18 models tested became less reliable as input grew, even on simple tasks. On a conversation-memory benchmark, a short input with only the relevant part scored higher than the full long history.</p>
+              <p class="facts">Kelly Hong, Anton Troynikov, Jeff Huber (Chroma) · Longer input, shakier results</p>
+            </div>
+          </a>
+        </li>
+        <li>
+          <a class="entry" href="reading/#effective-context-engineering-for">
+            <span class="when">2025-09-29</span>
+            <div class="body">
+              <h2><span>Effective context engineering for AI agents</span></h2>
+              <p>treats context as a limited resource and describes three techniques for long tasks: compaction, structured notes the agent writes to a file and re-reads, and sub-agents that return only a summary.</p>
+              <p class="facts">Anthropic Applied AI team · What the builders do</p>
+            </div>
+          </a>
+        </li>
+        <li>
+          <a class="entry" href="reading/#how-we-built-our">
+            <span class="when">2025-06-13</span>
+            <div class="body">
+              <h2><span>How we built our multi-agent research system</span></h2>
+              <p>the lead agent saves its plan to memory; near the context limit, it starts fresh sub-agents and passes on only what they need. Agents use far more tokens than chat.</p>
+              <p class="facts">Anthropic · What the builders do</p>
+            </div>
+          </a>
+        </li>
+        <li>
+          <a class="entry" href="reading/#managing-context-on-the">
+            <span class="when">2025-09-29</span>
+            <div class="body">
+              <h2><span>Managing context on the Claude Developer Platform</span></h2>
+              <p>announces a file-based memory tool and context editing that clears stale tool results; reports gains on an internal agentic-search evaluation when the two are combined.</p>
+              <p class="facts">Anthropic · What the builders do</p>
+            </div>
+          </a>
+        </li>
+        <li>
+          <a class="entry" href="reading/#context-engineering-for-ai">
+            <span class="when">2025-07-18</span>
+            <div class="body">
+              <h2><span>Context Engineering for AI Agents: Lessons from Building Manus</span></h2>
+              <p>argues that cache hit rate is the key metric for production agents; uses the file system as memory, keeps rewriting a to-do list, and keeps failed attempts in context instead of deleting them.</p>
+              <p class="facts">Yichao "Peak" Ji (Manus) · What the builders do</p>
+            </div>
+          </a>
+        </li>
+        <li>
+          <a class="entry" href="reading/#claude-code-docs">
+            <span class="when">read 2026-12-07</span>
+            <div class="body">
+              <h2><span>Claude Code docs (best practices, costs)</span></h2>
+              <p>recommends <code>/clear</code> when switching to unrelated work, and after two failed corrections, starting fresh with a prompt that includes what you learned. Explains that in a long session each request re-reads the whole conversation (cached parts at the cache price).</p>
+              <p class="facts">Anthropic · What the builders do</p>
+            </div>
+          </a>
+        </li>
+        <li>
+          <a class="entry" href="reading/#evaluating-context-compression-for">
+            <span class="when">2025-12-16</span>
+            <div class="body">
+              <h2><span>Evaluating Context Compression for AI Agents</span></h2>
+              <p>compared three compression methods by compressing real sessions and then asking about earlier details. For all three, the weakest category was which files were created and changed.</p>
+              <p class="facts">Factory Research · What summaries lose</p>
+            </div>
+          </a>
+        </li>
+        <li>
+          <a class="entry" href="reading/#the-complexity-trap-simple">
+            <span class="when">2025-08</span>
+            <div class="body">
+              <h2><span>The Complexity Trap: Simple Observation Masking Is as Efficient as LLM Summarization for Agent Context Management</span></h2>
+              <p>on code-fixing tasks, simply masking old tool outputs cut cost by about half compared with an unmanaged agent, with solve rates similar to or slightly better than LLM summarization.</p>
+              <p class="facts">Tobias Lindenbauer et al. (JetBrains Research, TU Munich) · What summaries lose</p>
+            </div>
+          </a>
+        </li>
+        <li>
+          <a class="entry" href="reading/#agentic-context-engineering-ace">
+            <span class="when">2025-10 (ICLR 2026)</span>
+            <div class="body">
+              <h2><span>Agentic Context Engineering (ACE)</span></h2>
+              <p>reports "context collapse", where rewriting the whole context each step erodes detail; in one case a long context shrank sharply in a single step and accuracy fell below having no context at all.</p>
+              <p class="facts">Qizheng Zhang et al. (Stanford, SambaNova, UC Berkeley) · What summaries lose</p>
+            </div>
+          </a>
+        </li>
+        <li>
+          <a class="entry" href="reading/#context-has-a-price">
+            <span class="when">2026-11-17</span>
+            <div class="body">
+              <h2><span>Context Has a Price: Adding and Removing Context for LLM Coding Agents under Prefix Caching</span> (preprint)</h2>
+              <p>when cached input is cheap, removing old history raised cost, because changing the prefix forces the cache to be rebuilt; without a cache discount, the result flipped.</p>
+              <p class="facts">Zerui Yang et al. (Huawei Technologies) · Cost is not that simple</p>
+            </div>
+          </a>
+        </li>
+        <li>
+          <a class="entry" href="reading/#you-don-t-need">
+            <span class="when">2026-11-03</span>
+            <div class="body">
+              <h2><span>You don't need long context</span> (preprint)</h2>
+              <p>estimates that serving cost rises with context length, and reports that frontier models lost almost no accuracy across several benchmarks when frequent compression kept the context short.</p>
+              <p class="facts">Peter Belcak and 11 co-authors (NVIDIA) · Cost is not that simple</p>
+            </div>
+          </a>
+        </li>
+      </ul>
+      <p class="hub-note"><a href="reading/">See each source's conditions and what we take from it →</a></p>
+    </section>
   </div>
 </main>
 
@@ -117,5 +260,36 @@
   <p><span>baton</span><a href="../">Home</a><a href="https://github.com/sulabo/baton">GitHub</a><a href="https://github.com/sulabo/baton/blob/main/CHANGELOG.md">Changelog</a><a href="https://github.com/sulabo/baton/blob/main/LICENSE">MIT License</a><a href="mailto:msw0922@gmail.com">Contact</a></p>
 </footer>
 
+<script>
+/* 탭: 스크립트가 없으면 두 목록이 차례로 다 보이고, 탭은 그 자리로 가는 링크로 남는다. */
+(function () {
+  var tabs = [].slice.call(document.querySelectorAll('.tabs a'));
+  if (!tabs.length) return;
+  var panels = tabs.map(function (t) { return document.getElementById(t.getAttribute('href').slice(1)); });
+  document.querySelector('.tabs').setAttribute('role', 'tablist');
+  tabs.forEach(function (t, i) {
+    t.setAttribute('role', 'tab'); t.setAttribute('aria-controls', panels[i].id);
+    panels[i].setAttribute('role', 'tabpanel'); panels[i].setAttribute('aria-labelledby', t.id);
+    t.addEventListener('click', function (e) { e.preventDefault(); show(i, true); });
+    t.addEventListener('keydown', function (e) {
+      var d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      if (!d) return;
+      e.preventDefault(); var n = (i + d + tabs.length) % tabs.length; show(n, true); tabs[n].focus();
+    });
+  });
+  function show(n, push) {
+    tabs.forEach(function (t, i) {
+      t.setAttribute('aria-selected', i === n ? 'true' : 'false'); t.tabIndex = i === n ? 0 : -1; panels[i].hidden = i !== n;
+    });
+    if (push && history.replaceState) history.replaceState(null, '', n ? '#' + panels[n].id : location.pathname);
+  }
+  var at = panels.findIndex(function (p) { return '#' + p.id === location.hash; });
+  show(at > 0 ? at : 0, false);
+  window.addEventListener('hashchange', function () {
+    var k = panels.findIndex(function (p) { return '#' + p.id === location.hash; });
+    if (k >= 0) show(k, false);
+  });
+})();
+</script>
 </body>
 </html>

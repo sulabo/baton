@@ -54,10 +54,16 @@
     <div class="hub-head">
       <p class="crumb"><a href="../">baton</a> · 연구</p>
       <h1>연구</h1>
-      <p>baton을 만들면서 제가 잰 것들이에요. 보고서마다 무엇을 물었고 어떻게 쟀는지, 그리고 숫자가 말해 주지 않는 것까지 적었어요. 대부분 제 대화 기록에서 나온 결과라, 다른 사람에게도 그대로 맞는지는 아직 몰라요.</p>
     </div>
 
-    <ul class="reports">
+    <nav class="tabs" aria-label="연구 종류">
+      <a id="tab-ours" href="#ours" aria-selected="true">우리 실험<span class="n">4</span></a>
+      <a id="tab-reading" href="#reading">함께 읽을 연구<span class="n">14</span></a>
+    </nav>
+
+    <section class="panel" id="ours">
+      <p class="panel-lead">baton을 만들면서 제가 잰 것들이에요. 보고서마다 무엇을 물었고 어떻게 쟀는지, 그리고 숫자가 말해 주지 않는 것까지 적었어요. 대부분 제 대화 기록에서 나온 결과라, 다른 사람에게도 그대로 맞는지는 아직 몰라요.</p>
+      <ul class="reports">
       <li>
         <a class="entry" href="long-session-cost/">
           <time datetime="2026-11-30">2026-11-30</time>
@@ -98,19 +104,156 @@
           </div>
         </a>
       </li>
-      <li>
-        <a class="entry" href="reading/">
-          <time datetime="2026-12-07">2026-12-07</time>
-          <div class="body">
-            <h2>함께 읽을 연구</h2>
-            <p>긴 컨텍스트, 자동 압축, 세션 사이의 인계에 관해 다른 연구자와 회사가 발표한 자료를 골랐어요. 자료마다 원문 링크와 조건, baton에서 읽은 점을 따로 적었어요.</p>
-            <p class="facts">다른 곳의 자료 14개 · 마지막 확인 2026-12-07</p>
-          </div>
-        </a>
-      </li>
-    </ul>
-
+      </ul>
     <p class="hub-note">원본 기록과 스크립트, 테스트는 저장소의 <a href="https://github.com/sulabo/baton/tree/main/docs/research">docs/research</a>와 <a href="https://github.com/sulabo/baton/tree/main/observer/research">observer/research</a>에 있어요. 영어 문서와 한국어 문서가 섞여 있어요.</p>
+    </section>
+
+    <section class="panel" id="reading">
+      <p class="panel-lead">긴 컨텍스트, 자동 압축, 세션 사이의 인계에 관해 다른 연구자와 회사가 발표한 자료를 골랐어요. 요약은 저희 말로 짧게 다시 쓴 것이고, 정확한 내용은 원문 링크에서 확인해 주세요. 숫자는 원문에 적힌 조건과 함께 옮겼어요.</p>
+      <ul class="reports compact">
+        <li>
+          <a class="entry" href="reading/#lost-in-the-middle">
+            <span class="when">arXiv 2023-07, TACL 게재</span>
+            <div class="body">
+              <h2><span lang="en">Lost in the Middle: How Language Models Use Long Contexts</span></h2>
+              <p>필요한 정보가 입력의 처음이나 끝에 있을 때 가장 잘 찾고, 가운데에 있으면 크게 못 찾았어요.</p>
+              <p class="facts">Nelson F. Liu 외 (Stanford, UC Berkeley, Samaya AI) · 길어질수록 흔들려요</p>
+            </div>
+          </a>
+        </li>
+        <li>
+          <a class="entry" href="reading/#ruler-what-s-the">
+            <span class="when">2024-04 (COLM 2024)</span>
+            <div class="body">
+              <h2><span lang="en">RULER: What's the Real Context Size of Your Long-Context Language Models?</span></h2>
+              <p>32K 이상을 지원한다는 17개 모델 중, 32K에서 만족할 만한 성능을 지킨 건 절반쯤이었어요. 단순한 "바늘 찾기" 시험은 거의 만점이어도 그랬어요.</p>
+              <p class="facts">Cheng-Ping Hsieh 외 · 길어질수록 흔들려요</p>
+            </div>
+          </a>
+        </li>
+        <li>
+          <a class="entry" href="reading/#nolima-long-context-evaluation">
+            <span class="when">2025-02 (ICML 2025)</span>
+            <div class="body">
+              <h2><span lang="en">NoLiMa: Long-Context Evaluation Beyond Literal Matching</span></h2>
+              <p>질문과 정답 문장에 같은 단어가 거의 없게 만들자, 128K 이상을 지원한다는 13개 모델 중 11개가 32K에서 짧은 입력 때 성능의 절반 아래로 떨어졌어요.</p>
+              <p class="facts">Ali Modarressi 외 (LMU 뮌헨, Adobe Research 인턴십 중 연구) · 길어질수록 흔들려요</p>
+            </div>
+          </a>
+        </li>
+        <li>
+          <a class="entry" href="reading/#context-rot-how-increasing">
+            <span class="when">2025-07-14</span>
+            <div class="body">
+              <h2><span lang="en">Context Rot: How Increasing Input Tokens Impacts LLM Performance</span></h2>
+              <p>시험한 18개 모델 모두 입력이 길어질수록 단순한 과제에서도 성능이 흔들렸어요. 대화 기록 질문에서는 필요한 부분만 추린 짧은 입력이 전체 기록을 넣은 긴 입력보다 점수가 높았어요.</p>
+              <p class="facts">Kelly Hong, Anton Troynikov, Jeff Huber (Chroma) · 길어질수록 흔들려요</p>
+            </div>
+          </a>
+        </li>
+        <li>
+          <a class="entry" href="reading/#effective-context-engineering-for">
+            <span class="when">2025-09-29</span>
+            <div class="body">
+              <h2><span lang="en">Effective context engineering for AI agents</span></h2>
+              <p>컨텍스트를 한정된 자원으로 보고, 긴 작업에 세 가지 방법을 소개해요. 대화를 압축하기, 에이전트가 노트 파일에 적어 두고 다시 읽기, 서브에이전트에게 맡기고 요약만 받기예요.</p>
+              <p class="facts">Anthropic Applied AI 팀 · 만드는 쪽은 이렇게 해요</p>
+            </div>
+          </a>
+        </li>
+        <li>
+          <a class="entry" href="reading/#how-we-built-our">
+            <span class="when">2025-06-13</span>
+            <div class="body">
+              <h2><span lang="en">How we built our multi-agent research system</span></h2>
+              <p>리드 에이전트가 처음 세운 계획을 메모리에 따로 저장해요. 컨텍스트가 한도에 가까워지면 새 서브에이전트를 띄우고 필요한 정보만 넘겨요. 에이전트는 채팅보다 토큰을 훨씬 많이 쓴다고 적었어요.</p>
+              <p class="facts">Anthropic · 만드는 쪽은 이렇게 해요</p>
+            </div>
+          </a>
+        </li>
+        <li>
+          <a class="entry" href="reading/#managing-context-on-the">
+            <span class="when">2025-09-29</span>
+            <div class="body">
+              <h2><span lang="en">Managing context on the Claude Developer Platform</span></h2>
+              <p>파일로 기억하는 메모리 도구와, 오래된 도구 결과를 자동으로 지우는 컨텍스트 편집 기능을 발표했어요. 사내 평가에서 둘을 함께 쓸 때 성능이 올랐다고 적었어요.</p>
+              <p class="facts">Anthropic · 만드는 쪽은 이렇게 해요</p>
+            </div>
+          </a>
+        </li>
+        <li>
+          <a class="entry" href="reading/#context-engineering-for-ai">
+            <span class="when">2025-07-18</span>
+            <div class="body">
+              <h2><span lang="en">Context Engineering for AI Agents: Lessons from Building Manus</span></h2>
+              <p>실서비스 에이전트에서 캐시 적중률을 가장 중요한 지표로 꼽아요. 파일 시스템을 기억 장소로 쓰고, 할 일 목록을 계속 고쳐 쓰고, 실패한 시도를 지우지 않고 남긴다고 적었어요.</p>
+              <p class="facts">Yichao "Peak" Ji (Manus) · 만드는 쪽은 이렇게 해요</p>
+            </div>
+          </a>
+        </li>
+        <li>
+          <a class="entry" href="reading/#claude-code-docs">
+            <span class="when">2026-12-07 열람</span>
+            <div class="body">
+              <h2><span>Claude Code 공식 문서 (모범 사례, 비용 관리)</span></h2>
+              <p>관련 없는 일로 넘어갈 때는 <code>/clear</code>로 새로 시작하라고 권해요. 같은 실수를 두 번 고쳐도 틀리면, 세 번째 수정 대신 새로 시작해 배운 것을 담은 프롬프트를 주는 편이 낫다고 적었어요. 긴 세션에서는 요청마다 대화 전체를 다시 읽는다는 점(캐시된 부분은 캐시 요금으로)도 설명해요.</p>
+              <p class="facts">Anthropic · 만드는 쪽은 이렇게 해요</p>
+            </div>
+          </a>
+        </li>
+        <li>
+          <a class="entry" href="reading/#evaluating-context-compression-for">
+            <span class="when">2025-12-16</span>
+            <div class="body">
+              <h2><span lang="en">Evaluating Context Compression for AI Agents</span></h2>
+              <p>실제 세션을 압축한 뒤 앞의 내용을 묻는 방식으로 압축 방법 세 가지를 비교했어요. 세 방법 모두 가장 약한 항목이 "어떤 파일을 만들고 고쳤는지"였어요.</p>
+              <p class="facts">Factory Research · 요약은 무엇을 잃나</p>
+            </div>
+          </a>
+        </li>
+        <li>
+          <a class="entry" href="reading/#the-complexity-trap-simple">
+            <span class="when">2025-08</span>
+            <div class="body">
+              <h2><span lang="en">The Complexity Trap: Simple Observation Masking Is as Efficient as LLM Summarization for Agent Context Management</span></h2>
+              <p>코드 수정 과제에서 오래된 도구 출력만 가리는 단순한 방법이, 아무 관리도 하지 않은 에이전트보다 비용을 절반쯤 줄였어요. 해결률은 모델이 쓰는 요약 방식과 비슷하거나 조금 나았어요.</p>
+              <p class="facts">Tobias Lindenbauer 외 (JetBrains Research, TU München) · 요약은 무엇을 잃나</p>
+            </div>
+          </a>
+        </li>
+        <li>
+          <a class="entry" href="reading/#agentic-context-engineering-ace">
+            <span class="when">2025-10 (ICLR 2026)</span>
+            <div class="body">
+              <h2><span lang="en">Agentic Context Engineering (ACE)</span></h2>
+              <p>맥락을 매번 통째로 다시 쓰게 하면 세부가 깎여 나가는 "맥락 붕괴"를 보고했어요. 한 사례에서는 긴 맥락이 한 번에 아주 짧게 줄면서, 맥락이 없을 때보다도 정확도가 낮아졌어요.</p>
+              <p class="facts">Qizheng Zhang 외 (Stanford, SambaNova, UC Berkeley) · 요약은 무엇을 잃나</p>
+            </div>
+          </a>
+        </li>
+        <li>
+          <a class="entry" href="reading/#context-has-a-price">
+            <span class="when">2026-11-17</span>
+            <div class="body">
+              <h2><span lang="en">Context Has a Price: Adding and Removing Context for LLM Coding Agents under Prefix Caching</span> (프리프린트)</h2>
+              <p>캐시 읽기가 싼 조건에서는 오래된 기록을 지우는 쪽이 오히려 비용을 늘렸어요. 앞부분이 바뀌면 캐시를 다시 써야 하기 때문이에요. 캐시 할인이 없으면 결과는 반대였어요.</p>
+              <p class="facts">Zerui Yang 외 (Huawei Technologies) · 비용은 단순하지 않아요</p>
+            </div>
+          </a>
+        </li>
+        <li>
+          <a class="entry" href="reading/#you-don-t-need">
+            <span class="when">2026-11-03</span>
+            <div class="body">
+              <h2><span lang="en">You don't need long context</span> (프리프린트)</h2>
+              <p>컨텍스트가 길수록 직접 서빙하는 비용이 커진다고 계산했어요. 자주 압축해 짧은 컨텍스트를 유지해도, 최신 모델은 여러 벤치마크에서 정확도를 거의 잃지 않았다고 보고했어요.</p>
+              <p class="facts">Peter Belcak 외 11명 (NVIDIA) · 비용은 단순하지 않아요</p>
+            </div>
+          </a>
+        </li>
+      </ul>
+      <p class="hub-note"><a href="reading/">자료마다 조건과 baton에서 읽은 점까지 보기 →</a></p>
+    </section>
   </div>
 </main>
 
@@ -118,5 +261,36 @@
   <p><span>baton</span><a href="../">홈</a><a href="https://github.com/sulabo/baton">GitHub</a><a href="https://github.com/sulabo/baton/blob/main/CHANGELOG.md">변경 기록</a><a href="https://github.com/sulabo/baton/blob/main/LICENSE">MIT 라이선스</a><a href="mailto:msw0922@gmail.com">연락하기</a></p>
 </footer>
 
+<script>
+/* 탭: 스크립트가 없으면 두 목록이 차례로 다 보이고, 탭은 그 자리로 가는 링크로 남는다. */
+(function () {
+  var tabs = [].slice.call(document.querySelectorAll('.tabs a'));
+  if (!tabs.length) return;
+  var panels = tabs.map(function (t) { return document.getElementById(t.getAttribute('href').slice(1)); });
+  document.querySelector('.tabs').setAttribute('role', 'tablist');
+  tabs.forEach(function (t, i) {
+    t.setAttribute('role', 'tab'); t.setAttribute('aria-controls', panels[i].id);
+    panels[i].setAttribute('role', 'tabpanel'); panels[i].setAttribute('aria-labelledby', t.id);
+    t.addEventListener('click', function (e) { e.preventDefault(); show(i, true); });
+    t.addEventListener('keydown', function (e) {
+      var d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      if (!d) return;
+      e.preventDefault(); var n = (i + d + tabs.length) % tabs.length; show(n, true); tabs[n].focus();
+    });
+  });
+  function show(n, push) {
+    tabs.forEach(function (t, i) {
+      t.setAttribute('aria-selected', i === n ? 'true' : 'false'); t.tabIndex = i === n ? 0 : -1; panels[i].hidden = i !== n;
+    });
+    if (push && history.replaceState) history.replaceState(null, '', n ? '#' + panels[n].id : location.pathname);
+  }
+  var at = panels.findIndex(function (p) { return '#' + p.id === location.hash; });
+  show(at > 0 ? at : 0, false);
+  window.addEventListener('hashchange', function () {
+    var k = panels.findIndex(function (p) { return '#' + p.id === location.hash; });
+    if (k >= 0) show(k, false);
+  });
+})();
+</script>
 </body>
 </html>
