@@ -484,7 +484,7 @@ html.lenis, html.lenis body { height: auto; }
           </div>
           <a class="textlink" href="#try">Work out your cost first</a>
         </div>
-        <p class="note enter d3">Run both in <span class="nw">Claude Code,</span> then open a new session. Works with <span class="nw">Claude Code</span> and Codex. Free and open source (MIT).</p>
+        <p class="note enter d3">For people who carry one project across many days and many conversations. Run both in <span class="nw">Claude Code,</span> then open a new session. Works with <span class="nw">Claude Code</span> and Codex. Free and open source (MIT).</p>
       </div>
       <figure class="card enter d4" style="margin:0">
         <div class="card-top"><span><strong>A new session's first moment</strong> · <span class="nw">demo repo</span></span><span class="tag">translated · shortened</span></div>
@@ -520,7 +520,12 @@ html.lenis, html.lenis body { height: auto; }
       <div style="display:grid;gap:var(--space-4)">
         <p class="label">Why it costs more</p>
         <h2 id="problem-title">The longer a session runs, the more the AI re‑reads.</h2>
-        <p class="muted">Each time it answers, the AI reads the whole conversation again from the start. So the same work costs more in a long conversation. A new conversation is lighter, but then the AI digs through your files to find where you stopped.</p>
+        <p class="muted">Each time it answers, the AI reads the whole conversation again from the start.</p>
+        <ul class="facts">
+          <li><b>Keep going</b><span>The same work uses more of your limit.</span></li>
+          <li><b>Open a new conversation</b><span>You explain where you stopped all over again.</span></li>
+          <li><b>Wait for the automatic summary</b><span>It shortens the conversation without asking what to keep.</span></li>
+        </ul>
       </div>
     </div>
   </section>
@@ -541,7 +546,7 @@ html.lenis, html.lenis body { height: auto; }
             <li class="step is-active">
               <span class="step-num">1 · when work ends</span>
               <h3>The AI leaves a <span class="nw">one‑page handoff.</span></h3>
-              <p>It is a short file called <code>HANDOFF.md</code>. You can read it and edit it.</p>
+              <p>It is a short file called <code>HANDOFF.md</code>. It stays in your repo, so you can open it, edit it, commit it and read it in review.</p>
               <p class="fine">After 3 or more files are edited, baton asks the AI to write a handoff. It also asks when the conversation passes 250K and then 450K tokens, in a turn that did work since the last handoff. With Claude Code's default settings, the conversation is summarized at about 367K, so only 250K applies. 450K applies if you set auto-compact back to 1M. You can also say <span class="nw">"write a handoff".</span></p>
               <div class="panel">
                 <figure class="card" style="margin:0">

@@ -83,6 +83,8 @@ The [relay engine](#relay-engine-one-conversation-across-fresh-sessions) is the 
 
 ## Why it matters
 
+In a long piece of work with an AI agent you end up picking one of three. Keep going, and the same work uses more of your limit. Open a new conversation, and you explain where you stopped all over again. Wait for the automatic summary, and it shortens the conversation without asking what to keep. baton leaves one page before you move on, a page you can read and edit.
+
 - **Context keeps growing inside a session.** In 60 of the author's sessions (20+ model calls, main thread only, 2026-08-31 to 09-30), the median context per model call went from about **67K tokens** at the 1st call to **192K** at the 50th and **289K** at the 100th. About half of that growth followed Bash commands (growth attributed to the tool call just before).
 - **Most of the cost comes late.** In the same sessions, **most of the cost** (weighted by API prices) came from calls made after the context had passed 2× its size at the first call.
 - **Longer input, worse answers.** In Chroma's test on long chat histories, models from the Claude, GPT, Gemini and Qwen families all showed "significantly higher performance on focused prompts compared to full prompts": about 300 tokens of relevant history versus the full ~113K ([Context Rot, 2025](https://www.trychroma.com/research/context-rot)).
