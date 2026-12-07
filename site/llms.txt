@@ -95,6 +95,7 @@ Each report gives the question, the method, the numbers with their conditions, a
 - Starting a new session from a handoff (real use 41 of 42 → 3 of 11; snapshot runs 43–54% fewer input tokens on a progress question; whole page vs summary card): https://sulabo.github.io/baton/research/handoff-start/
 - Handoff or /compact: three rounds (pre-registered; rounds 1–2 inconclusive after a contamination was found; round 3: no difference against compacting the next morning, /compact cheaper against compacting at the end of the day): https://sulabo.github.io/baton/research/handoff-vs-compact/
 - Writing a handoff for less (calls 5→3 and 6→4, cost 5–7% lower, short of the pre-registered 10%, not claimed as cheaper): https://sulabo.github.io/baton/research/handoff-write-cost/
+- Further reading (14 sources by other researchers and companies on long context, compaction and session handoff, each with a link, its conditions and our reading): https://sulabo.github.io/baton/research/reading/
 
 ## Links
 
