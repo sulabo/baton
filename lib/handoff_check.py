@@ -57,10 +57,19 @@ SECRETS = [
                           r"|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.)")),
     # DB_PASSWORD=… 처럼 앞에 이름이 붙은 환경변수도 잡는다(\b는 _ 뒤에서 안 걸린다)
     ("비밀번호·키 대입", re.compile(r"(?i)(?<![A-Za-z0-9])[A-Za-z0-9_]{0,40}?(password|passwd|secret|api[_-]?key|token|비밀번호|패스워드|토큰)\s*[:=：]\s*" + VALUE)),
-    ("홈 절대경로", re.compile(r"(?:(?<![A-Za-z0-9_.~/])|(?<=file://))((/Users/|/home/)(?!Shared\b)[^/\s`'\"]+|/root/)|(?i:[a-z]:\\users\\)")),
+    # 2026-11-30 제안(연구 스레드): 가짜 비밀값 27종 중 기존 패턴이 놓친 13종을 잡는다. 저장소·데모 31,777줄에서 오탐 0
+    ("주소 속 자격 증명", re.compile(r"\b[a-z][a-z0-9+.-]{1,20}://[^\s:/@]{1,64}:[^\s:/@]{3,128}@[^\s/]+")),
+    ("웹훅·Bearer 토큰", re.compile(r"https://hooks\.slack\.com/services/[A-Za-z0-9/_-]{20,}|(?i:\bbearer\s+)[A-Za-z0-9._~+/-]{24,}=*")),
+    ("연결 문자열 키", re.compile(r"(?i)(AccountKey|SharedAccessKey|Password|Pwd)=[^;\s]{8,}")),
+    ("서비스 토큰", re.compile(r"(?<![\w-])(rk_(live|test)_[A-Za-z0-9]{20,}|GOCSPX-[A-Za-z0-9_-]{20,}|hf_[A-Za-z0-9]{30,}"
+                          r"|npm_[A-Za-z0-9]{30,}|SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}|dop_v1_[A-Za-z0-9]{40,}"
+                          r"|secret_[A-Za-z0-9]{40,}|lin_api_[A-Za-z0-9]{30,})")),
+    ("홈 절대경로", re.compile(r"(?:(?<![A-Za-z0-9_.~/])|(?<=file://))((/Users/|/home/)(?!Shared\b)[^/\s`'\"]+|/root/)|(?i:[a-z]:\\users\\)|(?i:/mnt/[a-z]/users/)[^/\s`'\"]+")),
 ]
 # 종류 이름의 영어판. SECRETS의 이름은 다른 모듈·테스트가 키로 쓰므로 한국어 그대로 둔다
 KIND_EN = {"비밀 키 블록": "private key block", "API 토큰": "API token", "비밀번호·키 대입": "password or key assignment",
+           "주소 속 자격 증명": "credentials in a URL", "웹훅·Bearer 토큰": "webhook or bearer token",
+           "연결 문자열 키": "connection-string key", "서비스 토큰": "service token",
            "홈 절대경로": "absolute home path", "개인 자료 목록 단어": "word from the private-words list"}
 
 
