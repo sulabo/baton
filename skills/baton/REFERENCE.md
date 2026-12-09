@@ -122,7 +122,7 @@ several work sessions, and that is the evidence of a standing rule.
 
 | Repeated | Action |
 |---|---|
-| 3 or more different days | Raise it as a promotion candidate |
+| 3 or more different days | Raise it as a candidate, and say where it goes (below) |
 | 2 days | Do not promote it. **Shorten it to one line** in the handoff |
 | 1 day | Leave it |
 
@@ -137,6 +137,26 @@ If HANDOFF.md is not tracked, the script says so and stops: while it is untracke
 repository's count of failure items stayed the same for nine versions in a row. Once an item crosses the threshold,
 it stays put. If the same eight items come up every time, nobody reads that section any more — exactly the way the
 relationship-map document died.
+
+### Where a repeated failure goes
+
+A failure line that keeps surviving is usually no longer about this piece of work: it has become a standing rule, and
+the handoff is the wrong place to keep one. In the creator's 61 committed handoffs the "Failed approaches" section held
+a median of 16 items, about 20% of the file. So when you raise a repeated failure, say where it should go, taking the
+first that fits:
+
+1. **A check**: a test, a lint rule, a hook or a permission rule. Fits when the line names something a machine can
+   match: a command, a path, a pattern, an exit code. A check holds the rule every time; a test or a lint rule takes
+   no context, and a hook adds text only when it fires.
+2. **`DECISIONS.md`**: a judgment only a person can make (why this design, what was rejected).
+3. **Delete**: the work the line guarded is finished, or a check already holds it.
+
+A check is a proposal too. Name the test or the hook rule in one line and write it only when the owner says so. Once
+a check holds the rule, the line leaves the handoff. A line to delete is not a promotion candidate: name it in your
+report and let the owner say so. The command-line checker (the one step 2 runs before the commit) warns, without
+blocking, when "Failed approaches" has more than 10 top-level items or more than 5 promotion candidates are waiting.
+That warning stays until the list is shorter, commit or not, and it is something to report, not something to act on:
+do not delete lines or write checks because of it. The save hook does not repeat it.
 
 ## Writing the handoff
 
