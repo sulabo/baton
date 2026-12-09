@@ -330,6 +330,75 @@ class CostCheckTest(unittest.TestCase):
                   "- system prompt 1.8%", "- the rest (the first request", "by character count"):
             self.assertIn(s, en)
 
+    def idle_session(self, on=TODAY - timedelta(days=1), skills=(), hook_times=0, inst=0, tools=()):
+        att = lambda **a: {"type": "attachment", "attachment": a}
+        hook = att(type="hook_additional_context", hookName="PreToolUse:Bash", hookEvent="PreToolUse", content=["Use   parallel\nexecution " + "x" * 60])
+        self.tool_session([(1000, list(tools)), (3000, [])], on=on, before=[
+            att(type="skill_listing", content="s" * 100, names=list(skills)),
+            att(type="agent_listing_delta", addedTypes=["Explore", "omc:critic", "omc:planner"], builtInTypes=["Explore"]),
+            att(type="deferred_tools_delta", addedNames=["mcp__claude_ai_Figma__whoami", "mcp__easel__chart", "Bash"]),
+            *([att(type="instructions", files=[{"type": "User", "content": "가" * inst}])] if inst else []),
+            att(type="invoked_skills", skills=[{"name": "kept:loaded", "content": "…"}]),
+            {"type": "user", "message": {"content": "<command-name>/kept:typed</command-name>"}}], between={0: [hook] * hook_times})
+
+    def test_where_lists_what_is_carried_but_never_called_and_repeated_hook_text(self):
+        skills = [f"omc:s{i}" for i in range(9)] + ["kept:tool", "kept:loaded", "kept:typed", "lonely"]  # 안 부른 것 10개 = 제안 문턱
+        self.idle_session(skills=skills, hook_times=20, inst=100,  # 지침 200토큰 × 호출 2 ÷ 4000 = 10%
+                          tools=[("Skill", {"skill": "kept:tool"}), ("Agent", {"subagent_type": "omc:critic"}), ("mcp__claude_ai_Figma__whoami", {})])
+        w = cost_check.where(today=TODAY)
+        self.assertEqual(w["idle"]["skill"], (13, 10, [("omc", 9, 9), ("", 1, 1)]))  # Skill 도구·불러 둔 기록·사람이 친 명령은 부른 것이다
+        self.assertEqual(w["idle"]["agent"], (2, ["omc:planner"]))  # 기본 제공(Explore)은 목록에서 뺀다
+        self.assertEqual(w["idle"]["mcp"], (2, ["easel"]))
+        self.assertEqual([(a, b, n) for a, b, n, _ in w["hooks"]], [("PreToolUse:Bash", "Use parallel execution " + "x" * 17, 20)])  # 첫머리 40자, 공백은 한 칸으로
+        ko = cost_check.where_report(w, 30, ko=True)
+        for s in ("실리는데 안 부른 것: 가장 최근 세션 1개의 목록", "- 스킬: 목록 13개 중 10개 — 묶음별(안 부른 수/실린 수) omc 9/9 · 묶음 없음 1/1", "- 에이전트 종류(기본 제공 제외): 목록 2종 중 1종 — omc:planner",
+                  "- MCP 서버: 2개 중 1개 — easel", "훅이 반복해 넣은 글", '- PreToolUse:Bash "Use parallel execution x" 20번', "해 볼 것(계산이 아니라 제안)",
+                  "플러그인을 끄거나", "훅은 끄거나", "자동 검사(린트·테스트·훅)로", "프롬프트 감사와 하네스 감사", "- 안 부른 것: 서브에이전트가 부른", "- 훅 글은 기록에"):
+            self.assertIn(s, ko)
+        self.assertLess(ko.index("해 볼 것"), ko.index("\n가정"))
+        en = cost_check.where_report(w, 30, ko=False)
+        for s in ("Listed but never called: on the list in the 1 most recent session,", "- Skills: 10 of 13 listed; by plugin (not called/listed): omc 9/9, no plugin 1/1", "- Agent kinds (built-in ones left out): 1 of 2 listed: omc:planner",
+                  "- MCP servers: 1 of 2: easel", "20 times, about", "Things to try (suggestions, not a calculation)", "turn their plugin off", "a lint rule, a test or a hook",
+                  "a prompt audit and a harness audit", "- Never called: calls made by subagents"):
+            self.assertIn(s, en)
+
+    def test_where_suggests_nothing_below_the_thresholds_and_reads_the_recent_lists_only(self):
+        self.idle_session(on=TODAY - timedelta(days=9), skills=[f"gone:s{i}" for i in range(30)])  # 그 뒤에 끈 스킬 — 다시 꺼내지 않는다
+        for d in range(cost_check.IDLE_RECENT):  # 안 부른 스킬 9개(문턱 바로 아래), 훅 글 합쳐 10번(문턱 아래), 지침 없음
+            self.idle_session(on=TODAY - timedelta(days=d + 1), skills=[f"a:s{i}" for i in range(10)] + ["kept:typed"], hook_times=2)
+        self.tool_session([(1000, [("Skill", {"skill": "a:s9"})])])  # 호출이 하나뿐인 세션에서 부른 것도 부른 것이다
+        w = cost_check.where(today=TODAY)
+        self.assertEqual(w["idle"]["skill"], (11, 9, [("a", 9, 10)])); self.assertEqual([n for _, _, n, _ in w["hooks"]], [10])
+        self.assertEqual((w["idle"]["sessions"], w["hook_max"]), (5, 10))
+        for text in (cost_check.where_report(w, 30, ko=True), cost_check.where_report(w, 30, ko=False)):
+            self.assertNotIn("gone:", text); self.assertNotIn("해 볼 것", text); self.assertNotIn("Things to try", text)
+
+    def test_where_without_a_list_on_record_leaves_the_idle_block_out(self):
+        once = {"type": "attachment", "attachment": {"type": "hook_additional_context", "hookName": "Stop", "content": "한 번만"}}
+        self.tool_session([(1000, [("Skill", {"skill": "x"})]), (3000, [])], between={0: [once]})  # 목록 기록이 없으면 "0개 안 불렀다"가 아니라 말하지 않는다
+        w = cost_check.where(today=TODAY)
+        self.assertIsNone(w["idle"]); self.assertEqual(w["hooks"], [])  # 한 번 들어온 글은 반복이 아니다
+        ko, en = cost_check.where_report(w, 30, ko=True), cost_check.where_report(w, 30, ko=False)
+        self.assertIn("실리는데 안 부른 것: 목록 기록이 있는 세션이 없어 세지 못했다(없다는 뜻이 아니다)", ko)
+        self.assertIn("Listed but never called: no session kept a record of its lists", en)
+        for text in (ko, en):
+            self.assertNotIn("한 번도 부르지", text); self.assertNotIn("not called once", text); self.assertNotIn("- 안 부른 것:", text)
+            self.assertNotIn("훅이 반복해", text); self.assertNotIn("again and again", text)
+
+    def test_where_hides_paths_and_private_text_in_the_hook_text_it_shows(self):
+        hook = lambda text: {"type": "attachment", "attachment": {"type": "hook_additional_context", "hookName": "PostToolUse:Read", "content": text}}
+        home = os.path.expanduser("~")
+        small = [hook("s%d" % i) for i in range(3) for _ in range(20)]  # 토큰이 작아 상위 3개에 못 드는 글 — 20번이면 그래도 제안은 나온다
+        self.tool_session([(1000, []), (3000, [])], between={0: [hook(f"[Project README: {home}/secret-proj/README.md] " + "x" * 400)] * 2
+                                                             + [hook("token=abc12345defg " + "y" * 300)] * 2 + [hook("큰 글 " + "z" * 200)] * 2 + small})
+        w = cost_check.where(today=TODAY)
+        self.assertEqual((len(w["hooks"]), w["hook_max"]), (3, 20))
+        for text in (cost_check.where_report(w, 30, ko=True), cost_check.where_report(w, 30, ko=False)):
+            self.assertIn('PostToolUse:Read "[Project README: …" 2', text)  # 경로는 가린다
+            self.assertNotIn("secret-proj", text); self.assertNotIn(home, text)
+            self.assertNotIn("abc12345", text); self.assertRegex(text, r"- PostToolUse:Read 2(번| times)")  # 비밀값이 든 글은 첫머리를 보이지 않는다
+        self.assertIn("훅은 끄거나", cost_check.where_report(w, 30, ko=True))
+
     def test_where_start_sources_count_calls_after_a_compaction_but_hook_text_only_before(self):
         att = lambda **a: {"type": "attachment", "attachment": a}
         before = [att(type="instructions", files=[{"type": "User", "content": "i" * 1000}]),  # 360토큰, 스킬 목록 기록은 없다

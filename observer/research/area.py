@@ -201,6 +201,63 @@ def start_parts(path, first, side=False):
     return out
 
 
+USE_KINDS = ("skill", "agent", "mcp")  # usage()가 세는 종류
+HOOK_HEAD = 40  # 훅 글을 묶고 보일 첫머리 글자 수
+_COMMAND = re.compile(r"<command-name>/?([^<\s]+)</command-name>")
+_strs = lambda v: [x for x in (v if isinstance(v, list) else []) if isinstance(x, str) and x]
+_server = lambda tool: tool.split("__")[1] if tool.count("__") >= 2 else tool
+
+
+def usage(path):
+    """세션 하나의 주 대화에서 (목록에 실린 것, 부른 것, 훅이 넣은 글): 앞의 둘은 {"skill"·"agent"·"mcp": 이름 집합},
+    훅은 {(훅 이름, 글 첫머리): [넣은 횟수, 글자 수로 어림한 토큰 합]}. 기록을 못 읽으면 None(0이 아니라 못 센 것).
+    실린 것 = 스킬 목록의 이름, 에이전트 목록의 종류(Claude Code 기본 제공은 뺀다), 도구 목록에 오른 MCP 서버 — 세션 중에 빠진 것
+    (removedTypes·removedNames)은 뺀다.
+    부른 것 = Skill 도구·사람이 친 /명령·불러 둔 스킬 기록, Agent 도구의 종류, mcp__서버__도구 호출의 서버.
+    ponytail: 서브에이전트가 부른 스킬·도구는 세지 않는다(기록 파일이 따로다) — 세려면 subagents/agent-*.jsonl도 같은 식으로 읽는다.
+    훅 글은 같은 훅이 같은 첫머리로 넣은 것끼리 묶는다 — 기록에는 어느 플러그인의 훅인지가 없다."""
+    listed, used = ({k: set() for k in USE_KINDS} for _ in range(2))
+    builtin, hooks, mcp_tools = set(), {}, set()  # mcp_tools: 도구 이름째로 들고 있다가 끝에 서버로 묶는다(도구가 다 빠져야 서버가 빠진다)
+    try:
+        for d in usage_week.records(path):
+            if not isinstance(d, dict) or d.get("isSidechain"): continue
+            a, m = usage_week.obj(d.get("attachment")), usage_week.obj(d.get("message"))
+            content = m.get("content")
+            if d.get("type") == "attachment":
+                k = a.get("type")
+                if k == "skill_listing": listed["skill"].update(_strs(a.get("names")))
+                elif k == "agent_listing_delta":
+                    listed["agent"].update(_strs(a.get("addedTypes"))); builtin.update(_strs(a.get("builtInTypes")))
+                    listed["agent"].difference_update(_strs(a.get("removedTypes")))
+                elif k == "deferred_tools_delta":
+                    mcp_tools.difference_update(_strs(a.get("removedNames")))
+                    mcp_tools.update(n for n in _strs(a.get("addedNames")) if n.startswith("mcp__"))
+                elif k == "invoked_skills":
+                    used["skill"].update(x["name"] for x in a.get("skills") or [] if isinstance(x, dict) and isinstance(x.get("name"), str))
+                elif k == "hook_additional_context":
+                    c = a.get("content"); text = "\n".join(map(str, c)) if isinstance(c, list) else str(c or "")
+                    e = hooks.setdefault((str(a.get("hookName") or a.get("hookEvent") or "?"), " ".join(text.split())[:HOOK_HEAD]), [0, 0])
+                    e[0] += 1; e[1] += rough_tokens(text)
+            elif d.get("type") == "api-request-shape":
+                tools = usage_week.obj(d.get("shape")).get("tools")
+                mcp_tools.update(str(t.get("name")) for t in (tools if isinstance(tools, list) else [])
+                                 if isinstance(t, dict) and str(t.get("name")).startswith("mcp__"))
+            elif d.get("type") == "user" and isinstance(content, str):
+                used["skill"].update(_COMMAND.findall(content))
+            elif d.get("type") == "assistant":
+                for b in content if isinstance(content, list) else []:
+                    if not isinstance(b, dict) or b.get("type") != "tool_use": continue
+                    name, inp = str(b.get("name")), usage_week.obj(b.get("input"))
+                    if name == "Skill" and isinstance(inp.get("skill"), str): used["skill"].add(inp["skill"].lstrip("/"))
+                    elif name in ("Agent", "Task"): used["agent"].add(str(inp.get("subagent_type") or "general-purpose"))
+                    elif name.startswith("mcp__"): used["mcp"].add(_server(name))
+    except OSError:
+        return None
+    listed["agent"] -= builtin
+    listed["mcp"] = {_server(n) for n in mcp_tools}
+    return listed, used, hooks
+
+
 R_OUT, R_CMD, R_SAY, R_IN, R_REST = ("명령 출력", "AI가 쓴 명령문(스크립트 포함)", "AI가 쓴 그 밖의 글(생각·답글)", "끼어든 글(훅·사람 글)",
                                      "못 가른 것")
 _LEAD = re.compile(r"""^\s*(cd\s+("[^"]*"|'[^']*'|\S+)\s*(&&|;|\n)|(source|\.)\s+\S+\s*(&&|;|\n)|\#[^\n]*(\n|$)|\(

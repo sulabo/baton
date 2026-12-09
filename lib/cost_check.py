@@ -12,7 +12,7 @@ observer/research/split_sim(until_compaction → dollars / split_dollars). 단�
 2026-11-30 재계산: 11-29 소유자 결과(세션 50개, 옛 단가 두 벌 18.5–34.3%)를 청구 단가로 역산하면 보통 약 15%, 이론상 최대 약 25%.
 옛 단가 두 벌 중 하나(0.396·4.95)는 어떤 정가와도 맞지 않았고, 둘 다 출력을 뺐다.
 """
-import argparse, collections, json, os, statistics, sys
+import argparse, collections, json, os, re, statistics, sys
 from datetime import date, timedelta
 
 sys.dont_write_bytecode = True  # 읽기만 하는 명령 — 플러그인 폴더에 __pycache__를 남기지 않는다
@@ -202,6 +202,14 @@ def report(r, days, tokens, min_calls, ko, is_installed=None):
 WHERE_TOP = 3
 RUN_TOP = 5
 SUB_TOP = 5
+IDLE_TOP = 5   # 안 부른 것을 묶음·이름으로 보일 개수
+IDLE_RECENT = 5  # 목록은 가장 최근 세션 이만큼의 것을 합친다 — 세션 하나만 보면 다른 폴더의 세션(에이전트·MCP 구성이 다르다)이 걸린다
+HOOK_HEAD_SHOW = 24  # 훅 글 첫머리를 보일 글자 수. 경로는 가리고, 비밀값·개인 자료 단어가 있으면 첫머리를 보이지 않는다
+HOOK_TOP = 3
+# 제안 줄을 낼 문턱. ponytail: 한 사람 기록을 보고 정한 기본값이다 — 다른 사람 기록에서 제안이 너무 자주·드물게 나오면 조정한다
+ADVISE_IDLE_SKILLS = 10  # 안 부른 스킬이 이만큼 이상일 때
+ADVISE_HOOK_TIMES = 20   # 같은 훅 글이 이만큼 이상 들어왔을 때
+ADVISE_INST = 0.03       # 지침 파일이 그 세션들 맥락 합에서 이만큼 이상일 때
 
 
 def where_labels(ko):
@@ -236,10 +244,17 @@ def where(days=30, today=None):
     since = (today or date.today()) - timedelta(days=days - 1)
     sessions, _ = usage_week.collect("*", since)
     parts, subs, calls, total = [], [], 0, 0
+    lists, called, hooks = [], {}, {}  # (시작 시각, 그 세션의 목록), 기간 안에 부른 것, 훅이 넣은 글
     st, st_first, st_total = {}, [], 0
     rp, rk, rn, r_total = collections.Counter(), collections.Counter(), 0, 0
     for s in sessions:
         rows = explore_cost.calls(s["file"])
+        u = area.usage(s["file"])  # 호출이 하나뿐인 세션에서 부른 것도 부른 것이다 — 아래 건너뛰기보다 먼저 센다
+        if u:
+            if any(u[0].values()) and s["start"]: lists.append((s["start"], u[0]))
+            for k, v in u[1].items(): called.setdefault(k, set()).update(v)
+            for k, (n, t) in u[2].items():
+                e = hooks.setdefault(k, [0, 0]); e[0] += n; e[1] += t
         if not rows or len(rows) < 2: continue  # 호출 하나로는 무엇이 맥락을 늘렸는지 볼 수 없다
         parts.append(area.breakdown(rows)); calls += len(rows); total += sum(c for c, _ in rows)
         r = area.run_parts(s["file"], rows)
@@ -274,8 +289,78 @@ def where(days=30, today=None):
              sorted(((k, v / st_total) for k, v in st.items()), key=lambda kv: (kv[0] == area.S_REST, -kv[1]))) if st_total else None
     run = (rn, sorted(((k, v / r_total) for k, v in rp.items() if v > 0), key=lambda kv: (kv[0] == area.R_REST, -kv[1])),
            [(k, v / r_total) for k, v in rk.most_common(RUN_TOP) if v > 0], sum(v > 0 for v in rk.values())) if r_total and sum(rp.values()) > 0 else None
-    return {"run": run, "start": start, "sub_start": sub_start, "since": since, "seen": len(sessions), "counted": len(parts), "calls": calls, "top": top, "subs": sub,
+    idle = None
+    if lists:  # 지금 실리는 것만 본다 — 기간 중에 이미 끈 스킬을 "안 부른 것"으로 다시 꺼내지 않게
+        recent = [u for _, u in sorted(lists, key=lambda x: x[0])[-IDLE_RECENT:]]
+        now = {k: set().union(*(u[k] for u in recent)) for k in area.USE_KINDS}
+        gone = {k: sorted(v - called.get(k, set())) for k, v in now.items()}
+        groups = collections.Counter(x.split(":", 1)[0] if ":" in x else "" for x in gone["skill"])
+        size = collections.Counter(x.split(":", 1)[0] if ":" in x else "" for x in now["skill"])
+        idle = {"skill": (len(now["skill"]), len(gone["skill"]), [(g, n, size[g]) for g, n in groups.most_common(IDLE_TOP)]),
+                "agent": (len(now["agent"]), gone["agent"]), "mcp": (len(now["mcp"]), gone["mcp"]), "sessions": len(recent)}
+    again = {k: v for k, v in hooks.items() if v[0] > 1}  # 한 번 들어온 글은 반복이 아니다
+    hook_top = [(k[0], k[1], n, t / n) for k, (n, t) in sorted(again.items(), key=lambda kv: (-kv[1][1], kv[0]))][:HOOK_TOP]
+    return {"idle": idle, "hooks": hook_top, "hook_max": max((v[0] for v in again.values()), default=0), "run": run, "start": start, "sub_start": sub_start, "since": since, "seen": len(sessions), "counted": len(parts), "calls": calls, "top": top, "subs": sub,
             "reads": tot("reads"), "rereads": tot("rereads"), "partial": tot("partial")}
+
+
+def idle_lines(w, ko):
+    """--where 보고의 "실리는데 안 부른 것"·"훅이 반복해 넣은 글"·제안 줄. 목록 기록이 없고 반복된 훅 글도 없으면 빈 목록."""
+    import area
+    idle, hooks, out, tips = w.get("idle"), w.get("hooks") or [], [], []
+    home, terms = os.path.expanduser("~"), ()
+    try:
+        import config, handoff_check
+        terms = config.terms("private_terms")
+    except Exception:
+        handoff_check = None
+
+    def head(text):
+        """보일 첫머리 — 경로는 …로 가린다. 비밀값·개인 자료 목록 단어가 있거나 검사기를 못 부르면 보이지 않는다(다른 프로젝트의 글일 수 있다)."""
+        if handoff_check is None or handoff_check.leaks(text.replace(home, "~"), terms):
+            return ""
+        return re.sub(r"(~|/)[^\s\"']*", "…", text.replace(home, "~"))[:HOOK_HEAD_SHOW].rstrip()
+    names = lambda xs: ", ".join(xs[:IDLE_TOP]) + ((f" 외 {len(xs) - IDLE_TOP}" if ko else f" and {len(xs) - IDLE_TOP} more") if len(xs) > IDLE_TOP else "")
+    if idle:
+        (sn, sg, groups), (an, ag), (mn, mg) = idle["skill"], idle["agent"], idle["mcp"]
+        ns = idle["sessions"]
+        out.append(f"  실리는데 안 부른 것: 가장 최근 세션 {ns}개의 목록에 있는데, 이 기간 주 대화에서 한 번도 부르지 않았다" if ko else
+                   f"  Listed but never called: on the list in the {ns} most recent session{'' if ns == 1 else 's'}, and not called once from the main thread in this window")
+        if sn:
+            bunch = " · ".join(f"{g or ('묶음 없음' if ko else 'no plugin')} {n}/{t}" for g, n, t in groups)
+            out.append((f"    - 스킬: 목록 {sn}개 중 {sg}개" + (f" — 묶음별(안 부른 수/실린 수) {bunch}" if sg else "")) if ko else
+                       (f"    - Skills: {sg} of {sn} listed" + (f"; by plugin (not called/listed): {bunch.replace(' · ', ', ')}" if sg else "")))
+        if an:
+            out.append((f"    - 에이전트 종류(기본 제공 제외): 목록 {an}종 중 {len(ag)}종" + (f" — {names(ag)}" if ag else "")) if ko else
+                       (f"    - Agent kinds (built-in ones left out): {len(ag)} of {an} listed" + (f": {names(ag)}" if ag else "")))
+        if mn:
+            out.append((f"    - MCP 서버: {mn}개 중 {len(mg)}개" + (f" — {names(mg)}" if mg else "")) if ko else
+                       (f"    - MCP servers: {len(mg)} of {mn}" + (f": {names(mg)}" if mg else "")))
+        if sg >= ADVISE_IDLE_SKILLS:
+            tips.append("안 부른 스킬 묶음은 그 플러그인을 끄거나 스킬을 지우면 시작 맥락에서 빠진다. 서브에이전트도 같은 목록을 안고 시작한다." if ko else
+                        "Skills you never call leave the starting context when you turn their plugin off or remove them. Subagents start with the same list.")
+    elif w.get("counted"):
+        out.append("  실리는데 안 부른 것: 목록 기록이 있는 세션이 없어 세지 못했다(없다는 뜻이 아니다)." if ko else
+                   "  Listed but never called: no session kept a record of its lists, so this could not be counted (that does not mean there is nothing).")
+    if hooks:
+        out.append("  훅이 반복해 넣은 글(같은 훅·같은 첫머리끼리 묶음, 큰 순)" if ko else
+                   "  Text that hooks put in again and again (grouped by hook and opening words, largest first)")
+        shown = [(name, head(h), n, each) for name, h, n, each in hooks]
+        out += [(f"    - {name}{' \"' + h + '\"' if h else ''} {n:,}번 · 한 번에 약 {each:,.0f}토큰" if ko else
+                 f"    - {name}{' \"' + h + '\"' if h else ''} {n:,} times, about {each:,.0f} tokens each") for name, h, n, each in shown]
+        if w.get("hook_max", 0) >= ADVISE_HOOK_TIMES:
+            tips.append("같은 글을 되풀이해 넣는 훅은 끄거나 글을 줄일 수 있는지 본다. 들어온 글은 그 뒤 호출마다 다시 읽힌다." if ko else
+                        "See whether a hook that keeps adding the same text can be turned off or made shorter. What it adds is read again on every later call.")
+    inst = dict(w["start"][2]).get(area.S_INST, 0) if w.get("start") else 0
+    if inst >= ADVISE_INST:
+        tips.append("AI에게 되풀이해 고쳐 준 규칙은 지침 파일에 줄을 더하기 전에 자동 검사(린트·테스트·훅)로 옮길 수 있는지 본다. 테스트와 린트는 맥락에 실리지 않고, 훅은 걸릴 때만 글을 넣는다." if ko else
+                    "Before adding a line to an instruction file for a correction you keep making, see whether a lint rule, a test or a hook can hold it. A test or a lint rule takes no context, and a hook adds text only when it fires.")
+    if tips:
+        tips.append("지침 문장이 낡았는지, 규칙끼리 부딪히는지는 이 계산으로 볼 수 없다. Claude에게 \"프롬프트 감사와 하네스 감사를 해 줘\"(prompt audit, harness audit)라고 맡길 수 있다." if ko else
+                    "This calculation cannot tell whether an instruction is out of date or two rules pull against each other. Ask Claude for a prompt audit and a harness audit.")
+        out.append("  해 볼 것(계산이 아니라 제안)" if ko else "  Things to try (suggestions, not a calculation)")
+        out += [f"    - {t}" for t in tips]
+    return out
 
 
 def where_report(w, days, ko):
@@ -343,6 +428,7 @@ def where_report(w, days, ko):
         if w["reads"]:
             lines.append(f"  읽었던 파일 또 읽기: Read {w['reads']:,}번 중 {w['rereads']:,}번({pct(w['rereads'] / w['reads'])})"
                          f" — 그중 {w['partial']:,}번은 범위를 정한 읽기라 나눠 읽은 것일 수 있다.")
+        lines += idle_lines(w, ko)
         lines += ["", "가정",
                   "  - 어림이다. 맥락이 늘어난 만큼을 바로 앞 호출의 몫으로 돌린다 — 도구 결과에 그 사이 사람 글·훅 주입이 섞인다.",
                   "  - 시작 맥락의 출처별 크기는 기록된 글을 글자 수로 어림한 토큰이다(ASCII 글자 2.8자에 1토큰, 그 밖 글자(한글 등) 1자에 2토큰 — 한 사람 기록의 합계에 맞춘 계수라"
@@ -355,6 +441,8 @@ def where_report(w, days, ko):
                   "  - 서브에이전트는 주 대화와 다른 모델로 돌 수 있어 한도에서의 무게가 같지 않을 수 있다.",
                   *(["  - 서브에이전트의 종류는 기록 옆 메타 파일에 적힌 이름이다(이름을 붙여 부른 에이전트는 원래 종류로 묶고, 원래 종류가 안 적혀 있으면 그 이름으로 나온다). 출처별 크기는 주 대화에"
                      " 맞춘 글자 수 계수를 그대로 쓴 어림이다."] if w["sub_start"] else []),
+                  *(["  - 안 부른 것: 서브에이전트가 부른 스킬·도구는 세지 않았고, 다른 이름(별칭)으로 부른 것은 놓칠 수 있다. 0번은 이 기간·이 기록에서의 0번이다."] if w.get("idle") else []),
+                  *(["  - 훅 글은 기록에 어느 플러그인의 것인지가 없어 훅 이름과 첫머리로 묶었다. 보이는 첫머리에서 경로는 가렸다."] if w.get("hooks") else []),
                   "  - 임시 폴더(/tmp 등)나 .data/ 아래에서 연 세션, claude -p·SDK 실행, Codex 세션은 빠진다.",
                   "", privacy]
     else:
@@ -410,6 +498,7 @@ def where_report(w, days, ko):
             lines.append(f"  Reading a file again: {w['rereads']:,} of {w['reads']:,} Read calls ({pct(w['rereads'] / w['reads'])}) "
                          f"opened a file already read in that session; {w['partial']:,} of those read a range, so they may be "
                          "one file read in parts.")
+        lines += idle_lines(w, ko)
         lines += ["", "Assumptions",
                   "  - An estimate. Context growth is put down to the call just before it, so a tool result is mixed with any "
                   "message or hook text that came in between.",
@@ -428,6 +517,10 @@ def where_report(w, days, ko):
                   *(["  - A subagent's kind is the name in the metadata file next to its log (an agent started under a name is grouped under the kind it was "
                      "started from, or under that name when the kind is not recorded). Its sources are sized with the same character-count factors that were fitted to the main thread."]
                     if w["sub_start"] else []),
+                  *(["  - Never called: calls made by subagents are not counted, and a call made under another name (an alias) can be "
+                     "missed. Zero means zero in this window and these records."] if w.get("idle") else []),
+                  *(["  - Hook text carries no plugin name in the record, so it is grouped by hook name and opening words. Paths are "
+                     "hidden in the opening words shown."] if w.get("hooks") else []),
                   "  - Sessions opened in a temp folder (/tmp and the like) or under .data/, claude -p and SDK runs, and Codex "
                   "sessions are left out.",
                   "", privacy]

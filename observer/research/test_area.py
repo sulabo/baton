@@ -280,5 +280,26 @@ class RunPartsTest(unittest.TestCase):
         self.assertIsNone(area.run_parts(os.path.join(os.path.dirname(p), "없는 파일.jsonl"), area.ec.calls(p)))
 
 
+class UsageTest(unittest.TestCase):
+    def test_counts_listed_called_and_hook_text_on_the_main_thread_only(self):
+        att = lambda **a: {"type": "attachment", "attachment": a}
+        use = lambda name, inp, side=False: {"type": "assistant", "isSidechain": side, "message": {"content": [{"type": "tool_use", "name": name, "input": inp}]}}
+        rows = [att(type="skill_listing", names=["a:x", "b", 3]), att(type="agent_listing_delta", addedTypes=["Explore", "p:rev"], builtInTypes=["Explore"]),
+                {"type": "api-request-shape", "shape": {"tools": [{"name": "mcp__srv__t"}, {"name": "Bash"}]}},
+                use("Skill", {"skill": "/a:x"}), use("Agent", {}), use("mcp__srv__t", {}), use("Skill", {"skill": "b"}, side=True),
+                att(type="agent_listing_delta", addedTypes=["p:gone"]), att(type="agent_listing_delta", removedTypes=["p:gone"]),  # 세션 중에 빠진 것
+                att(type="deferred_tools_delta", addedNames=["mcp__off__a", "mcp__srv__u"]), att(type="deferred_tools_delta", removedNames=["mcp__off__a", "mcp__srv__u"]),
+                att(type="hook_additional_context", hookName="Stop", content="같은  글"), att(type="hook_additional_context", hookName="Stop", content=["같은 글"])]
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "s.jsonl")
+            with open(p, "w", encoding="utf-8") as f:
+                f.write("not json\n" + "\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n")
+            listed, used, hooks = area.usage(p)
+            self.assertIsNone(area.usage(os.path.join(d, "missing.jsonl")))  # 못 읽은 것은 0이 아니다
+        self.assertEqual(listed, {"skill": {"a:x", "b"}, "agent": {"p:rev"}, "mcp": {"srv"}})
+        self.assertEqual(used, {"skill": {"a:x"}, "agent": {"general-purpose"}, "mcp": {"srv"}})  # 서브에이전트 줄(side)의 b는 세지 않는다
+        self.assertEqual(hooks, {("Stop", "같은 글"): [2, 2 * area.rough_tokens("같은 글") + area.rough_tokens(" ")]})
+
+
 if __name__ == "__main__":
     unittest.main()
