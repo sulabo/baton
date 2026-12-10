@@ -57,10 +57,23 @@ SECRETS = [
                           r"|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.)")),
     # DB_PASSWORD=… 처럼 앞에 이름이 붙은 환경변수도 잡는다(\b는 _ 뒤에서 안 걸린다)
     ("비밀번호·키 대입", re.compile(r"(?i)(?<![A-Za-z0-9])[A-Za-z0-9_]{0,40}?(password|passwd|secret|api[_-]?key|token|비밀번호|패스워드|토큰)\s*[:=：]\s*" + VALUE)),
-    ("홈 절대경로", re.compile(r"(?:(?<![A-Za-z0-9_.~/])|(?<=file://))((/Users/|/home/)(?!Shared\b)[^/\s`'\"]+|/root/)|(?i:[a-z]:\\users\\)")),
+    # 2026-11-30 제안(연구 스레드): 기존 패턴이 놓치던 모양들. 자리표시값은 막지 않는다 — 검사기 스스로 "<키>로 바꾼다"고 안내하므로
+    # 비밀번호 칸이 <…>·${…}·****·…이거나 숫자뿐(포트)이면 지나간다. 사용자 칸은 비어도 된다(redis://:비밀번호@…)
+    ("주소 속 자격 증명", re.compile(r"(?i:\b[a-z][a-z0-9+.-]{1,20})://[^\s:/@]{0,64}:(?![<$*{.]|\d+@)[^\s:/@]{3,128}@[^\s/]+")),
+    # Bearer 뒤는 숫자가 하나는 있어야 한다 — "bearer authentication_middleware_rewrite" 같은 낱말·경로를 막지 않게
+    ("웹훅·Bearer 토큰", re.compile(r"https://hooks\.slack\.com/services/[A-Za-z0-9/_-]{20,}"
+                                r"|(?i:\bbearer\s+)(?=[A-Za-z0-9._~+/-]*\d)[A-Za-z0-9._~+/-]{24,}=*")),
+    # Password=·Pwd=는 여기 넣지 않는다 — 위 "비밀번호·키 대입"이 코드 이름·자리표시값(${VAR}, getpass())을 걸러 가며 본다
+    ("연결 문자열 키", re.compile(r"(?i)(AccountKey|SharedAccessKey)=[^;\s]{8,}")),
+    ("서비스 토큰", re.compile(r"(?<![\w-])(rk_(live|test)_[A-Za-z0-9]{20,}|GOCSPX-[A-Za-z0-9_-]{20,}|hf_[A-Za-z0-9]{30,}"
+                          r"|npm_[A-Za-z0-9]{30,}|SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}|dop_v1_[A-Za-z0-9]{40,}"
+                          r"|secret_[A-Za-z0-9]{40,}|lin_api_[A-Za-z0-9]{30,})")),
+    ("홈 절대경로", re.compile(r"(?:(?<![A-Za-z0-9_.~/])|(?<=file://))((/Users/|/home/)(?!Shared\b)[^/\s`'\"]+|/root/)|(?i:[a-z]:\\users\\)|(?i:/mnt/[a-z]/users/)(?!Public\b)[^/\s`'\"]+")),
 ]
 # 종류 이름의 영어판. SECRETS의 이름은 다른 모듈·테스트가 키로 쓰므로 한국어 그대로 둔다
 KIND_EN = {"비밀 키 블록": "private key block", "API 토큰": "API token", "비밀번호·키 대입": "password or key assignment",
+           "주소 속 자격 증명": "credentials in a URL", "웹훅·Bearer 토큰": "webhook or bearer token",
+           "연결 문자열 키": "connection-string key", "서비스 토큰": "service token",
            "홈 절대경로": "absolute home path", "개인 자료 목록 단어": "word from the private-words list"}
 
 

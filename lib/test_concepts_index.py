@@ -285,7 +285,8 @@ class IndexReviewTest(unittest.TestCase):
         import handoff_check
         home = [p for name, p in handoff_check.SECRETS if name == "홈 절대경로"][0]
         for path, private in (("/Users/kim/x.py", True), ("/home/kim/x.py", True), ("/root/x.py", True),
-                              ("C:\\Users\\kim\\x.py", True), ("/Users/Shared/x.py", False), ("lib/x.py", False)):
+                              ("C:\\Users\\kim\\x.py", True), ("/Users/Shared/x.py", False), ("lib/x.py", False),
+                              ("/mnt/c/Users/kim/x.py", True), ("/mnt/c/Users/Public/x.py", False)):
             self.assertEqual(bool(home.search(path)), private, path)  # 검사기와 같은 범위
             self.assertEqual(concepts.meta_files("`%s`" % path), [] if private else [path], path)
         self.assertEqual(concepts.meta_files("`~/notes/a.md`,`src/a.py`"), ["src/a.py"])

@@ -115,6 +115,38 @@ class HandoffCheckTest(unittest.TestCase):
                      "Bearer eyJ" + "hbGciOiJIUzI1" + ".eyJ" + "zdWIiOiIxMjM0" + ".sig"]:
             self.assertTrue(self.kinds(line), line)
 
+    def test_more_secret_shapes_caught(self):
+        # 2026-12-08 재측정: 가짜 비밀값 27종 중 12종만 잡던 형식들. 값은 실행 중에 만든다(저장소 비밀 스캐너 회피)
+        r = "a9F3kQ7zL2mX8vB4nC6dE1gH5jK0pR3sT7uW9yZ2"
+        cases = {
+            "주소 속 자격 증명": ["postgres" + "://admin:" + "S3cret" + "Pass99@db.example.com:5432/prod",
+                            "redis" + "://:" + "S3cret" + "Pass99@cache.example.com:6379", "Postgres" + "://app:" + "hunter" + "22@db/app"],
+            "웹훅·Bearer 토큰": ["https://hooks.slack" + ".com/services/T0000/B0000/" + r[:24], "Authorization: Bearer " + r],
+            "연결 문자열 키": "AccountName=x;Account" + "Key=" + r + "==",
+            "서비스 토큰": ["rk" + "_live_" + r[:24], "GOC" + "SPX-" + r[:28], "h" + "f_" + r[:34], "np" + "m_" + r[:36],
+                         "S" + "G." + r[:22] + "." + r[:30], "do" + "p_v1_" + r + r[:24], "sec" + "ret_" + r + "AbCd",
+                         "lin" + "_api_" + r],
+            "홈 절대경로": "/mnt/c/" + "Users/someone/app",
+        }
+        for kind, lines in cases.items():
+            for line in ([lines] if isinstance(lines, str) else lines):
+                self.assertIn(kind, handoff_check.leaks(line), line)
+                self.assertNotIn(r[:20], "\n".join(handoff_check.check(GOOD + "- " + line + "\n")), line)
+
+    def test_more_secret_shapes_leave_prose_alone(self):
+        for line in ["- 서버는 postgres://localhost:5432/app 에서 돈다", "- https://user@github.com/org/repo 로 받았다",
+                     "- bearer of bad news는 아니고 단순 지연", "- hf_ 접두어 토큰은 위험하다(값 없음)",
+                     "- /mnt/c/Program Files/app 에 깔렸다", "- secret_handshake 함수 이름을 바꿨다",
+                     # 자리표시값·코드 이름 — 검사기가 "<키>로 바꾼다"고 안내하는 표기를 다시 막지 않는다
+                     "- 접속은 postgres://user:<키>@db/app 꼴", "- postgres://user:${DB_PASSWORD}@db/app 로 넘긴다",
+                     "- https://x-access-token:${GITHUB_TOKEN}@github.com/o/r.git", "- postgres://app:****@db.internal/app",
+                     "- postgres://user:...@db/app", "- docker://registry:5000@sha256:abcdef",
+                     "- DB_PASSWORD=${DB_PASSWORD} 로 넘긴다", "- password=os.environ.get('PW') 로 읽는다",
+                     "- Password=******** 로 가렸다", "- password=<your-password> 로 적어 둔다",
+                     "- Bearer authentication_middleware_rewrite 작업", "- bearer lib/auth/very_long_header_parser_module.py 수정",
+                     "- 공용 폴더 /mnt/c/Users/Public/Desktop"]:
+            self.assertEqual(handoff_check.check(GOOD + line + "\n"), [], line)
+
     def test_code_names_branches_and_urls_not_flagged(self):
         for line in ["- api_key = os.environ['X']로 읽도록 바꿨다", "- access_token: refresh_token.py에서 갱신한다",
                      "- 브랜치 sk-feature-handoff-validator-v2", "- 공유 폴더 /Users/Shared/data",

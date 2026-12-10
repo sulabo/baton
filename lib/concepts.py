@@ -296,7 +296,8 @@ def caution(state, neighbors, ko=True):
     return " (%s: %s)" % (word, text)
 # 색인에 내지 않는 경로: 홈 절대경로(lib/handoff_check.py SECRETS의 '홈 절대경로'와 같은 범위)와 '~/'. 공개 저장소의 지도에
 # 남아 있어도 다른 사람 컴퓨터에서는 열리지 않고 사용자 이름을 드러낸다. 같은 범위인지는 lib/test_concepts_index.py가 묶는다
-HOME_PATH = re.compile(r"^(?:~/|(?:/Users/|/home/)(?!Shared(?:/|$))[^/\s]+|/root/|[A-Za-z]:\\[Uu]sers\\)")
+HOME_PATH = re.compile(r"^(?:~/|(?:/Users/|/home/)(?!Shared(?:/|$))[^/\s]+|/root/|[A-Za-z]:\\[Uu]sers\\"
+                       r"|/mnt/[A-Za-z]/[Uu]sers/(?!Public(?:/|$))[^/\s]+)")
 
 
 def meta_fields(line):
