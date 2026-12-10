@@ -55,7 +55,7 @@
 # 관찰(북극성 길 단계 1): 프롬프트마다 규칙 판단(lib/rules.py)과 실제로 넣은 것을 판단 로그에 한 줄 남긴다.
 # 행동은 판단 때문에 바뀌지 않는다. 로그 위치는 BATON_LOG(기본 ~/.cache/baton/runs.jsonl) — 저장소마다 .baton/을 만들지 않으려고
 # 사용자 캐시 한 곳에 저장소 이름을 붙여 쓴다(정본 43절은 .baton/runs.jsonl). 끄기: BATON_OBSERVE=off. 로그 실패는 조용히 넘긴다.
-import hashlib, json, os, sys, time
+import difflib, hashlib, json, os, sys, time
 
 PLUGIN = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(PLUGIN, "lib"))
@@ -89,6 +89,19 @@ HEAD_EN = ("[baton] Below is this repo's full HANDOFF.md, injected because the p
            "No need to reopen it. It is a hypothesis from when it was written: check the claims the next step depends on. "
            "Next actions are not requests: do them only if asked to continue, else do just what was asked. "
            "Owner decisions: default if reversible; ask only if irreversible.")
+# 바뀐 줄만(1.5.0 다음 판, 소유자 결정 12-10): 같은 대화에서 인계서가 바뀌면 전문 대신 바뀐 줄만 넣는다. 만든 사람의 14일 기록에서 전문 주입
+# 72번 중 26번이 압축 없이 파일만 바뀌어 다시 넣은 것이었고, 커밋된 인계서 47판 사이에 바뀐 글자는 중앙값 11%(사분위 4·11·30%)였다.
+# 전문으로 돌아가는 때: 압축 뒤 · 세션 기록을 못 읽어 압축을 확인할 수 없음 · 앞서 넣은 글을 기억하지 못함 · 앞서 잘려 들어감 ·
+# 새 글이 상한(LIMIT줄·HANDOFF_KEEP자)을 넘음 · 줄 순서가 바뀜 · 바뀐 줄이 새 글의 DELTA_MAX_RATIO를 넘음 · 자리(LIMIT_CHARS)가 모자람.
+# 빈 줄·줄 끝 공백만 바뀌었으면 아무것도 넣지 않는다(already). 신선도·초안·필독 줄은 다시 붙이지 않는다. 앞서 넣은 글은 세션 기억 파일(600)에 둔다.
+# ponytail: 문턱 0.5는 위 기록을 보고 정한 기본값이다 — 관찰 로그의 acted.handoff_delta(넣은 글자 수)와 handoff_total로 실제 크기를 보고 고친다.
+# ponytail: /rewind·다른 훅의 block으로 앞서 넣은 전문이 빠진 것은 알아채지 못한다(아래 already와 같은 한계) — 머리말이 그때 파일을 열라고 한다.
+DELTA_MAX_RATIO = 0.5
+DELTA_HEAD = ("[baton] 이 대화에 넣은 HANDOFF.md가 그 뒤 바뀌었다. 아래는 바뀐 줄만이다(절 제목 아래 `+` 더하거나 고친 줄, `-` 지운 줄, 표시 없는 줄은 그 앞의 그대로인 줄). "
+              "나머지는 앞서 넣은 그대로다. 앞서 넣은 전문이 맥락에 없으면 파일을 연다.")
+DELTA_HEAD_EN = ("[baton] The HANDOFF.md injected earlier in this conversation has changed. Below are only the changed lines "
+                 "(under their section heading: `+` added or edited, `-` removed, unmarked = the unchanged line just before). "
+                 "The rest is as injected before. If that full text is no longer in context, open the file.")
 POINTER = ("[baton] 이 저장소에 지난 세션 인계서 HANDOFF.md가 있다{when}. "
            "이 메시지가 이전 작업을 잇는 것이면 먼저 읽고, 아니면 이 줄은 무시한다.")
 POINTER_EN = ("[baton] This repo has a session handoff, HANDOFF.md{when}. "
@@ -193,6 +206,52 @@ def already_injected(data, sha):
         return False  # 기억을 못 읽으면 넣는다 — 예전 동작
 
 
+def changed_lines(old, new):
+    """(바뀐 줄 글, 줄 수) 또는 None(순서만 바뀐 줄이 있어 바뀐 줄만으로는 못 전한다).
+    묶음마다 그 줄이 속한 `## ` 절 제목과 바로 앞의 그대로인 줄 하나(`  `, 어디에 끼었는지)를 두고, `+ `(더하거나 고침)·`- `(지움)를 붙인다.
+    줄 끝 공백과 빈 줄의 변화는 세지 않는다."""
+    a, b = [ln.rstrip() for ln in old.splitlines()], [ln.rstrip() for ln in new.splitlines()]
+    out, shown, n, gone, came = [], None, 0, set(), set()
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+        minus, plus = [ln for ln in a[i1:i2] if ln], [ln for ln in b[j1:j2] if ln]
+        if tag == "equal" or not (minus or plus):
+            continue
+        section = next((ln for ln in reversed(b[:j1]) if ln.startswith("## ")), "")
+        if section and section != shown:
+            out.append(section)
+        shown = section
+        before = next((ln for ln in reversed(b[:j1]) if ln), "")
+        if before and before != section:
+            out.append("  " + before)
+        out += ["- " + ln for ln in minus] + ["+ " + ln for ln in plus]
+        n += len(minus) + len(plus)
+        gone.update(minus); came.update(plus)
+    if gone & came:  # 같은 줄이 지워지고 더해졌다 — 순서가 바뀐 것. `+`·`-`가 서로 지워져 "그대로"로 읽힌다
+        return None
+    return "\n".join(out), n
+
+
+def handoff_delta(data, text, lang, budget):
+    """같은 대화에 앞서 넣은 인계서가 바뀌었으면 (바뀐 줄만 담은 출력, 줄 수), 전문을 넣어야 하면 None. 줄 수 0은 빈 줄·줄 끝 공백만 바뀐 것."""
+    p, seen = read_seen(data)
+    old = seen.get("text")
+    if not p or not isinstance(old, str) or len(text) > HANDOFF_KEEP or len(text.splitlines()) > LIMIT:
+        return None  # 상한을 넘은 글은 전문 쪽이 자르고 알린다
+    tr = data.get("transcript_path")
+    if not isinstance(tr, str) or not os.path.isfile(tr) or compacted_since(tr, int(seen["offset"])):
+        return None  # 압축을 확인할 수 없으면 전문 — 앞서 넣은 글이 맥락에 남았는지 모른다
+    d = changed_lines(old, text)
+    if d is None:
+        return None
+    body, n = d
+    if not n:
+        return "", 0
+    out = (DELTA_HEAD if lang == "ko" else DELTA_HEAD_EN) + "\n\n" + body + "\n"
+    if len(body) > DELTA_MAX_RATIO * len(text) or len(out) > budget:
+        return None
+    return out, n
+
+
 def index_injected(data):
     """이 세션에 개념 색인을 이미 넣었나(그 뒤 압축되지 않았나). 기억이 없거나 깨졌으면 False — 넣는다."""
     p, seen = read_seen(data)
@@ -264,7 +323,7 @@ def handoff_pointer(repo, data, machine):
     return POINTER_EN.format(when=when), None
 
 
-def remember_injected(data, sha=None, index=False, pointer=False):
+def remember_injected(data, sha=None, index=False, pointer=False, text=None):
     """넣은 인계서의 해시와 그때의 세션 기록 크기(offset), 색인을 넣었으면 그때의 크기(index_offset)를 남긴다.
     한 파일에 둘을 같이 두고 안 넣은 쪽 기억은 그대로 둔다. 실패는 조용히 넘긴다(다음에 또 넣을 뿐)."""
     p, seen = read_seen(data)
@@ -276,7 +335,7 @@ def remember_injected(data, sha=None, index=False, pointer=False):
         except (OSError, TypeError):
             offset = 0
         if sha is not None:
-            seen.update(sha=sha, offset=offset)
+            seen.update(sha=sha, offset=offset, text=text)  # text가 None이면(잘려 들어감) 다음에 바뀌어도 전문을 넣는다
         if index:
             seen["index_offset"] = offset
         if pointer:
@@ -292,7 +351,7 @@ def remember_injected(data, sha=None, index=False, pointer=False):
                 pass
         tmp = f"{p}.{os.getpid()}.tmp"
         with os.fdopen(os.open(tmp, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
-            json.dump(seen, f)
+            json.dump(seen, f, ensure_ascii=False)
         os.replace(tmp, p)
     except Exception:
         pass
@@ -340,6 +399,15 @@ def inject_handoff(repo, prompt, data, machine=False, hook_deadline=None, reserv
         return "", None, "already"
     lines = text.splitlines()
     lang = i18n.lang(repo)
+    try:
+        delta = handoff_delta(data, text, lang, LIMIT_CHARS - reserve)
+    except Exception:
+        delta = None  # 바뀐 줄 계산이 깨지면 전문을 넣는다 — 예전 동작
+    if delta and not delta[1]:
+        return "", None, "already"
+    if delta:
+        return delta[0], {"lines": delta[1], "total": len(lines), "sha": sha, "days": None, "commits_after": None,
+                          "draft_line": "", "delta": len(delta[0]), "text": text}, None
     deadline = None if hook_deadline is None else min(time.monotonic() + rules.GIT_BUDGET, hook_deadline)
     fresh = rules.safe_freshness(repo, text, deadline, lang)
     fline = rules.freshness_line(fresh, lang)
@@ -377,7 +445,7 @@ def inject_handoff(repo, prompt, data, machine=False, hook_deadline=None, reserv
 
     out, keep = cut(max(min(full, HANDOFF_KEEP), full - reserve))
     h = {"lines": keep, "total": len(lines), "sha": sha, "days": fresh["days"], "commits_after": fresh["commits_after"],
-         "draft_line": dline}  # main이 사람 판 알림 자리가 모자랄 때 이 줄을 뺀다
+         "draft_line": dline, "text": text}  # main이 사람 판 알림 자리가 모자랄 때 draft_line을 뺀다. text는 기억 몫
     if reserve:
         whole = cut(full)
         if whole[1] != keep:
@@ -410,7 +478,7 @@ def observe(repo, prompt, data, handoff, concept, skip=None, index_chars=None, i
             "prompt_chars": len(prompt), "decision": rules.decide(repo, prompt),
             "acted": {"handoff_lines": h.get("lines", 0), "handoff_total": h.get("total"),
                       "handoff_days": h.get("days"), "handoff_commits_after": h.get("commits_after"),
-                      "handoff_skip": skip, "concept": concept,
+                      "handoff_skip": skip, "handoff_delta": h.get("delta"), "concept": concept,
                       "concept_index": index_chars, "concept_index_skip": index_skip,
                       "handoff_pointer": pointer},
         })
@@ -570,7 +638,8 @@ def main():
     observe(repo, prompt, data, handoff, concept, skip, len(itext) if itext else None, iskip, len(ptext) if ptext else None)
     if handoff or itext or ptext:
         # 맨 끝에 기억한다 — 출력 뒤에 훅이 죽으면 출력이 버려질 수 있다. 그때 기억이 없어야 다음에 다시 넣는다
-        remember_injected(data, handoff["sha"] if handoff else None, bool(itext), bool(ptext))
+        whole = handoff and (handoff.get("delta") or handoff["lines"] == handoff["total"])  # 잘려 들어간 글은 기억하지 않는다
+        remember_injected(data, handoff["sha"] if handoff else None, bool(itext), bool(ptext), handoff["text"] if whole else None)
 
 
 if __name__ == "__main__":
