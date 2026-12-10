@@ -345,9 +345,10 @@ def idle_lines(w, ko):
     if hooks:
         out.append("  훅이 반복해 넣은 글(같은 훅·같은 첫머리끼리 묶음, 큰 순)" if ko else
                    "  Text that hooks put in again and again (grouped by hook and opening words, largest first)")
-        shown = [(name, head(h), n, each) for name, h, n, each in hooks]
-        out += [(f"    - {name}{' \"' + h + '\"' if h else ''} {n:,}번 · 한 번에 약 {each:,.0f}토큰" if ko else
-                 f"    - {name}{' \"' + h + '\"' if h else ''} {n:,} times, about {each:,.0f} tokens each") for name, h, n, each in shown]
+        quoted = lambda h: ' "%s"' % h if h else ""  # f-string 식 안에 역슬래시를 쓰면 Python 3.11까지는 문법 오류다
+        shown = [(name + quoted(head(h)), n, each) for name, h, n, each in hooks]
+        out += [(f"    - {label} {n:,}번 · 한 번에 약 {each:,.0f}토큰" if ko else
+                 f"    - {label} {n:,} times, about {each:,.0f} tokens each") for label, n, each in shown]
         if w.get("hook_max", 0) >= ADVISE_HOOK_TIMES:
             tips.append("같은 글을 되풀이해 넣는 훅은 끄거나 글을 줄일 수 있는지 본다. 들어온 글은 그 뒤 호출마다 다시 읽힌다." if ko else
                         "See whether a hook that keeps adding the same text can be turned off or made shorter. What it adds is read again on every later call.")
