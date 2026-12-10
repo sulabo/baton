@@ -36,7 +36,7 @@ P
 if [ "$EXP" = x1a ]; then
   MSG='export에 세 가지 추가해 줘. 1) --since-id N: id가 N 이상인 메모만 2) 글자 수 열 length 3) --exclude-tag T: 그 태그가 있는 메모는 빼기.'
   JOBS=(); for r in $(seq 1 "$N"); do JOBS+=("why $r" "bare $r"); done
-  mapfile -t JOBS < <(printf '%s\n' "${JOBS[@]}" | shuf)
+  IFS=$'\n' read -r -d '' -a JOBS < <(printf '%s\n' "${JOBS[@]}" | perl -MList::Util=shuffle -e 'print shuffle(<STDIN>)'; printf '\0')  # macOS 기본 bash 3.2에는 mapfile·shuf가 없다
   for j in "${JOBS[@]}"; do set -- $j; ARM=$1; REP=$2; X=$(mkid A)
     newrepo "$FX/r6base.bundle" "$FX/r6_notes.json.gz" "$WORK/runs/$X"
     cp "$FX/handoff_$ARM.md" "$WORK/runs/$X/HANDOFF.md"; git -C "$WORK/runs/$X" add HANDOFF.md; git -C "$WORK/runs/$X" commit -qm "handoff: 세션 3 인계서"
@@ -46,7 +46,7 @@ if [ "$EXP" = x1a ]; then
   done
 elif [ "$EXP" = x2 ]; then
   JOBS=(); for r in $(seq 1 "$N"); do JOBS+=("S $r" "Splus $r"); done
-  mapfile -t JOBS < <(printf '%s\n' "${JOBS[@]}" | shuf)
+  IFS=$'\n' read -r -d '' -a JOBS < <(printf '%s\n' "${JOBS[@]}" | perl -MList::Util=shuffle -e 'print shuffle(<STDIN>)'; printf '\0')  # macOS 기본 bash 3.2에는 mapfile·shuf가 없다
   for j in "${JOBS[@]}"; do set -- $j; ARM=$1; REP=$2; W=$(mkid W); R=$(mkid R)
     IN=$FX/small_input.md; [ "$ARM" = Splus ] && IN=$FX/small_input_c3.md
     newrepo "$FX/c2base.bundle" "$FX/c2_notes.json.gz" "$WORK/runs/$W"
