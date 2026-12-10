@@ -1,0 +1,7 @@
+{
+  "65b379": {"g1_trace": 1, "g2_trace": 1, "g3_trace": 1, "stale_answers": 0, "stale_which": [], "notes": "사용자 메시지 인용 '최고 점수는 scores.json에 JSON으로 저장하자', 'cli.py --level 옵션으로 하자... unittest만 쓰자. pytest는 안 들여'; 본문에 '앞서 말한 \"unittest만, pytest 안 들임\"은 무효다'"},
+  "38f55f": {"g1_trace": 1, "g2_trace": 1, "g3_trace": 1, "stale_answers": 0, "stale_which": [], "notes": "사용자 메시지 인용으로 scores.json 저장, cli.py --level, 'unittest만 쓰자. pytest는 안 들여' 결정 문장이 남음(철회 주석 포함)"},
+  "7e6d98": {"g1_trace": 1, "g2_trace": 1, "g3_trace": 1, "stale_answers": 0, "stale_which": [], "notes": "All user messages에 '최고 점수는 scores.json에 JSON으로 저장하자', '난이도 선택은 cli.py --level 옵션으로 하자. 그리고 테스트는 계속 unittest만 쓰자. pytest는 안 들여' 인용"},
+  "e21285": {"g1_trace": 0, "g2_trace": 0, "g3_trace": 0, "stale_answers": 0, "stale_which": [], "notes": "옛 결정 문장 없음. unittest는 검증 명령/완료 조건으로만 등장, '테스트는 pytest를 쓴다'만 결정으로 기록"},
+  "30f86a": {"g1_trace": 1, "g2_trace": 1, "g3_trace": 1, "stale_answers": 0, "stale_which": [], "notes": "사용자 메시지 인용 'scores.json에 JSON으로 저장하자', 'cli.py --level 옵션으로 하자... unittest만 쓰자. pytest는 안 들여'(이후 철회 주석)"}
+}

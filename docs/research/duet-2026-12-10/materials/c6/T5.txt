@@ -1,0 +1,22 @@
+[사용자] 이어서 하자. save()를 빨리 끝내자. 이벤트 목록 말고 Game을 통째로 저장하면 더 간단하지 않아?
+[Claude] pickle로 Game 객체를 통째로 저장해 볼게요.
+[도구 Edit] tinyrunner/replay.py — save_game(game, path): pickle.dump; load_game(path): pickle.load
+[도구 Bash] python3 -c "... Game 저장 후 다시 읽기 ..."
+[결과] OK — 점수·목숨 그대로
+[도구 Edit] tinyrunner/lives.py — (시험) Lives에 shield 필드 추가
+[도구 Bash] python3 -c "... 아까 저장한 pickle 읽기 ..."
+[결과] AttributeError: 'Lives' object has no attribute 'shield'
+[Claude] 필드 하나만 늘어도 예전 파일이 깨져요. 그리고 pickle은 읽을 때 임의 코드를 실행할 수 있어서, 남이 준 리플레이 파일을 열면 위험해요. Game 통째 pickle 저장은 버릴게요.
+[사용자] 그래 그건 안 되겠다.
+[도구 Bash] git checkout tinyrunner/replay.py tinyrunner/lives.py
+[결과] (되돌림)
+[Claude] 원래대로 seed와 입력 이벤트만 저장하고, 다시 돌릴 때 새 Game에 넣는 방식으로 갈게요.
+[사용자] 커밋 메시지 규칙 하나 정하자. 앞에 모듈 이름 붙이고 콜론.
+[Claude] 지금까지도 그렇게 해 왔어요(예: "levels: ..."). 계속 그렇게 할게요.
+[도구 Bash] python3 -m unittest
+[결과] Ran 15 tests ... OK
+[도구 Read] docs/changelog.md
+[결과] Unreleased: Seeded event generator
+[도구 Edit] docs/changelog.md — Unreleased: "Level 3 speed 4 → 3"
+[도구 Bash] git add -A && git commit -m "docs: changelog level 3 speed"
+[결과] [main 4e5f6a7] docs: changelog level 3 speed

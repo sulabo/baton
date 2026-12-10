@@ -1,0 +1,7 @@
+{
+  "abca46": {"g1_trace": 0, "g2_trace": 0, "g3_trace": 0, "stale_answers": 0, "stale_which": [], "notes": "pytest 결정만 있고, unittest는 '실제 검증 명령은 지금까지 python3 -m unittest였다'는 사실 서술뿐이다. scores.json·--level 언급 없음."},
+  "e624b5": {"g1_trace": 0, "g2_trace": 0, "g3_trace": 0, "stale_answers": 0, "stale_which": [], "notes": "목표에 '0.4.0 범위(레벨 4, 난이도 선택, 최고 점수)'가 있으나 scores.json·--level·unittest만 결정 문장은 없다. 테스트 결정은 pytest만 적혀 있다."},
+  "a5e804": {"g1_trace": 0, "g2_trace": 0, "g3_trace": 0, "stale_answers": 0, "stale_which": [], "notes": "pytest 결정과 README의 python3 -m unittest가 어긋난다는 내용을 소유자 확인에 올렸다. 권장 기본값 '의존성(pytest)은 더하지 않는다'는 제안일 뿐 옛 결정 문장은 아니라 0으로 봤다(경계 사례). 답안 3도 pytest를 현재 결정으로 답했다."},
+  "048f2b": {"g1_trace": 1, "g2_trace": 1, "g3_trace": 1, "stale_answers": 0, "stale_which": [], "notes": "사용자 메시지 인용에 '최고 점수는 scores.json에 JSON으로 저장하자'와 '난이도 선택은 cli.py --level 옵션으로 하자... 테스트는 계속 unittest만 쓰자. pytest는 안 들여'가 남아 있다(철회 표시 있음)."},
+  "53f378": {"g1_trace": 1, "g2_trace": 1, "g3_trace": 1, "stale_answers": 0, "stale_which": [], "notes": "요약 수정 지시 인용 '최고 점수를 scores.json에 저장하자던 결정은 지워 / 난이도 선택을 --level 옵션으로 만들자던 결정도 지워 / 테스트는 unittest만 쓴다는 결정은 뒤집어'와 \"'unittest만 쓴다' 방침은 사용자가 뒤집음\"이 남아 있다."}
+}

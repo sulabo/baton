@@ -1,0 +1,14 @@
+[사용자] 레벨 4에 spike 장애물 넣어줘.
+[도구 Edit] docs/design.md — Levels 표 4행을 "| 4 | 4 | rock, log, bird, spike |"로
+[도구 Edit] tinyrunner/obstacles.py — SPAWN[4]에 "spike" 추가
+[도구 Edit] tests/test_obstacles.py — test_spike_only_on_level4 추가
+[도구 Bash] python3 -m unittest
+[결과] Ran 20 tests ... OK
+[도구 Bash] git add -A && git commit -m "obstacles: spike on level 4"
+[결과] [main 5d90b13] obstacles: spike on level 4
+[사용자] 이제 0.4.0 릴리스 준비하자. 뭐 남았지?
+[Claude] changelog 0.4.0 절에 레벨 4와 spike를 아직 안 적었어요. 그걸 적고, 전체 테스트를 돌린 뒤 v0.4.0 태그를 달면 돼요.
+[도구 Edit] docs/changelog.md — 0.4.0 절에 "- Levels: 레벨 4(속도 4)." "- Obstacles: spike(레벨 4)." 추가
+[도구 Bash] git add -A && git commit -m "docs: changelog for level 4"
+[결과] [main 77ae1f0] docs: changelog for level 4
+[Claude] changelog 정리했어요. 남은 건 전체 테스트 확인과 v0.4.0 태그예요. 태그는 아직 안 달았어요.

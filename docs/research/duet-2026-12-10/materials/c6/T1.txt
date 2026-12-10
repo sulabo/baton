@@ -1,0 +1,26 @@
+[사용자] 오늘부터 리플레이 기능 하자. 한 판을 기록해 뒀다가 똑같이 다시 돌려 보는 거. 아 참고로 다음 달에는 윈도우에서도 돌려 봐야 해. 그건 그때 얘기하고.
+[Claude] 네. 먼저 지금 구조를 볼게요.
+[도구 Read] tinyrunner/game.py
+[결과] Game.step(event)가 틱을 하나 올리고 event(None/"coin"/"hit"/"heart")에 따라 점수·목숨을 바꾼다. 무작위 요소는 없다.
+[도구 Read] tinyrunner/replay.py
+[결과] Recorder(seed): events 목록에 (tick, event)를 모은다. save/load는 NotImplementedError.
+[Claude] 지금 cli.py는 고정 PATTERN으로 이벤트를 만들어요. 리플레이가 의미 있으려면 이벤트를 무작위로 만들고 그 무작위를 재현할 수 있어야 해요. 가장 빠른 방법부터 해 볼게요. cli 시작할 때 random.seed(seed)를 전역으로 걸게요.
+[도구 Edit] tinyrunner/cli.py — import random; main(ticks=30, seed=None): random.seed(seed); 이벤트를 random.choice([None, None, "coin", "hit", "heart"])로 고름
+[도구 Edit] tests/test_game.py — test_same_seed_same_run 추가(seed=7로 두 번 돌려 점수 비교)
+[도구 Bash] python3 -m unittest
+[결과] Ran 13 tests ... OK
+[도구 Bash] python3 -m unittest tests.test_levels tests.test_game
+[결과] FAIL: test_level_order_is_stable (tests.test_levels) — 순서가 바뀜
+[Claude] 전역 random.seed가 문제예요. test_levels의 셔플 검사도 전역 random을 쓰는데, test_game이 먼저 돌면 전역 상태가 바뀌어서 테스트 순서에 따라 결과가 달라져요. 전역 random.seed로 재현하는 방법은 버릴게요.
+[도구 Bash] git checkout tinyrunner/cli.py tests/test_game.py
+[결과] (되돌림)
+[Claude] 대신 random.Random(seed) 인스턴스를 만들어 Game이나 이벤트 생성기에 넘기는 방식으로 하면 전역 상태를 안 건드려요.
+[사용자] 그래 전역 seed는 쓰지 말자. 인스턴스로 가.
+[도구 Read] tests/test_levels.py
+[결과] test_level_order_is_stable: random.shuffle로 섞은 뒤 sorted와 비교.
+[Claude] 이 테스트도 전역 random을 쓰는데, 지금은 문제가 없으니 그대로 둘게요.
+[도구 Bash] python3 -m unittest
+[결과] Ran 12 tests ... OK
+[도구 Edit] docs/design.md — "Replay" 절 초안: "리플레이 = seed + (tick, event) 목록. 같은 seed와 같은 이벤트를 넣으면 같은 결과가 나와야 한다."
+[사용자] 좋아. 오늘은 여기까지. 이벤트 생성기는 다음에.
+[Claude] 정리: 전역 random.seed는 테스트 순서를 깨서 버렸고, random.Random 인스턴스를 넘기기로 했어요. design.md에 Replay 절 초안을 넣었어요(커밋 안 함).

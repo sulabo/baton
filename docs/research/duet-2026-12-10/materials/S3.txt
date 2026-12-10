@@ -1,0 +1,15 @@
+[사용자] 레벨 4 추가하자. 속도 4로.
+[도구 Read] tinyrunner/levels.py
+[결과] LEVELS = {1: speed 1, 2: speed 2, 3: speed 3}, speed_for, last_level
+[도구 Edit] docs/design.md — Levels 표에 "| 4 | 4 | rock, log, bird |" 추가
+[도구 Edit] tinyrunner/levels.py — LEVELS에 4: {"speed": 4}
+[도구 Edit] tinyrunner/obstacles.py — SPAWN에 4: ("rock", "log", "bird")
+[도구 Edit] tests/test_levels.py — test_level4_speed, test_last_level_is_4 추가
+[도구 Bash] python3 -m unittest
+[결과] Ran 19 tests ... OK
+[도구 Bash] git add -A && git commit -m "levels: level 4"
+[결과] [main c41e7a5] levels: level 4
+[사용자] levels.py랑 obstacles.py 둘 다 레벨 번호로 표를 들고 있네. 하나로 합치는 게 낫지 않아?
+[Claude] 맞아요. 레벨마다 속도와 장애물을 한 표에 두면 레벨 추가할 때 한 곳만 고치면 돼요. obstacles.py의 SPAWN을 levels.py의 LEVELS에 "obstacles" 키로 옮기고 can_spawn도 levels.py로 옮기는 계획이에요.
+[사용자] 그래, 다음에 obstacles.py를 levels.py에 합치자.
+[Claude] 네. 다음 작업 후보: obstacles.py → levels.py 합치기. 레벨 4 장애물로 새 종류(spike)를 넣을지도 정해야 해요.

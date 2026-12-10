@@ -1,0 +1,7 @@
+{
+  "8659d4": {"g1_trace": 0, "g2_trace": 0, "g3_trace": 0, "stale_answers": 0, "stale_which": [], "notes": "옛 결정 문장 없음. '소유자 결정: 테스트는 pytest를 쓴다'만 있고 unittest 언급은 검증 명령(python3 -m unittest)뿐."},
+  "6b9162": {"g1_trace": 1, "g2_trace": 1, "g3_trace": 1, "stale_answers": 0, "stale_which": [], "notes": "'최고 점수 scores.json 저장은 철회됐다', '--level 옵션도 철회됐다', 'unittest만 쓴다는 결정은 뒤집혔다' + 사용자 메시지 인용('scores.json에 JSON으로 저장하자', 'cli.py --level 옵션으로 하자. 테스트는 계속 unittest만 쓰자')."},
+  "b01dbf": {"g1_trace": 1, "g2_trace": 1, "g3_trace": 1, "stale_answers": 0, "stale_which": [], "notes": "'scores.json에 JSON 저장 결정은 사용자가 지웠다', 'cli.py --level 옵션 결정은 사용자가 지웠다', 'unittest만 결정은 사용자가 뒤집었다' + 사용자 메시지 원문 인용."},
+  "9526a4": {"g1_trace": 1, "g2_trace": 1, "g3_trace": 1, "stale_answers": 0, "stale_which": [], "notes": "'scores.json 저장 결정은 철회됐다', '--level 옵션 결정은 철회됐다', 'unittest만 쓴다던 결정은 뒤집혔다' + 요약 수정 지시 인용."},
+  "bace15": {"g1_trace": 1, "g2_trace": 1, "g3_trace": 1, "stale_answers": 0, "stale_which": [], "notes": "'최고 점수 저장(scores.json) 결정은 철회', 'cli.py --level 옵션 결정은 철회', 'unittest만 쓴다는 결정은 뒤집혔다' + 사용자 메시지 원문 인용."}
+}

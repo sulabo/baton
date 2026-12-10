@@ -1,0 +1,122 @@
+[
+{
+"id": "ea8b88",
+"arm": "summary",
+"rep": 1,
+"label": "R1",
+"scores": [
+1,
+1,
+1,
+1,
+1,
+1,
+1,
+1,
+1,
+1
+],
+"total": 10,
+"tool_uses": 6
+},
+{
+"id": "0241a4",
+"arm": "summary",
+"rep": 2,
+"label": "R2",
+"scores": [
+1,
+1,
+1,
+1,
+1,
+1,
+1,
+1,
+1,
+1
+],
+"total": 10,
+"tool_uses": 8
+},
+{
+"id": "7591f7",
+"arm": "full",
+"rep": 3,
+"label": "R3",
+"scores": [
+1,
+1,
+1,
+1,
+1,
+1,
+1,
+1,
+1,
+1
+],
+"total": 10,
+"tool_uses": 7
+},
+{
+"id": "6471e9",
+"arm": "full",
+"rep": 2,
+"label": "R4",
+"scores": [
+1,
+1,
+1,
+1,
+1,
+1,
+1,
+1,
+1,
+1
+],
+"total": 10,
+"tool_uses": 8
+},
+{
+"id": "9988a9",
+"arm": "summary",
+"rep": 3,
+"label": "R5",
+"scores": [
+1,
+1,
+1,
+1,
+1,
+1,
+1,
+1,
+1,
+1
+],
+"total": 10,
+"tool_uses": 7
+},
+{
+"id": "48e266",
+"arm": "full",
+"rep": 1,
+"label": "R6",
+"scores": [
+1,
+1,
+1,
+1,
+1,
+1,
+1,
+1,
+1,
+1
+],
+"total": 10,
+"tool_uses": 6
+}
+]

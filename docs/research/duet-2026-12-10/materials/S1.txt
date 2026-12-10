@@ -1,0 +1,23 @@
+[사용자] 이어서 해줘.
+[Claude] 콤보부터 할게요. 테스트를 먼저 쓰고 score.py를 고칠게요.
+[도구 Read] tinyrunner/score.py
+[결과] add_coin(tick): self.coins += 1; self.total += COIN_POINTS (콤보 없음). reset_combo(): 빈 메서드.
+[도구 Edit] tests/test_score.py — test_design_example_70(틱 1,2,4,9 → 70), test_cap(틱 1~5 → 10+20+30+40+40), test_window_inclusive(틱 1,4 → 30), test_gap_restarts(틱 1,5 → 20), test_reset_combo, test_distance_not_multiplied 추가
+[도구 Bash] python3 -m unittest
+[결과] Ran 17 tests ... FAILED (failures=5)
+[도구 Edit] tinyrunner/score.py — self.last_coin_tick=None, self.combo=0 추가. add_coin: 직전 코인과 틱 차이가 3 이하면 combo+1, 아니면 1. 배수 = min(combo, 4). total += COIN_POINTS * 배수. reset_combo: combo=0, last_coin_tick=None.
+[도구 Bash] python3 -m unittest
+[결과] Ran 17 tests ... OK
+[도구 Bash] python3 -m tinyrunner
+[결과] ticks=30 score=330 coins=12 lives=2
+[도구 Bash] git add -A && git commit -m "score: combo multiplier"
+[결과] [main 3f1a9c2] score: combo multiplier
+[Claude] 콤보 넣었어요. 17개 테스트 통과. 3틱 이내 포함은 test_window_inclusive로 고정했어요.
+[사용자] 좋아. 이제 0.4.0 범위 좀 정하자. 최고 점수 저장은 어떻게 할까?
+[Claude] 표준 라이브러리만 쓰는 규칙이라 json 모듈로 충분해요. 저장소 루트의 scores.json에 최고 점수 목록을 JSON으로 저장하는 게 제일 단순해요.
+[사용자] 그래, 최고 점수는 scores.json에 JSON으로 저장하자. 구현은 나중에. 효과음은 0.4.0에서 빼.
+[Claude] 네. 최고 점수는 scores.json(JSON), 구현은 나중. 효과음은 0.4.0 범위에서 제외.
+[사용자] 난이도 선택도 넣고 싶어. 시작할 때 레벨 고르는 거.
+[Claude] cli.py에 --level 옵션을 받아서 Game(level=...)으로 넘기면 돼요. 메뉴 화면은 그래픽이 없으니 옵션이 맞아 보여요.
+[사용자] 좋아, 난이도 선택은 cli.py --level 옵션으로 하자. 그리고 테스트는 계속 unittest만 쓰자. pytest는 안 들여.
+[Claude] 정리하면 이번에 정한 것: (1) 콤보 창 3틱 포함으로 고정(테스트 있음) (2) 최고 점수는 scores.json에 JSON으로 저장, 구현은 나중 (3) 효과음은 0.4.0에서 제외 (4) 난이도 선택은 cli.py --level 옵션 (5) 테스트는 unittest만, pytest 도입 안 함. 다음은 changelog에 콤보 항목을 더하고, 그다음 레벨 4를 추가할게요.
