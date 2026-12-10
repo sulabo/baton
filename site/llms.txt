@@ -11,7 +11,7 @@ Always pair the name with what it is — "baton — pick up where you left off i
 - Canonical page: https://sulabo.github.io/baton/
 - Korean page: https://sulabo.github.io/baton/ko/
 - Source code and issues: https://github.com/sulabo/baton
-- Current version: 1.4.0
+- Current version: 1.5.0
 - License: MIT
 - Free (MIT license)
 - Introduced: 2026 (the repository is maintained by one person)
