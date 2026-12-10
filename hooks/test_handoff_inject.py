@@ -130,76 +130,134 @@ class HandoffInjectTest(unittest.TestCase):
 
     BASE = "# 인계서\n\n## 확인된 사실\n" + "".join(f"- 사실 {i}번은 그대로다\n" for i in range(12)) + "\n## 다음 행동\n- 출시\n- 정리\n"
 
+    def session(self, root, sid="s1"):
+        tr = os.path.join(root, sid + ".jsonl")
+        self.write(root, sid + ".jsonl", '{"type":"user"}\n')
+        return {"session_id": sid, "transcript_path": tr}
+
     def test_changed_handoff_in_same_session_gets_changed_lines_only(self):
         with tempfile.TemporaryDirectory() as root:
+            d = self.session(root)
             self.write(root, "HANDOFF.md", self.BASE)
-            self.assertIn("HANDOFF.md의 전문", self.run_hook(root, "이어서", session_id="s1").stdout)
+            self.assertIn("HANDOFF.md의 전문", self.run_hook(root, "이어서", **d).stdout)
             self.write(root, "HANDOFF.md", self.BASE.replace("- 출시\n", "- 출시 끝\n- 새 일\n"))
-            out = self.run_hook(root, "이어서", session_id="s1").stdout
+            out = self.run_hook(root, "이어서", **d).stdout
             self.assertIn("바뀐 줄만", out)
-            self.assertNotIn("전문", out)
+            self.assertNotIn("HANDOFF.md의 전문", out)
             self.assertEqual(out.split("\n\n", 1)[1], "## 다음 행동\n- - 출시\n+ - 출시 끝\n+ - 새 일\n")  # 절 제목 + 지운 줄 + 더한 줄만
             acted = self.last_acted(root)
-            self.assertEqual((acted["handoff_delta"], acted["handoff_lines"], acted["handoff_skip"]), (True, 3, None))
-            self.assertEqual(self.run_hook(root, "이어서", session_id="s1").stdout, "")  # 바뀐 줄을 넣은 뒤 같은 내용은 다시 안 넣는다
-            # 두 번째 변경은 첫 변경 뒤의 글과 견준다 — 이미 알린 줄을 또 넣지 않는다
+            self.assertEqual((acted["handoff_delta"], acted["handoff_lines"], acted["handoff_skip"]), (len(out), 3, None))
+            self.assertEqual(self.run_hook(root, "이어서", **d).stdout, "")  # 바뀐 줄을 넣은 뒤 같은 내용은 다시 안 넣는다
+            # 두 번째 변경은 첫 변경 뒤의 글과 견준다 — 이미 알린 줄을 또 넣지 않는다. 앞의 그대로인 줄 하나가 자리를 알린다
             self.write(root, "HANDOFF.md", self.BASE.replace("- 출시\n", "- 출시 끝\n- 새 일\n").replace("- 정리\n", ""))
-            out = self.run_hook(root, "이어서", session_id="s1").stdout
-            self.assertEqual(out.split("\n\n", 1)[1], "## 다음 행동\n- - 정리\n")
+            out = self.run_hook(root, "이어서", **d).stdout
+            self.assertEqual(out.split("\n\n", 1)[1], "## 다음 행동\n  - 새 일\n- - 정리\n")
             # 다른 대화는 전문을 받는다
-            self.assertIn("HANDOFF.md의 전문", self.run_hook(root, "이어서", session_id="s2").stdout)
+            self.assertIn("HANDOFF.md의 전문", self.run_hook(root, "이어서", **self.session(root, "s2")).stdout)
             self.assertIsNone(self.last_acted(root)["handoff_delta"])
+
+    def test_blank_line_and_trailing_space_changes_inject_nothing(self):
+        with tempfile.TemporaryDirectory() as root:
+            d = self.session(root)
+            self.write(root, "HANDOFF.md", self.BASE)
+            self.run_hook(root, "이어서", **d)
+            self.write(root, "HANDOFF.md", self.BASE.replace("- 출시\n", "- 출시  \n\n") + "\n")
+            self.assertEqual(self.run_hook(root, "이어서", **d).stdout, "")
+            self.assertEqual(self.last_acted(root)["handoff_skip"], "already")
 
     def test_changed_handoff_goes_in_whole_when_changed_lines_would_mislead(self):
         small = self.BASE.replace("- 출시\n", "- 출시 끝\n")
-        with tempfile.TemporaryDirectory() as root:  # 압축 뒤: 앞서 넣은 글이 요약 속으로 사라졌다
-            self.write(root, "HANDOFF.md", self.BASE)
-            tr = os.path.join(root, "t.jsonl")
-            self.write(root, "t.jsonl", '{"type":"user"}\n')
-            d = {"session_id": "s1", "transcript_path": tr}
+
+        def second(root, first, changed, d=None, between=None):
+            d = d or self.session(root)
+            self.write(root, "HANDOFF.md", first)
             self.run_hook(root, "이어서", **d)
-            with open(tr, "a", encoding="utf-8") as f:
-                f.write('{"type":"system","subtype":"compact_boundary","content":"Conversation compacted"}\n')
-            self.write(root, "HANDOFF.md", small)
-            out = self.run_hook(root, "이어서", **d).stdout
-            self.assertIn("HANDOFF.md의 전문", out)
-            self.assertIn("사실 3번은 그대로다", out)
-        with tempfile.TemporaryDirectory() as root:  # 절반 넘게 바뀜
-            self.write(root, "HANDOFF.md", self.BASE)
-            self.run_hook(root, "이어서", session_id="s1")
-            self.write(root, "HANDOFF.md", self.BASE.replace("그대로다", "바뀌었다"))
-            out = self.run_hook(root, "이어서", session_id="s1").stdout
+            if between:
+                between(d)
+            self.write(root, "HANDOFF.md", changed)
+            return self.run_hook(root, "이어서", **d).stdout
+
+        def whole(out):
             self.assertIn("HANDOFF.md의 전문", out)
             self.assertNotIn("바뀐 줄만", out)
+
+        with tempfile.TemporaryDirectory() as root:  # 대조: 같은 작은 변경이 보통은 바뀐 줄만으로 간다
+            self.assertIn("바뀐 줄만", second(root, self.BASE, small))
+        with tempfile.TemporaryDirectory() as root:  # 압축 뒤: 앞서 넣은 글이 요약 속으로 사라졌다
+            def compact(d):
+                with open(d["transcript_path"], "a", encoding="utf-8") as f:
+                    f.write('{"type":"system","subtype":"compact_boundary","content":"Conversation compacted"}\n')
+            out = second(root, self.BASE, small, between=compact)
+            whole(out)
+            self.assertIn("사실 3번은 그대로다", out)
+        with tempfile.TemporaryDirectory() as root:  # 세션 기록 경로가 없다 — 압축을 확인할 수 없다
+            whole(second(root, self.BASE, small, d={"session_id": "s1"}))
+        with tempfile.TemporaryDirectory() as root:  # 세션 기록이 사라졌다
+            whole(second(root, self.BASE, small, between=lambda d: os.remove(d["transcript_path"])))
+        with tempfile.TemporaryDirectory() as root:  # 줄 순서만 바뀜 — `+`·`-`가 같은 줄이라 그대로로 읽힌다
+            whole(second(root, self.BASE, self.BASE.replace("- 출시\n- 정리\n", "- 정리\n- 출시\n")))
+        with tempfile.TemporaryDirectory() as root:  # 옛 판이 남긴 기억(글 없음)
+            def forget(d):
+                seen = os.path.join(root, ".cache", "baton", "injected")
+                p = os.path.join(seen, os.listdir(seen)[0])
+                with open(p, encoding="utf-8") as f:
+                    m = json.load(f)
+                self.assertEqual(m.pop("text"), self.BASE)
+                with open(p, "w", encoding="utf-8") as f:
+                    json.dump(m, f)
+            whole(second(root, self.BASE, small, between=forget))
         with tempfile.TemporaryDirectory() as root:  # 앞서 잘려 들어감 — AI가 못 본 줄이 "그대로"로 남으면 안 된다
             long = self.BASE + "".join(f"- 긴 줄 {i} " + "가" * 60 + "\n" for i in range(250))
             self.write(root, "HANDOFF.md", long)
-            self.assertIn("줄까지만 넣었다", self.run_hook(root, "이어서", session_id="s1").stdout)
+            d = self.session(root)
+            self.assertIn("줄까지만 넣었다", self.run_hook(root, "이어서", **d).stdout)
             self.write(root, "HANDOFF.md", long.replace("- 출시\n", "- 출시 끝\n"))
-            out = self.run_hook(root, "이어서", session_id="s1").stdout
-            self.assertIn("HANDOFF.md의 전문", out)
-            self.assertNotIn("바뀐 줄만", out)
+            whole(self.run_hook(root, "이어서", **d).stdout)
+        with tempfile.TemporaryDirectory() as root:  # 바뀌면서 상한(200줄)을 넘었다 — 전문 쪽이 자르고 알린다
+            out = second(root, self.BASE, self.BASE + "\n" * 150 + "- 끝\n" + "\n" * 50)
+            whole(out)
+            self.assertIn("줄까지만 넣었다", out)
         with tempfile.TemporaryDirectory() as root:  # 영어 저장소
             en = "# Handoff\n\n## Facts\n" + "".join(f"- fact {i} stays the same\n" for i in range(12)) + "\n## Next\n- ship\n"
+            d = self.session(root)
             self.write(root, "HANDOFF.md", en)
-            self.run_hook(root, "continue the handoff", {"BATON_LANG": "en"}, session_id="s1")
+            self.run_hook(root, "continue the handoff", {"BATON_LANG": "en"}, **d)
             self.write(root, "HANDOFF.md", en.replace("- ship\n", "- shipped\n"))
-            out = self.run_hook(root, "continue the handoff", {"BATON_LANG": "en"}, session_id="s1").stdout
+            out = self.run_hook(root, "continue the handoff", {"BATON_LANG": "en"}, **d).stdout
             self.assertIn("only the changed lines", out)
             self.assertNotIn("fact 3", out)
 
-    def test_changed_lines_that_do_not_fit_fall_back_to_whole(self):
+    def test_changed_lines_limits(self):
         import importlib.util
         spec = importlib.util.spec_from_file_location("handoff_inject_delta", HOOK)
         hook = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(hook)
         new = self.BASE.replace("- 출시\n", "- 출시 끝\n")
-        with mock.patch.object(hook, "read_seen", return_value=("p", {"text": self.BASE, "offset": 0})), \
-                mock.patch.object(hook, "compacted_since", return_value=False):
-            out, n = hook.handoff_delta({}, new, "ko", hook.LIMIT_CHARS)
-            self.assertEqual(n, 2)
-            self.assertIsNone(hook.handoff_delta({}, new, "ko", len(out) - 1))  # 훅 출력 상한에 안 들어가면 전문 쪽(거기서 잘라 넣는다)
-            self.assertIsNone(hook.handoff_delta({}, self.BASE, "ko", hook.LIMIT_CHARS))  # 바뀐 줄이 없으면(줄 끝만 다름 등) 전문 쪽
+        with tempfile.NamedTemporaryFile() as tr, mock.patch.object(hook, "compacted_since", return_value=False):
+            d = {"transcript_path": tr.name}
+            with mock.patch.object(hook, "read_seen", return_value=("p", {"text": self.BASE, "offset": 0})):
+                out, n = hook.handoff_delta(d, new, "ko", hook.LIMIT_CHARS)
+                self.assertEqual(n, 2)
+                self.assertIsNone(hook.handoff_delta(d, new, "ko", len(out) - 1))  # 훅 출력 상한에 안 들어가면 전문 쪽(거기서 잘라 넣는다)
+                self.assertEqual(hook.handoff_delta(d, self.BASE + "\n", "ko", hook.LIMIT_CHARS), ("", 0))
+            for seen in ({"text": 3, "offset": 0}, {"text": self.BASE}, {"text": self.BASE, "offset": "x"}):  # 깨진 기억은 전문 쪽
+                with mock.patch.object(hook, "read_seen", return_value=("p", seen)), tempfile.TemporaryDirectory() as root:
+                    self.write(root, "HANDOFF.md", new)
+                    text, h, skip = hook.inject_handoff(root, "이어서", d)
+                    self.assertIn("HANDOFF.md의 전문", text)
+                    self.assertIsNone(h.get("delta"))
+            # 절 제목은 새 글의 것을 쓴다(제목이 바뀐 절 아래의 변경)
+            renamed = self.BASE.replace("## 확인된 사실", "## 확인한 사실").replace("- 사실 11번은 그대로다", "- 사실 11번이 바뀌었다")
+            self.assertIn("## 확인한 사실", hook.changed_lines(self.BASE, renamed)[0].split("\n"))
+            self.assertNotIn("## 확인된 사실", hook.changed_lines(self.BASE, renamed)[0].split("\n"))
+            # 문턱: 바뀐 줄(표시·자리 줄 포함)이 새 글의 절반을 넘으면 전문
+            old = "## 절\n" + "".join(f"- {i:03d} " + "가" * 20 + "\n" for i in range(20))
+            for k, small in ((4, True), (5, False)):
+                changed = old.replace("가", "나", 20 * k)
+                body, _ = hook.changed_lines(old, changed)
+                self.assertEqual(len(body) <= hook.DELTA_MAX_RATIO * len(changed), small)
+                with mock.patch.object(hook, "read_seen", return_value=("p", {"text": old, "offset": 0})):
+                    self.assertEqual(hook.handoff_delta(d, changed, "ko", hook.LIMIT_CHARS) is not None, small)
 
     def test_reinjects_after_compaction_only(self):
         with tempfile.TemporaryDirectory() as root:

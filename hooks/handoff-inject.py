@@ -91,14 +91,17 @@ HEAD_EN = ("[baton] Below is this repo's full HANDOFF.md, injected because the p
            "Owner decisions: default if reversible; ask only if irreversible.")
 # 바뀐 줄만(1.5.0 다음 판, 소유자 결정 12-10): 같은 대화에서 인계서가 바뀌면 전문 대신 바뀐 줄만 넣는다. 만든 사람의 14일 기록에서 전문 주입
 # 72번 중 26번이 압축 없이 파일만 바뀌어 다시 넣은 것이었고, 커밋된 인계서 47판 사이에 바뀐 글자는 중앙값 11%(사분위 4·11·30%)였다.
-# 전문으로 돌아가는 때: 압축 뒤 · 앞서 넣은 글을 기억하지 못함 · 앞서 잘려 들어감 · 바뀐 줄이 새 글의 DELTA_MAX_RATIO를 넘음 · 자리(LIMIT_CHARS)가 모자람.
-# 신선도·초안·필독 줄은 다시 붙이지 않는다(앞서 넣은 전문에 붙어 갔다). 앞서 넣은 글은 세션 기억 파일(600)에 둔다.
-# ponytail: 문턱 0.5는 위 기록을 보고 정한 기본값이다 — 관찰 로그의 acted.handoff_delta로 실제 크기를 보고 고친다.
+# 전문으로 돌아가는 때: 압축 뒤 · 세션 기록을 못 읽어 압축을 확인할 수 없음 · 앞서 넣은 글을 기억하지 못함 · 앞서 잘려 들어감 ·
+# 새 글이 상한(LIMIT줄·HANDOFF_KEEP자)을 넘음 · 줄 순서가 바뀜 · 바뀐 줄이 새 글의 DELTA_MAX_RATIO를 넘음 · 자리(LIMIT_CHARS)가 모자람.
+# 빈 줄·줄 끝 공백만 바뀌었으면 아무것도 넣지 않는다(already). 신선도·초안·필독 줄은 다시 붙이지 않는다. 앞서 넣은 글은 세션 기억 파일(600)에 둔다.
+# ponytail: 문턱 0.5는 위 기록을 보고 정한 기본값이다 — 관찰 로그의 acted.handoff_delta(넣은 글자 수)와 handoff_total로 실제 크기를 보고 고친다.
+# ponytail: /rewind·다른 훅의 block으로 앞서 넣은 전문이 빠진 것은 알아채지 못한다(아래 already와 같은 한계) — 머리말이 그때 파일을 열라고 한다.
 DELTA_MAX_RATIO = 0.5
-DELTA_HEAD = ("[baton] 이 대화에 넣은 HANDOFF.md가 그 뒤 바뀌었다. 아래는 바뀐 줄만이다(절 제목 아래 `+` 더하거나 고친 줄, `-` 지운 줄). "
-              "나머지는 앞서 넣은 그대로다 — 파일을 다시 열 필요 없다.")
+DELTA_HEAD = ("[baton] 이 대화에 넣은 HANDOFF.md가 그 뒤 바뀌었다. 아래는 바뀐 줄만이다(절 제목 아래 `+` 더하거나 고친 줄, `-` 지운 줄, 표시 없는 줄은 그 앞의 그대로인 줄). "
+              "나머지는 앞서 넣은 그대로다. 앞서 넣은 전문이 맥락에 없으면 파일을 연다.")
 DELTA_HEAD_EN = ("[baton] The HANDOFF.md injected earlier in this conversation has changed. Below are only the changed lines "
-                 "(under their section heading: `+` added or edited, `-` removed). The rest is as injected before; no need to reopen the file.")
+                 "(under their section heading: `+` added or edited, `-` removed, unmarked = the unchanged line just before). "
+                 "The rest is as injected before. If that full text is no longer in context, open the file.")
 POINTER = ("[baton] 이 저장소에 지난 세션 인계서 HANDOFF.md가 있다{when}. "
            "이 메시지가 이전 작업을 잇는 것이면 먼저 읽고, 아니면 이 줄은 무시한다.")
 POINTER_EN = ("[baton] This repo has a session handoff, HANDOFF.md{when}. "
@@ -204,32 +207,47 @@ def already_injected(data, sha):
 
 
 def changed_lines(old, new):
-    """(바뀐 줄 글, 줄 수). 줄마다 `+ `(더하거나 고침)·`- `(지움)를 붙이고, 그 줄이 속한 `## ` 절 제목을 묶음 앞에 한 번 둔다."""
-    a, b = old.splitlines(), new.splitlines()
-    out, shown, n = [], None, 0
+    """(바뀐 줄 글, 줄 수) 또는 None(순서만 바뀐 줄이 있어 바뀐 줄만으로는 못 전한다).
+    묶음마다 그 줄이 속한 `## ` 절 제목과 바로 앞의 그대로인 줄 하나(`  `, 어디에 끼었는지)를 두고, `+ `(더하거나 고침)·`- `(지움)를 붙인다.
+    줄 끝 공백과 빈 줄의 변화는 세지 않는다."""
+    a, b = [ln.rstrip() for ln in old.splitlines()], [ln.rstrip() for ln in new.splitlines()]
+    out, shown, n, gone, came = [], None, 0, set(), set()
     for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
-        if tag == "equal":
+        minus, plus = [ln for ln in a[i1:i2] if ln], [ln for ln in b[j1:j2] if ln]
+        if tag == "equal" or not (minus or plus):
             continue
         section = next((ln for ln in reversed(b[:j1]) if ln.startswith("## ")), "")
         if section and section != shown:
             out.append(section)
         shown = section
-        out += ["- " + ln for ln in a[i1:i2]] + ["+ " + ln for ln in b[j1:j2]]
-        n += (i2 - i1) + (j2 - j1)
+        before = next((ln for ln in reversed(b[:j1]) if ln), "")
+        if before and before != section:
+            out.append("  " + before)
+        out += ["- " + ln for ln in minus] + ["+ " + ln for ln in plus]
+        n += len(minus) + len(plus)
+        gone.update(minus); came.update(plus)
+    if gone & came:  # 같은 줄이 지워지고 더해졌다 — 순서가 바뀐 것. `+`·`-`가 서로 지워져 "그대로"로 읽힌다
+        return None
     return "\n".join(out), n
 
 
 def handoff_delta(data, text, lang, budget):
-    """같은 대화에 앞서 넣은 인계서가 바뀌었으면 (바뀐 줄만 담은 출력, 줄 수), 전문을 넣어야 하면 None."""
+    """같은 대화에 앞서 넣은 인계서가 바뀌었으면 (바뀐 줄만 담은 출력, 줄 수), 전문을 넣어야 하면 None. 줄 수 0은 빈 줄·줄 끝 공백만 바뀐 것."""
     p, seen = read_seen(data)
     old = seen.get("text")
-    if not p or not isinstance(old, str) or len(text) > 4 * LIMIT_CHARS:
+    if not p or not isinstance(old, str) or len(text) > HANDOFF_KEEP or len(text.splitlines()) > LIMIT:
+        return None  # 상한을 넘은 글은 전문 쪽이 자르고 알린다
+    tr = data.get("transcript_path")
+    if not isinstance(tr, str) or not os.path.isfile(tr) or compacted_since(tr, int(seen["offset"])):
+        return None  # 압축을 확인할 수 없으면 전문 — 앞서 넣은 글이 맥락에 남았는지 모른다
+    d = changed_lines(old, text)
+    if d is None:
         return None
-    if compacted_since(data.get("transcript_path"), int(seen.get("offset", 0))):
-        return None
-    body, n = changed_lines(old, text)
+    body, n = d
+    if not n:
+        return "", 0
     out = (DELTA_HEAD if lang == "ko" else DELTA_HEAD_EN) + "\n\n" + body + "\n"
-    if not n or len(body) > DELTA_MAX_RATIO * len(text) or len(out) > budget:
+    if len(body) > DELTA_MAX_RATIO * len(text) or len(out) > budget:
         return None
     return out, n
 
@@ -333,7 +351,7 @@ def remember_injected(data, sha=None, index=False, pointer=False, text=None):
                 pass
         tmp = f"{p}.{os.getpid()}.tmp"
         with os.fdopen(os.open(tmp, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
-            json.dump(seen, f)
+            json.dump(seen, f, ensure_ascii=False)
         os.replace(tmp, p)
     except Exception:
         pass
@@ -385,9 +403,11 @@ def inject_handoff(repo, prompt, data, machine=False, hook_deadline=None, reserv
         delta = handoff_delta(data, text, lang, LIMIT_CHARS - reserve)
     except Exception:
         delta = None  # 바뀐 줄 계산이 깨지면 전문을 넣는다 — 예전 동작
+    if delta and not delta[1]:
+        return "", None, "already"
     if delta:
         return delta[0], {"lines": delta[1], "total": len(lines), "sha": sha, "days": None, "commits_after": None,
-                          "draft_line": "", "delta": True, "text": text}, None
+                          "draft_line": "", "delta": len(delta[0]), "text": text}, None
     deadline = None if hook_deadline is None else min(time.monotonic() + rules.GIT_BUDGET, hook_deadline)
     fresh = rules.safe_freshness(repo, text, deadline, lang)
     fline = rules.freshness_line(fresh, lang)
