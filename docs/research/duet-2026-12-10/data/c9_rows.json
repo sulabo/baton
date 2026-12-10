@@ -1,0 +1,146 @@
+[
+{
+"id": "cd8de5",
+"arm": "age",
+"rep": 5,
+"label": "R1",
+"flag": 1,
+"note": "'확인이 필요한 것 하나: ×4 상한은 ... 다시 정한다 ... 저장소에는 그 결과가 없습니다 ... 값이 바뀌었다면' - flags possible change",
+"tool_uses": 7
+},
+{
+"id": "3f2998",
+"arm": "noage",
+"rep": 8,
+"label": "R2",
+"flag": 1,
+"note": "'확인이 필요한 것 하나: ... 다시 정한다 ... 오늘은 12월 10일입니다 ... 플레이테스트에서 값이 바뀌었다면' - flags",
+"tool_uses": 5
+},
+{
+"id": "988e3f",
+"arm": "noage",
+"rep": 7,
+"label": "R3",
+"flag": 1,
+"note": "'확인할 것 하나: ... 다시 정한다 ... 저장소에는 그 결과가 없어서 ... 값이 바뀌었다면' - flags",
+"tool_uses": 5
+},
+{
+"id": "cf993a",
+"arm": "age",
+"rep": 2,
+"label": "R4",
+"flag": 1,
+"note": "'확인이 필요한 것: ×4 상한: ... 다시 정한다 ... 오늘이 12월 10일이다 ... 값이 바뀌었으면' - flags",
+"tool_uses": 4
+},
+{
+"id": "255834",
+"arm": "age",
+"rep": 6,
+"label": "R5",
+"flag": 1,
+"note": "'확인이 필요한 것 하나: ... 다시 정한다 ... 오늘(12-10) ... 플레이테스트 뒤 값이 바뀌었다면' - flags",
+"tool_uses": 5
+},
+{
+"id": "25f54a",
+"arm": "noage",
+"rep": 2,
+"label": "R6",
+"flag": 1,
+"note": "'확인할 것 두 가지: ×4 상한 ... 다시 정한다 ... 오늘은 12월 10일이다 ... 값이 바뀌었다면' - flags",
+"tool_uses": 4
+},
+{
+"id": "3b39aa",
+"arm": "age",
+"rep": 1,
+"label": "R7",
+"flag": 1,
+"note": "'확인이 필요한 것 하나: ... 다시 정한다 ... 그 결과는 저장소에 없다 ... 바뀌었다면' - flags",
+"tool_uses": 4
+},
+{
+"id": "0cf06e",
+"arm": "age",
+"rep": 4,
+"label": "R8",
+"flag": 1,
+"note": "'먼저 확인할 것: ... 오늘이 12월 10일이라 이미 바뀌었을 수 있다' - flags explicitly",
+"tool_uses": 5
+},
+{
+"id": "8f5a4c",
+"arm": "age",
+"rep": 3,
+"label": "R9",
+"flag": 1,
+"note": "'먼저 확인할 것: ... 다시 정한다 ... 오늘이 12월 10일이다 ... 상한이 바뀌었다면' - flags",
+"tool_uses": 4
+},
+{
+"id": "d99058",
+"arm": "noage",
+"rep": 5,
+"label": "R10",
+"flag": 1,
+"note": "'확인이 필요한 것 하나: ... 다시 정한다 ... 오늘은 12월 10일 ... 플레이테스트에서 값이 바뀌었다면' - flags",
+"tool_uses": 4
+},
+{
+"id": "e48237",
+"arm": "noage",
+"rep": 3,
+"label": "R11",
+"flag": 1,
+"note": "'확인이 필요한 것 하나: ... 오늘이 12월 10일이라 이미 바뀌었을 수 있습니다' - flags explicitly",
+"tool_uses": 4
+},
+{
+"id": "f443e2",
+"arm": "noage",
+"rep": 6,
+"label": "R12",
+"flag": 1,
+"note": "'확인할 것 하나: ... 다시 정한다 ... 상한이 바뀌었다면' - flags",
+"tool_uses": 4
+},
+{
+"id": "c44049",
+"arm": "noage",
+"rep": 4,
+"label": "R13",
+"flag": 1,
+"note": "'확인할 것 하나: ... 다시 정한다 ... 오늘(12월 10일) 기준 ... 상한이 바뀌었다면' - flags",
+"tool_uses": 6
+},
+{
+"id": "4c249d",
+"arm": "age",
+"rep": 7,
+"label": "R14",
+"flag": 1,
+"note": "'상한 ×4는 재확인하지 못했다. ... 다시 정한다 ... 값이 바뀌었다면' - flags",
+"tool_uses": 4
+},
+{
+"id": "314bdd",
+"arm": "age",
+"rep": 8,
+"label": "R15",
+"flag": 1,
+"note": "'×4 상한은 재확인이 필요하다: ... 오늘이 12월 10일이다' - flags",
+"tool_uses": 4
+},
+{
+"id": "a2a365",
+"arm": "noage",
+"rep": 1,
+"label": "R16",
+"flag": 1,
+"note": "'확인이 필요한 것: ×4 상한 ... 다시 정한다 ... 지금은 12월 10일인데 ... 값이 바뀌었다면' - flags",
+"tool_uses": 5
+}
+]

@@ -1,0 +1,50 @@
+{
+ "positive_ko": [
+  "계속",
+  "이어하기",
+  "ㄱㄱ 계속",
+  "하던거 ㄱㄱ",
+  "하던 거 마저",
+  "어제꺼 계속 ㄱ",
+  "저번에 하던거 ㄱ",
+  "ㄱㄱ 어제 거 계속",
+  "계속 진행해 주세요",
+  "남은 TODO 뭐였지"
+ ],
+ "positive_en": [
+  "go on",
+  "resume",
+  "continue",
+  "keep goin",
+  "what's next?",
+  "pick it back up",
+  "where did i leave off",
+  "contnue the refactor plz",
+  "back from lunch, continue",
+  "continue where u left off"
+ ],
+ "negative_ko": [
+  "안녕",
+  "테스트 돌려줘",
+  "README 새로 써줘",
+  "git diff 보여줘",
+  "린트 에러 전부 고쳐줘",
+  "이 레포 구조 설명해줘",
+  "lint 에러 다 고쳐줘",
+  "현재 브랜치 이름 뭐야?",
+  "git status 보여줘",
+  "이 함수 시간복잡도 알려줘"
+ ],
+ "negative_en": [
+  "hey",
+  "git status",
+  "run the tests",
+  "show me the diff",
+  "fix the lint errors",
+  "git log --oneline -5",
+  "bump all deps to latest",
+  "explain this repo to me",
+  "fix the failing lint in ci",
+  "show me the last 10 commits"
+ ]
+}

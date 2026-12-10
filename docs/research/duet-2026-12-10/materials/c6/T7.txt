@@ -1,0 +1,18 @@
+[사용자] 이어서 하자. 기록에 틱 번호 말고 실제 시각을 넣으면 나중에 속도 분석할 때 좋지 않을까? time.monotonic()으로.
+[Claude] 해 볼게요. 이벤트마다 time.monotonic() 값을 같이 기록하고, 다시 돌릴 때 그 시각 간격을 따라가게 할게요.
+[도구 Edit] tinyrunner/replay.py — record(tick, event)에 t=time.monotonic() 추가; play()가 시각 간격대로 이벤트 투입
+[도구 Bash] python3 -m unittest
+[결과] Ran 16 tests ... OK
+[도구 Bash] python3 -c "... 같은 리플레이를 느린 모드(부하 걸고)에서 다시 돌림 ..."
+[결과] score 121 vs 109 — 결과가 다름
+[Claude] 시각 기준으로 다시 돌리면 기계 속도·부하에 따라 이벤트가 다른 틱에 들어가서 결과가 달라져요. 다른 컴퓨터에서 받은 파일이면 더 심할 거예요. time.monotonic 기준은 버리고, 틱 카운터만 기준으로 할게요.
+[사용자] 그래 틱으로 가자. 시각은 아예 빼.
+[도구 Bash] git checkout tinyrunner/replay.py
+[결과] (되돌림)
+[사용자] 테스트 돌리는 거 좀 빠르게 할 수 없어?
+[도구 Bash] time python3 -m unittest
+[결과] Ran 15 tests ... OK  real 0.21s
+[Claude] 0.2초라 손볼 게 없어요.
+[도구 Edit] tinyrunner/events.py — make_events 독스트링에 "rng는 random.Random 인스턴스" 명시
+[도구 Bash] git add -A && git commit -m "events: docstring"
+[결과] [main 6a7b8c9] events: docstring

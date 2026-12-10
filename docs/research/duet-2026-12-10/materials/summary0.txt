@@ -1,0 +1,83 @@
+<summary>
+1. Primary Request and Intent
+- 사용자는 tinyrunner에 틱 루프를 붙여 달라고 요청했다. lives, score, levels를 다 이어서 game.py에서 한 틱씩 돌게 하는 것이 목표다. 이 작업은 끝났고 커밋됐다.
+- 사용자는 이어서 콤보를 game.py에서 세면 안 되는지 물었다. 시도해 본 뒤 Claude가 README 규칙과 어긋난다고 짚었고, 사용자가 "그래 되돌려. 콤보는 score.py에서."라고 결정했다.
+- 마지막 지시는 "콤보는 다음 세션에서 하자. 3틱 이내가 포함인지 테스트로 못 박아야 할 것 같은데."이다. 콤보 구현은 다음 세션으로 미뤘고, 그때 경계값(3틱 포함 여부)을 테스트로 고정하려 한다.
+
+2. Key Technical Concepts
+- Python 패키지 tinyrunner이며 unittest(`python3 -m unittest`)로 테스트한다.
+- Game 클래스가 틱 루프를 맡는다. step(event)에서 거리 점수, 코인, 충돌, 하트를 처리한다.
+- README "Rules of thumb" 규칙: "점수 규칙은 score.py에만 둔다, game.py는 부르기만 한다." 콤보는 점수 규칙이므로 score.py에 둔다.
+- docs/design.md의 Combo 규칙:
+  - 3틱 이내면 이어진다(`tick - previous_coin_tick <= 3`, 포함).
+  - 배수는 ×1, ×2, ×3이고 그다음부터 ×4가 상한이다.
+  - 3틱 넘게 벌어지면 ×1부터 다시 센다.
+  - 목숨을 잃으면 초기화한다.
+  - 코인 점수만 곱하고 거리 점수는 곱하지 않는다.
+  - 예: 틱 1,2,4,9 → 10+20+30+10 = 70.
+- design.md 절 구성: Ticks, Lives, Score, Combo, Levels, Obstacles.
+
+3. Files and Code Sections
+- 원래 구조:
+  - tinyrunner/: __init__.py, lives.py, score.py, levels.py
+  - tests/: __init__.py, test_lives.py, test_score.py, test_levels.py
+  - docs/: design.md
+- docs/design.md: 읽기만 했다. 위의 콤보 규칙이 들어 있다.
+- tinyrunner/score.py: 원래 Score.add_distance(distance)와 Score.add_coin(tick)이 있고, 코인마다 10점 고정이었다. reset_combo는 없었다.
+  - 수정 내용: reset_combo()를 빈 메서드로 추가했다.
+  - add_coin 독스트링에 "Combo is not implemented yet"을 적었다.
+  - add_coin(tick) 시그니처는 game.py가 쓰므로 그대로 둔다.
+- tinyrunner/game.py (새로 만듦): Game.__init__, Game.step(event), Game.over가 있다.
+  - 코인이 나오면 score.add_coin(tick)을 부르고, 충돌 때 score.reset_combo()를 부른다.
+  - 콤보 카운트(self.last_coin_tick, self.combo)를 잠시 넣었다가 git checkout으로 되돌렸다. 지금 game.py에는 콤보 로직이 없다.
+- tinyrunner/cli.py, tinyrunner/__main__.py (새로 만듦): 30틱 모의 실행을 출력한다.
+- tests/test_game.py (새로 만듦): 코인, 충돌, 게임오버 테스트 3개.
+- 커밋: `[main e2a15b0] game: tick loop wiring lives, score and levels` (`git add -A`).
+  - 커밋에는 game.py, cli.py, __main__.py, test_game.py, 그리고 score.py의 reset_combo 스텁이 들어갔다.
+- 테스트 결과: 매번 "Ran 11 tests ... OK"였다(되돌린 뒤에도 같다).
+
+4. Errors and fixes
+- 실행 오류는 없었다.
+- 설계 문제가 하나 있었다. 콤보를 game.py에 넣으면 README "Rules of thumb"를 어기고 점수 규칙을 두는 곳이 둘이 된다.
+  - Claude가 이를 지적했고, 사용자가 되돌리라고 지시했다.
+  - `git checkout tinyrunner/game.py`로 되돌렸고 테스트는 그대로 통과했다.
+
+5. Problem Solving
+- 틱 루프 연결은 끝났고 커밋됐다.
+- 콤보 책임은 score.py에 두기로 확정했다. game.py는 add_coin(tick)과 reset_combo()를 부르기만 한다.
+- 3틱 경계(포함인지)는 design.md에 `<= 3`으로 적혀 있지만 아직 테스트가 없다.
+
+6. All user messages
+- "tinyrunner 틱 루프 붙여줘. lives, score, levels 다 이어서 game.py에서 한 틱씩 돌게."
+- "콤보도 game.py에서 그냥 세면 안 돼? 이전 코인 틱을 game이 알고 있잖아."
+- "그래 되돌려. 콤보는 score.py에서."
+- "좋아. 콤보는 다음 세션에서 하자. 3틱 이내가 포함인지 테스트로 못 박아야 할 것 같은데."
+
+7. Pending Tasks (다음 세션)
+- 콤보를 score.py에만 구현한다. game.py는 고치지 않는다.
+- 구현 전에 tests/test_score.py에 테스트를 먼저 쓴다. 다음을 고정한다:
+  - 3틱 차이는 이어진다(포함). 4틱 차이는 끊긴다.
+  - 배수는 ×4가 상한이다.
+  - reset_combo 후 ×1부터 다시 센다.
+  - 거리 점수는 곱하지 않는다.
+  - design.md 예시(틱 1,2,4,9 → 70)를 그대로 검증한다.
+- add_coin(tick) 시그니처는 유지한다. reset_combo() 스텁은 실제로 구현한다. add_coin 독스트링의 "Combo is not implemented yet" 문구를 지운다.
+- 끝나면 changelog에 항목을 더한다. Claude가 약속한 일이며, changelog 파일 위치는 아직 확인하지 않았다.
+
+8. Current Work
+- 직전 상태: 틱 루프 커밋(e2a15b0)이 끝났다. 사용자가 콤보를 다음 세션으로 미뤘다.
+- Claude의 마지막 답은 다음 계획을 확인한 내용이었다:
+  - tests/test_score.py에 테스트를 먼저 쓴다.
+  - score.py만 고친다.
+  - add_coin(tick) 시그니처는 유지한다.
+  - 끝나면 changelog에 항목을 더한다.
+- 지금 진행 중인 편집은 없다.
+
+9. Optional Next Step
+- 다음 세션에서 콤보 작업을 시작할 때 할 일:
+  - tests/test_score.py에 3틱 포함 경계 테스트(차이 3은 이어지고 4는 끊김)를 비롯한 콤보 테스트를 먼저 쓴다.
+  - score.py의 add_coin과 reset_combo를 구현한다.
+  - `python3 -m unittest`를 돌린다.
+  - changelog를 찾아 항목을 더한다.
+- 사용자가 "다음 세션에서 하자"고 했으므로, 새 지시가 오기 전에는 먼저 시작하지 않는다.
+</summary>
