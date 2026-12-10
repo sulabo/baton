@@ -1,5 +1,5 @@
 import json, os, subprocess, sys, tempfile
-BATON="/home/claude/baton"
+BATON=os.environ.get("BATON_REPO", ".")
 def inject(repo, prompt, sid="s1"):
     tmp=tempfile.mkdtemp(prefix="hk_")
     env={k:v for k,v in os.environ.items() if not k.startswith("BATON_")}

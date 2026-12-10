@@ -1,7 +1,7 @@
 import json, sys
 sys.path.insert(0,"/tmp/exp"); import os
 from hookrun import inject
-D="/home/claude/baton/docs/research/experiment-status-2026-12-08"
+D=os.path.join(os.environ.get("BATON_REPO", "."), "docs/research/experiment-status-2026-12-08")
 repo="/tmp/exp/states/s0"
 seen=set(); res={"positive":{"ko":[],"en":[]},"negative":{"ko":[],"en":[]}}
 for f in ["corpus_D1.json","corpus_D2.json","corpus_D3.json"]:

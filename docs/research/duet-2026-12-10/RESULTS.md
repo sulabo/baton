@@ -119,3 +119,7 @@
 - `data/c7_rows.json`, `data/c8_rows.json`, `data/c9_rows.json`
 - 재료: `materials/c6/`(대화 기록 T1–T9), `materials/c6_key.json`, `materials/c7_summary.md`, `materials/c7_key.json`, `materials/c8_key.json`
 - 스크립트: `c6.py`(C6 사슬), `build_c789.py`(C7–C9)
+
+## 스크립트를 다시 돌리려면
+
+스크립트는 작업 폴더 `/tmp/exp`(저장소 사본과 세션 폴더를 만드는 곳)를 가정해요. 이 폴더의 `*.py`와 `materials/*.py`를 `/tmp/exp`에, `materials/`를 `/tmp/exp/materials`에 복사하고, 환경 변수 `BATON_REPO`에 baton 저장소 경로를 넣어 주세요. 도우미 세션은 스크립트가 만든 `prompt.txt`를 서브에이전트에게 읽혀 돌렸고, 그 단계는 스크립트에 없어요.

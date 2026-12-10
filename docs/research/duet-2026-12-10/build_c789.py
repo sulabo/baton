@@ -1,6 +1,6 @@
 import os, json, shutil, subprocess, sys
 sys.path.insert(0,"/tmp/exp"); import lib, build_single as B
-M=lib.M; BAT="/home/claude/baton"
+M=lib.M; BAT=os.environ.get("BATON_REPO", ".")
 GI=["git","-c","user.name=baton dev","-c","user.email=dev@example.invalid"]
 def amend(repo):
     subprocess.run(["git","add","-A"],cwd=repo,check=True)
