@@ -22,8 +22,8 @@ promotion review on its own (then stop after step 1 and report) or when the summ
 candidates. Untracked HANDOFF.md: say so in your report. "Not a git repository": in step 2, run only the checker, not
 the commit.
 
-Signals: **repeated failure**, a "Failed approaches" item on 3 or more different days: raise it as a candidate (2 days:
-do not promote it, but **shorten it to one line** in the handoff; 1 day: leave it). **Dropped**: a standing constraint
+Signals: **repeated failure**, a "Failed approaches" item on 3 or more different days: raise it as a candidate for a check,
+DECISIONS.md or deletion (2 days: **shorten it to one line** instead; 1 day: leave it). **Dropped**: a standing constraint
 from 2 or more earlier versions gone from the latest; marked ones first, and a person decides which still hold. **Reversal** is not detected: raise one only when the owner points it out.
 
 **0 can mean "could not count", not "none"**: copy the script's format-mismatch line into your report. **Read the

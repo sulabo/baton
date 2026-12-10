@@ -324,6 +324,47 @@ GOOD_EN = """# Session Handoff (written: 2026-10-01)
 """
 
 
+class BacklogTest(unittest.TestCase):
+    """쌓인 규칙 경고 — 실패한 접근법·승격 후보가 문턱을 넘으면 명령줄 검사가 한 줄씩 알린다(막지 않는다)."""
+
+    def grown(self, fails, cands, rejected=0):
+        f = "".join(f"- 실패 {i}: 이유\n  이어 쓴 줄\n  - 왜: 자식 항목은 따로 세지 않는다\n" for i in range(fails)) or "- 없음\n"
+        c = "".join(f"- 후보 {i}\n" for i in range(cands)) or "- 없음\n"
+        r = "\n### 기각됨 (다시 올리지 않는다)\n" + "".join(f"- 기각 {i}\n" for i in range(rejected)) if rejected else ""
+        return (GOOD.replace("## 실패한 접근법 (다시 시도 금지)\n- 없음\n", "## 실패한 접근법 (다시 시도 금지)\n" + f)
+                .replace("## 승격 후보 (DECISIONS.md로 올릴 것)\n- 없음\n", "## 승격 후보 (DECISIONS.md로 올릴 것)\n" + c + r))
+
+    def test_quiet_at_the_thresholds_and_one_line_each_past_them(self):
+        at = self.grown(handoff_check.FAIL_MAX, handoff_check.CANDIDATE_MAX, rejected=9)  # 기각됨은 후보로 세지 않는다
+        self.assertEqual(handoff_check.backlog(GOOD, "ko"), [])  # "- 없음"은 항목이 아니다
+        self.assertEqual(handoff_check.backlog(at, "ko"), [])
+        self.assertEqual(handoff_check.backlog(at.replace("- 실패 0: 이유", "- 없음\n- 실패 0: 이유").replace("- 후보 0", "- 없음\n- 후보 0"), "ko"), [])
+        ko = handoff_check.backlog(self.grown(handoff_check.FAIL_MAX + 1, handoff_check.CANDIDATE_MAX + 2), "ko")
+        self.assertEqual(len(ko), 2)
+        self.assertIn("실패한 접근법이 11개다(권장 10개까지)", ko[0]); self.assertIn("인계서는 그대로 두고", ko[0]); self.assertIn("소유자에게 제안한다", ko[0])
+        self.assertIn("승격 후보가 7개 쌓여 있다(권장 5개까지)", ko[1])
+        en = handoff_check.backlog(self.grown(12, 0), "en")
+        self.assertEqual(len(en), 1); self.assertIn("12 failed approaches (suggested: up to 10)", en[0]); self.assertIn("leave the file as it is", en[0])
+
+    def test_other_formats_are_left_alone_and_the_save_hook_does_not_repeat_it(self):
+        other = "# HANDOFF\n\n## Failed approaches\n" + "- x\n" * 30  # baton 형식이 아닌 남의 파일
+        self.assertEqual(handoff_check.backlog(other, "en"), [])
+        big = self.grown(15, 0)
+        self.assertEqual(handoff_check.check(big), [])  # 문제가 아니라 경고다
+        self.assertFalse(any("실패한 접근법이" in w for w in handoff_check.warnings(big, lang="ko")))  # 편집마다 도는 경로에는 없다
+
+    def test_cli_prints_it_and_keeps_exit_zero(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "HANDOFF.md")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(self.grown(11, 0))
+            env = {k: v for k, v in os.environ.items() if not k.startswith("BATON_")}
+            env.update(HOME=d, XDG_CONFIG_HOME=os.path.join(d, "xdg"), BATON_LANG="ko")
+            r = subprocess.run([sys.executable, os.path.join(HERE, "handoff_check.py"), path], capture_output=True, text=True, env=env)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("실패한 접근법이 11개다", r.stdout); self.assertIn("경고만 있음", r.stdout)
+
+
 class EnglishHandoffTest(unittest.TestCase):
     """영어 템플릿 인계서도 같은 검사를 받고, 메시지는 BATON_LANG을 따른다. 빠진 절 이름은 파일이 쓴 언어로."""
 

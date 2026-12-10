@@ -652,6 +652,39 @@ def drop_warnings(path, text, lang=None, old=None, private_terms=None, strict=Tr
     return partial + out
 
 
+# ── 쌓인 규칙 ─────────────────────────────────────────────────────────
+# "실패한 접근법"·"승격 후보"는 판을 넘어 살아남게 돼 있어 늘기만 한다. 만든 사람의 인계서 61판(10-01~12-07)에서 실패 항목은 중앙값 16개·
+# 최대 23개, 글자로는 인계서의 20%(중앙값)였고 대부분은 이번 일이 아니라 늘 지킬 규칙이었다. 문턱을 넘으면 한 줄로 알린다(막지 않는다).
+# 명령줄 검사(스킬이 인계서를 쓰고 커밋 직전에 돌리는 검사)에서만 부른다 — 저장 훅은 편집마다 돌아 같은 경고를 되풀이하므로 넣지 않는다.
+# 문장은 지시가 아니라 보고거리로 쓴다: 읽는 쪽(AI)이 줄을 지우면 빠진 줄 경고가 되살리라고 하고, 검사·DECISIONS.md는 소유자가 정할 일이다.
+# 항목은 들여쓰지 않은 줄만 센다 — 한 실패 아래에 "왜/대신"을 자식 줄로 적는 형식에서 한 건이 여러 건으로 세지지 않게.
+# ponytail: 문턱은 한 사람 이력으로 정한 기본값이다. 다른 저장소에서 너무 자주 뜨면 올리거나 저장소별 설정으로 뺀다
+FAIL_MAX = 10
+CANDIDATE_MAX = 5
+
+
+def backlog(text, lang=None):
+    """쌓인 규칙 경고 — 실패한 접근법이 FAIL_MAX개, 승격 후보(기각됨 제외)가 CANDIDATE_MAX개를 넘으면 한 줄씩. baton 형식이 아니면 빈 목록."""
+    if not looks_ours(text):
+        return []
+    t = tr(lang)
+    lines = text.splitlines()
+    items = [n for n, i, body in section_items(text, DROP_SPECS) if not NOTHING.match(body) and not lines[i - 1][:1].isspace()]
+    fails, cands, out = items.count(0), items.count(1), []
+    if fails > FAIL_MAX:
+        out.append(t(f"경고: 실패한 접근법이 {fails}개다(권장 {FAIL_MAX}개까지) — 인계서는 그대로 두고, 사흘 이상 남은 줄을 검사(테스트·린트·훅)·"
+                     "DECISIONS.md·삭제 중 어디로 보낼지 보고에 적어 소유자에게 제안한다",
+                     f"warning: {fails} failed approaches (suggested: up to {FAIL_MAX}) — leave the file as it is, and in your report "
+                     "propose to the owner where the ones that have stayed 3 days or more should go: a check (a test, a lint rule, "
+                     "a hook), DECISIONS.md, or deletion"))
+    if cands > CANDIDATE_MAX:
+        out.append(t(f"경고: 승격 후보가 {cands}개 쌓여 있다(권장 {CANDIDATE_MAX}개까지) — 인계서는 그대로 두고, 보고에서 소유자에게 올릴지 "
+                     "기각할지를 묻는다",
+                     f"warning: {cands} promotion candidates are waiting (suggested: up to {CANDIDATE_MAX}) — leave the file as it is, "
+                     "and in your report ask the owner to accept or reject each"))
+    return out
+
+
 def read(path):
     with open(path, encoding="utf-8", errors="replace") as f:
         return f.read()
@@ -686,7 +719,7 @@ if __name__ == "__main__":
     t = tr(lang)
     text = read(p)
     problems = check_file(p, text=text, lang=lang, terms=terms)
-    warned = warnings(text, lang=lang)
+    warned = warnings(text, lang=lang) + backlog(text, lang)
     try:
         warned += drop_warnings(p, text, lang, private_terms=terms)
     except Exception:
