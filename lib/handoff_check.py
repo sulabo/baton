@@ -12,7 +12,7 @@
 쓰기: python3 lib/handoff_check.py [HANDOFF.md 경로] — 문제가 있으면 한 줄씩 출력하고 종료 코드 1.
 경고만 있으면 "경고:"로 시작하는 줄을 출력하고 종료 코드 0.
 """
-import math, os, re, subprocess, sys, time, unicodedata
+import collections, math, os, re, subprocess, sys, time, unicodedata
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config, i18n, person, rules
@@ -192,28 +192,62 @@ def size_problems(text, lang=None, private_terms=()):
     """길이 상한(MAX_LINES줄·MAX_CHARS자)을 넘은 문제 줄 — check()의 일부. 저장 훅은 상한을 넘은 채 줄여 가는 편집에서 이 줄만
     막지 않고 경고로 낮춘다(hooks/handoff-check.py). 두 줄 다 얼마나 더 줄여야 하는지와 큰 절(최대 2개, 줄 상한은 줄 수로·글자 상한은
     글자 수로)을 붙인다 — 11-25 실사용: 상한 넘은 인계서를 줄이는 편집이 18번 막혔는데 어디를 얼마나 줄일지는 적혀 있지 않았다."""
-    t = tr(lang)
-    lines, out = text.splitlines(), []
-    if len(lines) > MAX_LINES:
-        over = len(lines) - MAX_LINES
+    t, m, out = tr(lang), measure(text), []
+    if m.line_room < 0:
+        over = -m.line_room
         big = ", ".join(t(f"{name} {n:,}줄", f"{name} {n:,} lines") for name, n in biggest_sections(text, private_terms, lang, lines=True))
-        out.append(t(f"{len(lines)}줄 — 상한 {MAX_LINES}줄을 넘는다(넘친 뒤쪽은 다음 세션에 주입되지 않는다). {over:,}줄 더 줄인다"
+        out.append(t(f"{m.lines}줄 — 상한 {MAX_LINES}줄을 넘는다(넘친 뒤쪽은 다음 세션에 주입되지 않는다). {over:,}줄 더 줄인다"
                      + (f" — 큰 절: {big}" if big else ""),
-                     f"{len(lines)} lines — over the {MAX_LINES}-line limit (the part past it will not be injected into "
+                     f"{m.lines} lines — over the {MAX_LINES}-line limit (the part past it will not be injected into "
                      f"the next session). Cut {over:,} more line{'' if over == 1 else 's'}" + (f" — largest sections: {big}" if big else "")))
+    if m.char_room < 0:
+        over = -m.char_room
+        big = ", ".join(t(f"{name} {n:,}자", f"{name} {n:,} chars") for name, n in biggest_sections(text, private_terms, lang))
+        out.append(t(f"{m.chars:,}자 — 상한 {MAX_CHARS:,}자를 넘는다(넘친 뒤쪽은 다음 세션에 주입되지 않는다)"
+                     + (f" — 필독 줄 {m.must:,}자 포함" if m.must else "")
+                     + f". {over:,}자 더 줄인다" + (f" — 큰 절: {big}" if big else ""),
+                     f"{m.chars:,} chars — over the {MAX_CHARS:,}-char limit (the part past it will not be injected into "
+                     f"the next session)" + (f" — including the {m.must:,}-char must-read line" if m.must else "")
+                     + f". Cut {over:,} more char{'' if over == 1 else 's'}"
+                     + (f" — largest sections: {big}" if big else "")))
+    if out:  # 넘친 양은 대개 작은데 넘친 뒤 작은 편집으로 여러 번 깎았다(12-11 세션 기록, observer/research/handoff_rewrites.py, PR #116)
+        out[-1] += t(". 여러 번 나눠 고치지 말고 한 번에 줄인다", ". Cut it in one edit, not several")
+    return out
+
+
+Size = collections.namedtuple("Size", "lines chars must line_room char_room")
+
+
+def measure(text):
+    """인계서 크기 — 줄 수, 센 글자 수(본문 + 필독 줄 몫), 필독 줄 몫, 줄·글자 상한까지 남은 양(넘었으면 음수).
+    size_problems와 남은 자리 한 줄(room_line)이 이것 하나로 세어 둘이 어긋날 수 없다."""
+    lines = len(text.splitlines())
     # 필독 줄은 주입 머리말에 한 번 더 들어간다 — 그 몫까지 상한에 센다(통과한 인계서는 늘 전부 들어간다는 약속, HookOutputBudgetTest)
     extra = max(len(must_read_line(text, "ko")), len(must_read_line(text, "en")))
-    size = len(text) + (extra + 1 if extra else 0)
-    if size > MAX_CHARS:
-        big = ", ".join(t(f"{name} {n:,}자", f"{name} {n:,} chars") for name, n in biggest_sections(text, private_terms, lang))
-        out.append(t(f"{size:,}자 — 상한 {MAX_CHARS:,}자를 넘는다(넘친 뒤쪽은 다음 세션에 주입되지 않는다)"
-                     + (f" — 필독 줄 {extra + 1:,}자 포함" if extra else "")
-                     + f". {size - MAX_CHARS:,}자 더 줄인다" + (f" — 큰 절: {big}" if big else ""),
-                     f"{size:,} chars — over the {MAX_CHARS:,}-char limit (the part past it will not be injected into "
-                     f"the next session)" + (f" — including the {extra + 1:,}-char must-read line" if extra else "")
-                     + f". Cut {size - MAX_CHARS:,} more char{'' if size - MAX_CHARS == 1 else 's'}"
-                     + (f" — largest sections: {big}" if big else "")))
-    return out
+    must = extra + 1 if extra else 0
+    chars = len(text) + must
+    return Size(lines, chars, must, MAX_LINES - lines, MAX_CHARS - chars)
+
+
+def room_line(text, lang=None):
+    """쓰기 전에 볼 남은 자리 한 줄(머리 [baton] 없이). HANDOFF.md를 읽을 때(hooks/handoff-check.py on_read)와 Stop 자동 쓰기 요청이 쓴다.
+    text가 None이면(인계서 없음) 상한만. 넘었으면 얼마나 넘었는지와, 작은 편집 여러 번이 아니라 한 번에 줄이라는 말."""
+    t = tr(lang)
+    cap = t(f"상한 {MAX_LINES}줄·{MAX_CHARS:,}자", f"the {MAX_LINES}-line, {MAX_CHARS:,}-char limit")
+    if text is None:
+        return t(f"HANDOFF.md는 아직 없으니 새로 쓴다 — {cap} 안에서 한 번에.", f"There is no HANDOFF.md yet, so write a new one — in one go, within {cap}.")
+    m = measure(text)
+    now = t(f"지금 HANDOFF.md는 {m.lines:,}줄·{m.chars:,}자", f"HANDOFF.md is now {m.lines:,} lines, {m.chars:,} chars") \
+        + (t(f"(필독 줄 {m.must:,}자 포함)", f" (including the {m.must:,}-char must-read line)") if m.must else "")
+    chars = lambda k: t(f"{k:,}자", f"{k:,} char{'' if k == 1 else 's'}")
+    lines = lambda k: t(f"{k:,}줄", f"{k:,} line{'' if k == 1 else 's'}")
+    over = [f(-room) for f, room in ((lines, m.line_room), (chars, m.char_room)) if room < 0]  # 상한 표기와 같은 줄·자 순서
+    if over:
+        return t(f"{now} — {cap}를 {'·'.join(over)} 넘었다. 고칠 때는 작은 편집 여러 번이 아니라 한 번에(파일 전체를 Write 한 번으로) 줄여 저장한다.",
+                 f"{now} — {' and '.join(over)} over {cap}. When you edit it, cut it in one edit (one Write of the whole file), not several small edits.")
+    return t(f"{now} — {cap}까지 {lines(m.line_room)}·{chars(m.char_room)} 남았다. 고칠 때는 더할 만큼 낡은 줄을 지워 한 번에 저장한다.",
+             f"{now} — {lines(m.line_room)} and {chars(m.char_room)} left before {cap}. When you edit it, delete enough stale lines "
+             f"to fit what you add, and save once.")
 
 
 def biggest_sections(text, private_terms=(), lang=None, n=2, lines=False):

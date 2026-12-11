@@ -36,9 +36,9 @@ Write `HANDOFF.md` at the repo root (with no repository, in the current folder),
 true, move finished next actions to "Changes made", and delete only what you know is obsolete. Lines under "Failed
 approaches", "Promotion candidates" and "Rejected" are meant to survive across sessions.
 
-Fill in the template's 8 items, short: no full conversation, repeated explanations or raw tool output. **Stay within
-200 lines and 8,700 characters**, with no code block over 20 lines, full diff, secret or absolute home path. Put the
-next actions near the top. Put `(must read)` (Korean: `(필독)`) after the path of at most 3 "Files and symbols"
+Fill in the template's 8 items, short. **Stay within 200 lines and 8,700 characters**, with no code block over 20
+lines, full diff, secret or absolute home path. Reading `HANDOFF.md` shows the room left (Claude Code): fit additions
+in it, save once. Put the next actions near the top. Put `(must read)` (Korean: `(필독)`) after the path of at most 3 "Files and symbols"
 entries the next session must read before acting. Write what is not verified as "unverified"; for partial completion
 say exactly which part is left. Base what you write on files and command results, not on summaries or memory.
 
@@ -86,7 +86,7 @@ End with **exactly these two lines** and nothing else (no list of what you wrote
 On Claude Code, the baton Stop hook may keep your turn going and ask you to write the handoff (after 3 or more file
 edits, or when the context has grown large; the rules are in `REFERENCE.md`). Then:
 
-- Do step 2 without the commit: update `HANDOFF.md` starting from the current file, and keep it short. If the
+- Do step 2 without the commit: update `HANDOFF.md` starting from the current file. If the
   save-time check says the check passed, do not run the checker; if it says part of the check couldn't run, run the
   checker (the gate's first part); otherwise fix what it reports, and restore each listed dropped line that is still
   true.
