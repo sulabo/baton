@@ -298,6 +298,36 @@ class MaxRuns(unittest.TestCase):
         self.assertEqual(ran, ["%s%d" % x for x in fp.ORDER][1:])
 
 
+class RedoRateLimited(unittest.TestCase):
+    """Owner, 2026-12-11: a run made invalid by the usage limit runs again, once; other invalid runs stay."""
+
+    def go(self, runs, invalid=None):
+        ran, st = [], {"probe": {"ok": True}, "runs": runs, "invalid_runs": dict(invalid or {})}
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(fp, "DATA", d), \
+                mock.patch.object(fp, "bound", lambda: contextlib.nullcontext()), \
+                mock.patch.object(fp.ca, "load_state", lambda name: st), \
+                mock.patch.object(fp.ca, "save_state", lambda name, s: None), \
+                mock.patch.object(fp, "run_one", lambda st, arm, i: ran.append(f"{arm}{i}") or {"ok": True}), \
+                mock.patch.dict(os.environ, {"FP_MAX_RUNS": "1"}), contextlib.redirect_stdout(io.StringIO()):
+            os.makedirs(os.path.join(d, "runs", "FIXED1"))
+            fp.cmd_run(types.SimpleNamespace(paid=True))
+            moved = os.path.isdir(os.path.join(d, "runs", "FIXED1.invalid1"))
+        return ran, st, moved
+
+    def test_rate_limited_run_goes_again_and_its_record_is_kept(self):
+        bad = {"ok": False, "error": "FIXED1-01-T2-task: invalid call (success, rate limited)"}
+        ran, st, moved = self.go({"FIXED1": dict(bad)})
+        self.assertEqual(ran, ["FIXED1"])
+        self.assertEqual(st["invalid_runs"]["FIXED1"], bad)
+        self.assertTrue(moved)
+
+    def test_other_invalid_and_already_redone_runs_stay(self):
+        other = {"ok": False, "error": "FIXED1: 3 cuts in a row in T1"}
+        self.assertEqual(self.go({"FIXED1": other})[0], ["AUTO1"])
+        limited = {"ok": False, "error": "x (success, rate limited)"}
+        self.assertEqual(self.go({"FIXED1": limited}, {"FIXED1": limited})[0], ["AUTO1"])
+
+
 # FIXED1, AUTO1 and COMPACT1 as the state file holds them (2026-12-07, protocol 1: no "protocol" key); session ids replaced
 P1 = json.loads(r'''{
  "FIXED1": {"arm": "FIXED", "i": 1, "ok": true, "cuts": [{"task": "T1", "tag": "FIXED1-02-T1-task", "ctx": 291108, "at_boundary": true}], "tasks": {

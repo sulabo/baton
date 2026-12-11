@@ -456,6 +456,21 @@ def probe(st):
           f" -> {'PASS' if st['probe']['ok'] else 'FAIL: do not go on (pre-registered)'}")
 
 
+def redo_rate_limited(st, tag):
+    """Owner, 2026-12-11 (LOOP_PLAN "무효 재실행"): a run made invalid by the usage limit runs again, once. Only the
+    record moves (to st["invalid_runs"]) with its raw files (runs/<tag> → runs/<tag>.invalid1); the ledger keeps every
+    charge. A run invalid for any other reason, or already redone, stays as it is."""
+    rec = st["runs"][tag]
+    if rec.get("ok") or "rate limited" not in (rec.get("error") or "") or tag in st.get("invalid_runs", {}):
+        return False
+    st.setdefault("invalid_runs", {})[tag] = st["runs"].pop(tag)
+    old = os.path.join(DATA, "runs", tag)
+    if os.path.isdir(old):
+        os.replace(old, old + ".invalid1")
+    ca.save_state("freehand", st)
+    return True
+
+
 def cmd_run(a):
     with bound():
         st = ca.load_state("freehand")
@@ -463,7 +478,8 @@ def cmd_run(a):
             raise Stop("the probe stage has not passed (pre-registered: no runs without it)")
         left = int(os.environ.get("FP_MAX_RUNS", len(ORDER)))  # stage by stage: stop after this many new runs
         for arm, i in ORDER:
-            if f"{arm}{i}" in st.get("runs", {}):
+            tag = f"{arm}{i}"
+            if tag in st.get("runs", {}) and not redo_rate_limited(st, tag):
                 continue
             if left <= 0:
                 print(f"stopped: FP_MAX_RUNS reached, next would be {arm}{i}", flush=True)
@@ -542,6 +558,8 @@ def cmd_report(a):
             print(f"  {tag}: checks={m['tests']} facts_lost={m['facts_lost']} correct={m['correct']} cuts(ctx, at task boundary)="
                   f"{m['cuts']} compactions={m['compactions']} crossed_367K_without_handoff={m['crossed']}"
                   f" cost=${m['cost']:.2f} warm=${m['cost_warm']:.2f}{answers}")
+    for tag, rec in sorted((st.get("invalid_runs") or {}).items()):
+        print(f"  {tag} (first try, redone): invalid ({rec.get('error')})")
     for arm in ARMS:
         ms = [m for x, m in valid if x == arm]
         if ms:
