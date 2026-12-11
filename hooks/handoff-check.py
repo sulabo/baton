@@ -22,6 +22,8 @@
 #   20번 중앙값): Bash 한 번에 67ms → 43ms, 빈 python3 실행이 30ms — 남은 몫은 이 스크립트 컴파일(약 6ms, 스크립트는 .pyc가 없다)과
 #   hashlib import(약 4ms). 무거운 모듈을 안 부르는지는 hooks/test_handoff_check_hook.py test_bash_fast_path_skips_heavy_modules가 지킨다.
 #   스킬은 HANDOFF.md를 편집 도구로 고치게 한다 — Bash로 쓴 것은 쓴 뒤에야 검사된다.
+# PostToolUse(Read): 저장 검사가 보는 HANDOFF.md를 읽으면 상한까지 남은 줄·글자를 한 줄로 알린다(on_read). 다른 파일의 Read는 설정·검사
+#   모듈을 불러오지 않는 빠른 길로 끝난다(other_read). Codex에는 Read 도구가 없어 돌지 않는다(hooks/concept-caution.py 머리 주석과 같다).
 # Stop: 이 세션이 마지막으로 인계서(HANDOFF.md 또는 HANDOFF_*.md)를 쓴 뒤 다른 파일을 N개(기본 3) 이상 고쳤으면, 세션에 한 번
 #   모델에게 지금 인계서를 쓰라고 한다(BATON_HANDOFF_AUTO, 기본 켬 — 소유자 결정 2026-11-23). Stop 훅이 decision "block"과
 #   reason을 내면 Claude가 멈추지 않고 reason을 받아 이어서 일한다. https://code.claude.com/docs/en/hooks Stop(2026-11-23 확인):
@@ -48,7 +50,7 @@
 #
 #   자동 쓰기 뒤 사용자에게 쓸 한 줄은 그것이 커밋하지 않은 초안이고, HANDOFF.md를 고치거나 지운 뒤 "인계서 확정"이라고 하면 그대로
 #   커밋한다고 말한다(BATON_HANDOFF_DRAFT, 기본 켬 — 소유자 결정 12-01, user_line). 확정 경로는 스킬이 맡는다(다시 쓰지 않고 검사 관문으로 커밋만).
-# 끄기: BATON_HANDOFF_CHECK=off(검사) · BATON_HANDOFF_NUDGE=off(파일 수 까닭의 제안·자동 쓰기 — 맥락 까닭은 BATON_SPLIT_NOTICE) · BATON_HANDOFF_AUTO=off(자동 쓰기 대신 제안)
+# 끄기: BATON_HANDOFF_CHECK=off(검사·읽을 때 남은 자리 한 줄) · BATON_HANDOFF_NUDGE=off(파일 수 까닭의 제안·자동 쓰기 — 맥락 까닭은 BATON_SPLIT_NOTICE) · BATON_HANDOFF_AUTO=off(자동 쓰기 대신 제안)
 #   · BATON_HANDOFF_DRAFT=off(자동 쓰기 뒤 한 줄과 주입 머리말의 초안 안내를 빼고 예전 문장 그대로)
 #   문턱: BATON_HANDOFF_NUDGE_FILES=3. 환경변수 또는 설정 파일(lib/config.py, /baton-setup이 사용자 세션 분포로 문턱을 제안해 쓴다)에서 읽는다.
 # Codex의 편집 도구(apply_patch)는 file_path를 주지 않아 여기서 안 잡힌다 — 스킬이 쓴 뒤 검사기를 직접 부른다.
@@ -141,11 +143,30 @@ def quiet_bash(data):
     return True
 
 
-# 훅으로 돌 때는 stdin을 먼저 읽고, Bash 빠른 길이면 아래 무거운 import 없이 끝낸다(main은 DATA를 받는다)
+def is_handoff(path):
+    """주입 훅이 읽고 검사기가 보는 인계서."""
+    return isinstance(path, str) and os.path.basename(path) == "HANDOFF.md"
+
+
+def tool_path(data):
+    """도구 입력의 file_path — 상대 경로면 cwd 기준으로 잇는다. 없으면 None."""
+    ti = data.get("tool_input")
+    path = ti.get("file_path") if isinstance(ti, dict) else None
+    if isinstance(path, str) and not os.path.isabs(path) and isinstance(data.get("cwd"), str):
+        path = os.path.join(data["cwd"], path)
+    return path
+
+
+def other_read(data):
+    """Read 빠른 길 — HANDOFF.md가 아닌 파일을 읽었으면 True. 설정·검사 모듈을 불러오지 않고 끝낸다(Read 뒤마다 돈다)."""
+    return data.get("tool_name") == "Read" and not is_handoff(tool_path(data))
+
+
+# 훅으로 돌 때는 stdin을 먼저 읽고, Bash·Read 빠른 길이면 아래 무거운 import 없이 끝낸다(main은 DATA를 받는다)
 if __name__ == "__main__":
     try:
         DATA = json.load(sys.stdin)
-        if not isinstance(DATA, dict) or quiet_bash(DATA):
+        if not isinstance(DATA, dict) or quiet_bash(DATA) or other_read(DATA):
             sys.exit(0)
     except Exception:
         sys.exit(0)
@@ -181,11 +202,6 @@ off = config.off
 
 
 NAMED = re.compile(r"(?i)handoff[_-].+\.md")  # 이름 붙은 인계서(HANDOFF_트랙.md). 주입·검사는 HANDOFF.md만 한다
-
-
-def is_handoff(path):
-    """주입 훅이 읽고 검사기가 보는 인계서."""
-    return isinstance(path, str) and os.path.basename(path) == "HANDOFF.md"
 
 
 def wrote_handoff(path):
@@ -255,16 +271,28 @@ def block_once(sid):
 
 
 def on_edit(data):
-    ti = data.get("tool_input")
-    path = ti.get("file_path") if isinstance(ti, dict) else None
+    path = tool_path(data)
     if not is_handoff(path):
         if wrote_handoff(path):  # 검사는 안 하지만 썼다는 것은 남긴다 — 제안 효과를 셀 때 빠지지 않게
             runlog.append({"ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "event": "handoff_write",
                            "session_id": data.get("session_id"), "named": True})
         return
-    if not os.path.isabs(path) and isinstance(data.get("cwd"), str):
-        path = os.path.join(data["cwd"], path)
     check_handoff(path, data, time.monotonic())
+
+
+def on_read(data):
+    """PostToolUse(Read) — 저장 검사가 보는 HANDOFF.md를 읽으면 상한까지 남은 자리 한 줄(handoff_check.room_line)을 붙인다.
+    쓰기 전에 남은 자리를 알면 넘긴 뒤 작은 편집으로 여러 번 깎지 않는다(126개 세션 실측 11-11~12-11: 인계서를 쓴 턴 474개에서 첫 쓰기 뒤
+    다시 쓴 것 965번, 그중 506번이 크기 알림이 난 턴 83개에 몰렸다 — 처음 넘친 양은 중앙값 143자)."""
+    path = tool_path(data)
+    if not is_handoff(path):
+        return
+    repo = repo_of(os.path.dirname(path))
+    if off("BATON_HANDOFF_CHECK", repo):
+        return
+    line = handoff_check.room_line(handoff_check.read(path), i18n.lang(repo))
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": "[baton] " + line}},
+                     ensure_ascii=False))
 
 
 def session_start(path, lines=50):
@@ -830,6 +858,10 @@ def auto_reason(files, cwd, lang, grown=None, draft=True):
     # 비용 주장은 사용자에게 쓸 한 줄(split.user_line)과 같은 규칙 — 자동 압축 창이 1M보다 작으면 그 판정(split.CLAIM_UNDER_AUTO_COMPACT)도 본다
     at = split.compact_at(grown[2]) if grown else None
     skill = os.path.join(PLUGIN, "skills", "baton", "SKILL.md")
+    try:
+        room = handoff_check.room_line(handoff_check.read(os.path.join(rules.repo_root(cwd), "HANDOFF.md")), lang)
+    except OSError:
+        room = handoff_check.room_line(None, lang)
     why = []
     if lang == "ko":
         if files:
@@ -844,7 +876,7 @@ def auto_reason(files, cwd, lang, grown=None, draft=True):
         return ("[baton] " + " ".join(why) + " "
                 f"지금 baton 인계서 스킬({skill}의 'When the Stop hook asks' 절)대로 저장소 루트의 HANDOFF.md를 쓰거나 갱신한다 — "
                 f"기억으로 새로 쓰지 말고 지금 HANDOFF.md에서 시작해 아직 참인 줄은 그대로 옮긴다. "
-                f"짧게 쓴다 — 저장하면 저장 검사가 문제와 마지막 커밋판에서 빠진 줄을 알려 준다. "
+                f"{room} 저장하면 저장 검사가 문제와 마지막 커밋판에서 빠진 줄을 알려 준다. "
                 f"승격 검토는 건너뛰고 커밋하지 않는다. " + ("/compact는 권하지 않는다. " if grown else "")
                 + f"그다음 사용자에게 이 한 줄만 쓰고 턴을 끝낸다: \"{line}\" "
                 + ("이 요청은 맥락 문턱마다 한 번만 나온다." if grown else "이 요청은 세션에 한 번만 나온다."))
@@ -860,7 +892,7 @@ def auto_reason(files, cwd, lang, grown=None, draft=True):
     return ("[baton] " + " ".join(why) + " "
             f"Write or update HANDOFF.md at the repo root now, following the baton handoff skill ({skill}, "
             f"section 'When the Stop hook asks'). Start from the current HANDOFF.md and carry forward every line that is still "
-            f"true; do not rewrite it from memory. Keep it short. When you save it, the save-time check reports problems "
+            f"true; do not rewrite it from memory. {room} When you save it, the save-time check reports problems "
             f"and lines dropped since the last committed version. "
             f"Skip the promotion review and do not commit. " + ("Do not suggest /compact. " if grown else "")
             + f"Then end your turn with exactly this one line to the user: \"{line}\" "
@@ -1010,6 +1042,8 @@ def main(data):
     try:
         if event in BASH_EVENTS and data.get("tool_name") == "Bash":
             on_bash(data)
+        elif event == "PostToolUse" and data.get("tool_name") == "Read":
+            on_read(data)
         elif event == "PostToolUse":
             on_edit(data)
         elif event == "Stop":
