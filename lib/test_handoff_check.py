@@ -816,24 +816,24 @@ class MustReadTest(unittest.TestCase):
         under = marked + "가" * (handoff_check.MAX_CHARS - 100 - extra - len(marked))  # 필독 줄까지 세어 100자 남김
         n = len(under.splitlines())
         self.assertEqual(handoff_check.room_line(under, "ko"),
-                         f"지금 HANDOFF.md는 {n}줄·8,600자(필독 줄 {extra}자 포함) — 상한 200줄·8,700자까지 100자·{200 - n}줄 남았다. "
-                         f"더할 만큼 낡은 줄을 지워 한 번에 저장한다.")
+                         f"지금 HANDOFF.md는 {n}줄·8,600자(필독 줄 {extra}자 포함) — 상한 200줄·8,700자까지 {200 - n}줄·100자 남았다. "
+                         f"고칠 때는 더할 만큼 낡은 줄을 지워 한 번에 저장한다.")
         self.assertEqual(handoff_check.room_line(under, "en"),
-                         f"HANDOFF.md is now {n} lines, 8,600 chars (including the {extra}-char must-read line) — 100 chars and "
-                         f"{200 - n} lines left before the 200-line, 8,700-char limit. Delete enough stale lines to fit what you "
-                         f"add, and save once.")
+                         f"HANDOFF.md is now {n} lines, 8,600 chars (including the {extra}-char must-read line) — {200 - n} lines and "
+                         f"100 chars left before the 200-line, 8,700-char limit. When you edit it, delete enough stale lines to fit "
+                         f"what you add, and save once.")
         full = under + "가" * 100
-        self.assertIn("0자·", handoff_check.room_line(full, "ko"))
+        self.assertIn("줄·0자 남았다", handoff_check.room_line(full, "ko"))
         self.assertEqual(handoff_check.size_problems(full, "ko"), [])  # 남은 자리 0이면 크기 문제도 없다
         self.assertEqual(len(handoff_check.size_problems(full + "가", "ko")), 1)
         self.assertEqual(handoff_check.room_line(full + "가", "ko"),
                          f"지금 HANDOFF.md는 {n}줄·8,701자(필독 줄 {extra}자 포함) — 상한 200줄·8,700자를 1자 넘었다. "
-                         f"작은 편집 여러 번이 아니라 한 번에(파일 전체를 Write 한 번으로) 줄여 저장한다.")
+                         f"고칠 때는 작은 편집 여러 번이 아니라 한 번에(파일 전체를 Write 한 번으로) 줄여 저장한다.")
         many = GOOD + "- 확인\n" * (201 - len(GOOD.splitlines()))
         self.assertIn("상한 200줄·8,700자를 1줄 넘었다.", handoff_check.room_line(many, "ko"))
-        self.assertIn("— 1 line over the 200-line, 8,700-char limit. Cut it in one edit (one Write of the whole file), not "
+        self.assertIn("— 1 line over the 200-line, 8,700-char limit. When you edit it, cut it in one edit (one Write of the whole file), not "
                       "several small edits.", handoff_check.room_line(many, "en"))
-        self.assertEqual(handoff_check.room_line(None, "ko"), "HANDOFF.md는 아직 없다 — 상한 200줄·8,700자 안에서 한 번에 쓴다.")
+        self.assertEqual(handoff_check.room_line(None, "ko"), "HANDOFF.md는 아직 없으니 새로 쓴다 — 상한 200줄·8,700자 안에서 한 번에.")
 
 
 class PluginRootTest(unittest.TestCase):

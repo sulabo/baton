@@ -283,14 +283,18 @@ def on_edit(data):
 def on_read(data):
     """PostToolUse(Read) — 저장 검사가 보는 HANDOFF.md를 읽으면 상한까지 남은 자리 한 줄(handoff_check.room_line)을 붙인다.
     쓰기 전에 남은 자리를 알면 넘긴 뒤 작은 편집으로 여러 번 깎지 않는다(만든 사람 세션 126개, 12-11 observer/research/handoff_rewrites.py:
-    크기 알림이 난 턴은 인계서를 쓴 턴의 약 17%인데 첫 쓰기 뒤 다시 쓴 것의 절반 넘게가 그 턴에서 나왔다)."""
+    크기 알림이 난 턴은 인계서를 쓴 턴의 약 17%인데 첫 쓰기 뒤 다시 쓴 것의 절반 넘게가 그 턴에서 나왔다 — PR #116).
+    남의 형식 HANDOFF.md(handoff_check.looks_ours가 아님)에는 아무 말도 하지 않는다 — Stop 자동 쓰기와 같은 기준(리뷰 11-23·12-11)."""
     path = tool_path(data)
     if not is_handoff(path):
         return
     repo = repo_of(os.path.dirname(path))
     if off("BATON_HANDOFF_CHECK", repo):
         return
-    line = handoff_check.room_line(handoff_check.read(path), i18n.lang(repo))
+    text = handoff_check.read(path)
+    if not handoff_check.looks_ours(text):
+        return
+    line = handoff_check.room_line(text, i18n.lang(repo))
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": "[baton] " + line}},
                      ensure_ascii=False))
 
@@ -451,13 +455,13 @@ def check_handoff(path, data, t0, text=None, bash=False):
         head = t("[baton] 이 Bash 호출 뒤 HANDOFF.md가 바뀌어 있었다. ", "[baton] HANDOFF.md had changed after this Bash call. ")
         lead = (head + t("인계서 검사 문제가 있다. 고친 뒤 다시 저장한다:\n- ", "It has handoff-check problems. Fix them and save again:\n- "),
                 head + t("검사 경고(막지 않음):\n- ", "Handoff-check warnings (not blocking):\n- "),
-                head + t("검사 통과({n}줄·{c}자).", "Check passed ({n} lines, {c} chars)."))
+                head + t("검사 통과({n}줄·{c}자{m}).", "Check passed ({n} lines, {c} chars{m})."))
     else:
         lead = (t("[baton] 방금 쓴 HANDOFF.md에 인계서 검사 문제가 있다. 고친 뒤 다시 저장한다:\n- ",
                   "[baton] The HANDOFF.md you just wrote has handoff-check problems. Fix them and save again:\n- "),
                 t("[baton] 방금 쓴 HANDOFF.md 검사 경고(막지 않음):\n- ",
                   "[baton] Handoff-check warnings for the HANDOFF.md you just wrote (not blocking):\n- "),
-                t("[baton] HANDOFF.md 검사 통과({n}줄·{c}자).", "[baton] HANDOFF.md check passed ({n} lines, {c} chars)."))
+                t("[baton] HANDOFF.md 검사 통과({n}줄·{c}자{m}).", "[baton] HANDOFF.md check passed ({n} lines, {c} chars{m})."))
     event = data.get("hook_event_name") if data.get("hook_event_name") in BASH_EVENTS else "PostToolUse"  # 출력은 받은 이벤트 이름으로
     rec = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "event": "handoff_check",
            "session_id": data.get("session_id"), "problems": len(problems), "warnings": len(warned)}
@@ -477,7 +481,8 @@ def check_handoff(path, data, t0, text=None, bash=False):
                          ensure_ascii=False))
     else:  # 통과도 한 줄로 알린다(머리 주석). 못 돈 검사가 있으면 통과라고 하지 않는다
         m = handoff_check.measure(text)  # 읽을 때의 남은 자리 한 줄과 같은 수로 센다
-        ctx = lead[2].format(n=m.lines, c=f"{m.chars:,}") if not partial else ""
+        must = t(f", 필독 줄 {m.must:,}자 포함", f", including the {m.must:,}-char must-read line") if m.must else ""
+        ctx = lead[2].format(n=m.lines, c=f"{m.chars:,}", m=must) if not partial else ""
         ctx = "\n".join(x for x in (ctx, note) if x)
         print(json.dumps({"hookSpecificOutput": {"hookEventName": event, "additionalContext": ctx}}, ensure_ascii=False))
 

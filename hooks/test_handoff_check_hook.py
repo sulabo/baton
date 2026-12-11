@@ -97,20 +97,21 @@ class HandoffCheckHookTest(unittest.TestCase):
         text = marked + "가" * (8700 - 100 - extra - len(marked))  # 필독 줄까지 세어 100자 남김
         n = len(text.splitlines())
         path = self.handoff(text)
-        want = (f"[baton] 지금 HANDOFF.md는 {n}줄·8,600자(필독 줄 {extra}자 포함) — 상한 200줄·8,700자까지 100자·{200 - n}줄 "
-                f"남았다. 더할 만큼 낡은 줄을 지워 한 번에 저장한다.")
+        want = (f"[baton] 지금 HANDOFF.md는 {n}줄·8,600자(필독 줄 {extra}자 포함) — 상한 200줄·8,700자까지 {200 - n}줄·100자 "
+                f"남았다. 고칠 때는 더할 만큼 낡은 줄을 지워 한 번에 저장한다.")
         self.assertEqual(self.passed(self.read(path)), want)
         self.assertEqual(self.passed(self.read("HANDOFF.md")), want)  # cwd 기준 상대 경로도 저장 검사와 같이 잇는다
         self.assertTrue(self.passed(self.read(path, extra_env={"BATON_LANG": "en"})).startswith(
-            f"[baton] HANDOFF.md is now {n} lines, 8,600 chars (including the {extra}-char must-read line) — 100 chars and "))
+            f"[baton] HANDOFF.md is now {n} lines, 8,600 chars (including the {extra}-char must-read line) — {200 - n} lines and 100 chars "))
         over = self.passed(self.read(self.handoff(text + "가" * 101)))
-        self.assertIn("— 상한 200줄·8,700자를 1자 넘었다. 작은 편집 여러 번이 아니라 한 번에(파일 전체를 Write 한 번으로) 줄여 저장한다.", over)
+        self.assertIn("— 상한 200줄·8,700자를 1자 넘었다. 고칠 때는 작은 편집 여러 번이 아니라 한 번에(파일 전체를 Write 한 번으로) 줄여 저장한다.", over)
         self.assertFalse(os.path.exists(self.log))  # 읽기는 저장 검사가 아니다 — 막지도, 검사 기록을 남기지도 않는다
         self.assertIsNone(self.read(path, extra_env={"BATON_HANDOFF_CHECK": "off"}))
         self.assertIsNone(self.read(os.path.join(self.root, "README.md")))
         self.assertIsNone(self.read(os.path.join(self.root, "HANDOFF_track.md")))  # 저장 검사도 HANDOFF.md만 본다
         self.assertIsNone(self.read(os.path.join(self.root, "missing", "HANDOFF.md")))  # 못 읽으면 아무 말 없이
-        self.assertEqual(self.passed(self.post(self.handoff(text))), f"[baton] HANDOFF.md 검사 통과({n}줄·8,600자).")  # 저장 뒤 통과 줄도 같은 수
+        self.assertEqual(self.passed(self.post(self.handoff(text))), f"[baton] HANDOFF.md 검사 통과({n}줄·8,600자, 필독 줄 {extra}자 포함).")  # 저장 뒤 통과 줄도 같은 수
+        self.assertIsNone(self.read(self.handoff("# Project notes\n## Goal\n- ship\n" + "- x\n" * 300)))  # 남의 형식은 Stop처럼 건드리지 않는다
 
     def test_read_fast_path_skips_heavy_modules(self):
         with open(os.path.join(HERE, "hooks.json"), encoding="utf-8") as f:
@@ -260,17 +261,17 @@ class HandoffCheckHookTest(unittest.TestCase):
         # "짧게 쓴다"만으로는 얼마나인지 몰라 넘친 뒤 여러 번 깎았다(126개 세션 실측 12-11) — 지금 파일의 남은 자리를 적는다
         self.write([edit("/r/a.py"), edit("/r/b.py"), edit("/r/c.py")])
         none = self.auto(sid="none")["reason"]
-        self.assertIn("기억으로 새로 쓰지 말고 지금 HANDOFF.md에서 시작해 아직 참인 줄은 그대로 옮긴다. HANDOFF.md는 아직 없다 — "
-                      "상한 200줄·8,700자 안에서 한 번에 쓴다. 저장하면 저장 검사가", none)
+        self.assertIn("기억으로 새로 쓰지 말고 지금 HANDOFF.md에서 시작해 아직 참인 줄은 그대로 옮긴다. HANDOFF.md는 아직 없으니 새로 쓴다 — "
+                      "상한 200줄·8,700자 안에서 한 번에. 저장하면 저장 검사가", none)
         self.assertNotIn("짧게 쓴다", none)
         self.handoff(GOOD)
         n, c = len(GOOD.splitlines()), len(GOOD)
-        self.assertIn(f"지금 HANDOFF.md는 {n}줄·{c:,}자 — 상한 200줄·8,700자까지 {8700 - c:,}자·{200 - n}줄 남았다. "
-                      f"더할 만큼 낡은 줄을 지워 한 번에 저장한다. 저장하면", self.auto(sid="ko")["reason"])
+        self.assertIn(f"지금 HANDOFF.md는 {n}줄·{c:,}자 — 상한 200줄·8,700자까지 {200 - n}줄·{8700 - c:,}자 남았다. "
+                      f"고칠 때는 더할 만큼 낡은 줄을 지워 한 번에 저장한다. 저장하면", self.auto(sid="ko")["reason"])
         en = self.auto(sid="en", extra_env={"BATON_LANG": "en"})["reason"]
-        self.assertIn(f"do not rewrite it from memory. HANDOFF.md is now {n} lines, {c:,} chars — {8700 - c:,} chars and "
-                      f"{200 - n} lines left before the 200-line, 8,700-char limit. Delete enough stale lines to fit what you add, "
-                      f"and save once. When you save it", en)
+        self.assertIn(f"do not rewrite it from memory. HANDOFF.md is now {n} lines, {c:,} chars — {200 - n} lines and "
+                      f"{8700 - c:,} chars left before the 200-line, 8,700-char limit. When you edit it, delete enough stale lines to fit "
+                      f"what you add, and save once. When you save it", en)
         self.assertNotIn("Keep it short", en)
 
     def test_auto_write_only_for_absent_or_baton_handoff(self):

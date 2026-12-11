@@ -210,7 +210,7 @@ def size_problems(text, lang=None, private_terms=()):
                      f"the next session)" + (f" — including the {m.must:,}-char must-read line" if m.must else "")
                      + f". Cut {over:,} more char{'' if over == 1 else 's'}"
                      + (f" — largest sections: {big}" if big else "")))
-    if out:  # 넘친 양은 대개 작은데 넘친 뒤 작은 편집으로 여러 번 깎았다(12-11 세션 기록, observer/research/handoff_rewrites.py)
+    if out:  # 넘친 양은 대개 작은데 넘친 뒤 작은 편집으로 여러 번 깎았다(12-11 세션 기록, observer/research/handoff_rewrites.py, PR #116)
         out[-1] += t(". 여러 번 나눠 고치지 말고 한 번에 줄인다", ". Cut it in one edit, not several")
     return out
 
@@ -235,19 +235,19 @@ def room_line(text, lang=None):
     t = tr(lang)
     cap = t(f"상한 {MAX_LINES}줄·{MAX_CHARS:,}자", f"the {MAX_LINES}-line, {MAX_CHARS:,}-char limit")
     if text is None:
-        return t(f"HANDOFF.md는 아직 없다 — {cap} 안에서 한 번에 쓴다.", f"There is no HANDOFF.md yet — write it in one go, within {cap}.")
+        return t(f"HANDOFF.md는 아직 없으니 새로 쓴다 — {cap} 안에서 한 번에.", f"There is no HANDOFF.md yet, so write a new one — in one go, within {cap}.")
     m = measure(text)
     now = t(f"지금 HANDOFF.md는 {m.lines:,}줄·{m.chars:,}자", f"HANDOFF.md is now {m.lines:,} lines, {m.chars:,} chars") \
         + (t(f"(필독 줄 {m.must:,}자 포함)", f" (including the {m.must:,}-char must-read line)") if m.must else "")
     chars = lambda k: t(f"{k:,}자", f"{k:,} char{'' if k == 1 else 's'}")
     lines = lambda k: t(f"{k:,}줄", f"{k:,} line{'' if k == 1 else 's'}")
-    over = [f(-room) for f, room in ((chars, m.char_room), (lines, m.line_room)) if room < 0]
+    over = [f(-room) for f, room in ((lines, m.line_room), (chars, m.char_room)) if room < 0]  # 상한 표기와 같은 줄·자 순서
     if over:
-        return t(f"{now} — {cap}를 {'·'.join(over)} 넘었다. 작은 편집 여러 번이 아니라 한 번에(파일 전체를 Write 한 번으로) 줄여 저장한다.",
-                 f"{now} — {' and '.join(over)} over {cap}. Cut it in one edit (one Write of the whole file), not several small edits.")
-    return t(f"{now} — {cap}까지 {chars(m.char_room)}·{lines(m.line_room)} 남았다. 더할 만큼 낡은 줄을 지워 한 번에 저장한다.",
-             f"{now} — {chars(m.char_room)} and {lines(m.line_room)} left before {cap}. Delete enough stale lines to fit what "
-             f"you add, and save once.")
+        return t(f"{now} — {cap}를 {'·'.join(over)} 넘었다. 고칠 때는 작은 편집 여러 번이 아니라 한 번에(파일 전체를 Write 한 번으로) 줄여 저장한다.",
+                 f"{now} — {' and '.join(over)} over {cap}. When you edit it, cut it in one edit (one Write of the whole file), not several small edits.")
+    return t(f"{now} — {cap}까지 {lines(m.line_room)}·{chars(m.char_room)} 남았다. 고칠 때는 더할 만큼 낡은 줄을 지워 한 번에 저장한다.",
+             f"{now} — {lines(m.line_room)} and {chars(m.char_room)} left before {cap}. When you edit it, delete enough stale lines "
+             f"to fit what you add, and save once.")
 
 
 def biggest_sections(text, private_terms=(), lang=None, n=2, lines=False):
