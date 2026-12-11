@@ -282,8 +282,8 @@ def on_edit(data):
 
 def on_read(data):
     """PostToolUse(Read) — 저장 검사가 보는 HANDOFF.md를 읽으면 상한까지 남은 자리 한 줄(handoff_check.room_line)을 붙인다.
-    쓰기 전에 남은 자리를 알면 넘긴 뒤 작은 편집으로 여러 번 깎지 않는다(126개 세션 실측 11-11~12-11: 인계서를 쓴 턴 474개에서 첫 쓰기 뒤
-    다시 쓴 것 965번, 그중 506번이 크기 알림이 난 턴 83개에 몰렸다 — 처음 넘친 양은 중앙값 143자)."""
+    쓰기 전에 남은 자리를 알면 넘긴 뒤 작은 편집으로 여러 번 깎지 않는다(만든 사람 세션 126개, 12-11 observer/research/handoff_rewrites.py:
+    크기 알림이 난 턴은 인계서를 쓴 턴의 약 17%인데 첫 쓰기 뒤 다시 쓴 것의 절반 넘게가 그 턴에서 나왔다)."""
     path = tool_path(data)
     if not is_handoff(path):
         return
@@ -476,7 +476,8 @@ def check_handoff(path, data, t0, text=None, bash=False):
         print(json.dumps({"hookSpecificOutput": {"hookEventName": event, "additionalContext": capped(ctx, t)}},
                          ensure_ascii=False))
     else:  # 통과도 한 줄로 알린다(머리 주석). 못 돈 검사가 있으면 통과라고 하지 않는다
-        ctx = lead[2].format(n=len(text.splitlines()), c=f"{len(text):,}") if not partial else ""
+        m = handoff_check.measure(text)  # 읽을 때의 남은 자리 한 줄과 같은 수로 센다
+        ctx = lead[2].format(n=m.lines, c=f"{m.chars:,}") if not partial else ""
         ctx = "\n".join(x for x in (ctx, note) if x)
         print(json.dumps({"hookSpecificOutput": {"hookEventName": event, "additionalContext": ctx}}, ensure_ascii=False))
 

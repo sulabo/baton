@@ -110,6 +110,7 @@ class HandoffCheckHookTest(unittest.TestCase):
         self.assertIsNone(self.read(os.path.join(self.root, "README.md")))
         self.assertIsNone(self.read(os.path.join(self.root, "HANDOFF_track.md")))  # 저장 검사도 HANDOFF.md만 본다
         self.assertIsNone(self.read(os.path.join(self.root, "missing", "HANDOFF.md")))  # 못 읽으면 아무 말 없이
+        self.assertEqual(self.passed(self.post(self.handoff(text))), f"[baton] HANDOFF.md 검사 통과({n}줄·8,600자).")  # 저장 뒤 통과 줄도 같은 수
 
     def test_read_fast_path_skips_heavy_modules(self):
         with open(os.path.join(HERE, "hooks.json"), encoding="utf-8") as f:

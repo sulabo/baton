@@ -210,7 +210,7 @@ def size_problems(text, lang=None, private_terms=()):
                      f"the next session)" + (f" — including the {m.must:,}-char must-read line" if m.must else "")
                      + f". Cut {over:,} more char{'' if over == 1 else 's'}"
                      + (f" — largest sections: {big}" if big else "")))
-    if out:  # 126개 세션 실측(11-11~12-11): 처음 넘친 양은 중앙값 143자인데, 넘친 뒤 작은 편집으로 중앙값 4번 더 고쳤다
+    if out:  # 넘친 양은 대개 작은데 넘친 뒤 작은 편집으로 여러 번 깎았다(12-11 세션 기록, observer/research/handoff_rewrites.py)
         out[-1] += t(". 여러 번 나눠 고치지 말고 한 번에 줄인다", ". Cut it in one edit, not several")
     return out
 
