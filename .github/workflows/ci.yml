@@ -78,9 +78,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0 # lineshift diffs from each note's last commit; a shallow clone makes every note "skipped" and fails
+          fetch-depth: 0 # lineshift diffs from each note's last commit; on a shallow clone it stops instead of counting
       - name: No path:line reference in concepts/ left to move
-        run: python3 lib/lineshift.py concepts --check
+        env:
+          # PRs only: a check stamp on a commit only the branch has is gone after the squash merge
+          BASE_REF: ${{ github.base_ref }}
+        run: python3 lib/lineshift.py concepts --check ${BASE_REF:+--base "origin/$BASE_REF"}
 
   shellcheck:
     runs-on: ubuntu-latest

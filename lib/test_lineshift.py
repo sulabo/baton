@@ -228,10 +228,18 @@ class PlanTest(RepoCase):
         report, writes, count = self.plan()                           # 커밋 뒤에는 할 일이 없다
         self.assertEqual((writes, count["그대로"]), ({}, 1))
 
-    def test_stamp_outside_history_is_skipped(self):
-        self.write("concepts/src/세이브.md", note("0000000", self.BODY)); self.commit("bad stamp")
-        report, writes, count = self.plan()
-        self.assertEqual((writes, count["건너뜀"]), ({}, 1))
+    def test_lines_move_without_a_stamp_or_with_one_outside_history(self):
+        # 줄 기준은 노트의 마지막 커밋이다. 새 개념(확인=미상)이나 스쿼시로 사라진 도장이어도 줄은 옮기고, 도장 이후 안내만 뺀다.
+        # 전에는 건너뜀이라 --check가 main에서 빨갛게 됐다(가지에서 --checked로 찍은 도장이 스쿼시 머지 뒤 사라짐)
+        for stamp in ("0000000", ""):
+            self.write("concepts/src/세이브.md", note(stamp, self.BODY)); self.commit("stamp %r" % stamp)
+            self.write("docs/g.md", "새 줄\n" + self.read("docs/g.md")); self.commit("doc")
+            report, writes, count = self.plan()
+            self.assertEqual(count["건너뜀"], 0, report)
+            self.assertIn("`docs/g.md:3`", writes["src/세이브.md"])
+            self.assertIn('checked_commit: "%s"' % stamp, writes["src/세이브.md"])   # 도장은 그대로
+            self.assertIn("도장이 없거나 이력 밖이라 도장 이후 안내는 뺐다", report[0])
+            self.write("docs/g.md", "g1\ng2\ng3\ng4\ng5\n"); self.commit("undo")
 
     def test_note_folder_with_glob_characters_reads_only_that_note(self):
         # 리뷰 7(재현 안 됨): 폴더 이름 `[id]`가 git pathspec 글롭으로 읽힐 수 있어 `:(literal)`로 넘긴다.
@@ -282,16 +290,54 @@ class CliTest(RepoCase):
         self.assertIn("lineshift.py %s --write" % os.path.join(self.root, "concepts"), out)
         self.assertEqual(self.read(), before)
 
-    def test_check_fails_when_it_could_not_count(self):
-        # 얕은 checkout이면 도장이 이력 밖이라 모두 건너뜀 — 통과로 두면 게이트가 빈 껍데기가 된다
-        self.write("concepts/src/세이브.md", note("abcdef0", self.BODY)); self.commit("lost stamp")
+    def test_shallow_clone_stops_instead_of_counting_zero(self):
+        # 얕은 clone에서는 노트의 마지막 커밋이 잘린 끝이라 옮길 것이 0으로 보인다 — 통과로 두면 게이트가 빈 껍데기가 된다
+        self.write("docs/g.md", "새 줄\ng1\ng2\ng3\ng4\ng5\n"); self.commit("doc")
+        shallow = os.path.join(self.root, "shallow")
+        subprocess.run(["git", "clone", "-q", "--depth", "1", "file://" + self.root, shallow], check=True, capture_output=True)
+        with self.assertRaises(SystemExit) as e:
+            lineshift.main([os.path.join(shallow, "concepts"), "--check"])
+        self.assertIn("얕은 clone", str(e.exception))
+
+    def test_check_fails_while_a_marked_reference_is_left_for_a_person(self):
+        # 표시가 붙어 커밋된 참조는 고쳐 쓸 것이 없다(writes 0) — 그래도 사람이 고칠 때까지 실패한다
+        self.write("docs/g.md", "g1\ng2 고침\ng3\ng4\ng5\n"); self.commit("doc")
+        self.cli("--write"); self.commit("mark")
+        report, writes, count = self.plan()
+        self.assertEqual((writes, count["사람 몫"]), ({}, 1))
         code, out = self.cli("--check")
         self.assertEqual(code, 1)
-        self.assertIn("건너뜀 1", out)
+        self.assertIn("표시(--write가 붙인다)를 맞는 줄로 고치고 지운다", out)
+        self.assertNotIn("--write 뒤", out)   # 고칠 길만 말한다
 
-    def test_check_does_not_combine_with_write(self):
-        with self.assertRaises(SystemExit):
-            lineshift.main([os.path.join(self.root, "concepts"), "--check", "--write"])
+    def test_check_fails_on_uncommitted_changes_with_that_fix(self):
+        self.write("docs/g.md", "새 줄\ng1\ng2\ng3\ng4\ng5\n")
+        code, out = self.cli("--check")
+        self.assertEqual(code, 1)
+        self.assertIn("커밋 안 된 수정이 있어 못 셌다 → 커밋한 뒤 다시 돌린다", out)
+
+    def test_check_with_base_fails_on_a_stamp_only_this_branch_has(self):
+        # 가지에서 --checked로 찍은 도장은 스쿼시 머지 뒤 사라진다 — PR CI에서 미리 막는다
+        main = git(self.root, "rev-parse", "HEAD")
+        self.write("src/a.py", "a0\na1\na2\na3\na4\na5\n"); self.commit("feature")
+        self.cli("--write", "--checked", "1"); self.commit("recheck")
+        code, out = self.cli("--check", "--base", main)
+        self.assertEqual(code, 1)
+        self.assertIn("가지 도장 1", out)
+        code, out = self.cli("--check")   # 기준을 안 주면(main에 들어간 뒤) 도장이 가지 것인지 모른다
+        self.assertEqual(code, 0, out)
+        code, out = self.cli("--check", "--base", "HEAD")
+        self.assertEqual(code, 0, out)
+
+    def test_check_does_not_combine_with_write_or_checked_and_base_needs_check(self):
+        d = os.path.join(self.root, "concepts")
+        for args in (["--check", "--write"], ["--check", "--checked", "1"], ["--base", "HEAD"], ["--check", "--base"]):
+            with self.assertRaises(SystemExit, msg=args) as e:
+                lineshift.main([d] + args)
+            self.assertIn("lineshift.py <노트 폴더>", str(e.exception.code), args)
+        with self.assertRaises(SystemExit) as e:
+            lineshift.main([d, "--check", "--base", "nope"])
+        self.assertIn("--base 커밋을 못 찾았다", str(e.exception))
 
     def test_write_rebuilds_the_map_next_to_the_vault(self):
         self.write("concepts/_색인.md", "# 지도\n\n%s\n\n%s\n" % (notes.MARK_TABLE, notes.MARK_SECTIONS))

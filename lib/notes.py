@@ -548,35 +548,85 @@ def read_dir(root):
 
 
 def rebuild(vault):
-    """노트에서 볼트 옆 CONCEPTS.md를 다시 만들어 쓴다 → (결과, 지도 경로). 결과: same · written · kept · none(지도가 없다).
-    kept = 지도가 마지막 커밋판도 이 함수가 마지막에 쓴 판도 아니다 — 노트로 다시 못 만드는 손 수정을 지우지 않으려고 안 쓴다.
-    훅(hooks/concept-build.py)과 lineshift.py --write가 함께 쓴다. 노트가 깨져 못 만들면 ValueError."""
-    import hashlib, subprocess, runlog
+    """노트에서 볼트 옆 CONCEPTS.md를 다시 만들어 쓴다 → (결과, 지도 경로, 지운 줄). 훅(hooks/concept-build.py)과
+    lineshift.py --write가 함께 쓴다. 노트가 깨져 못 만들면 ValueError.
+      none · same · written     지도가 없다 · 노트와 같다 · 다시 썼다
+      edited                    지도가 마지막 커밋판과 다르고 이 함수가 쓴 판도 아니다 — 커밋 안 된 손 수정을 지우지 않는다
+      untracked                 커밋판이 없다(git 밖이거나 추적 안 됨) — 되돌릴 판이 없으니 쓰지 않는다
+      link                      지도가 링크다 — 가리키는 파일(저장소 밖일 수 있다)을 고쳐 쓰지 않는다
+    커밋판은 덮어쓴다(git에 남는다). 그 판에 HEAD의 노트로는 안 나오는 줄(커밋된 손 수정)이 있었으면 '지운 줄'로 돌려준다.
+    병렬 훅: 쓸 판의 해시를 표지에 먼저 덧붙이고 임시 파일+os.replace로 쓴다. 그 사이 노트가 또 바뀌었으면 다시 만든다 —
+    늦게 끝난 쪽이 옛 노트로 만든 지도를 남기지 않게."""
+    import hashlib, shutil, subprocess, tempfile, runlog
     path = os.path.join(os.path.dirname(os.path.abspath(vault)), "CONCEPTS.md")
+    if os.path.islink(path):
+        return "link", path, []
     if not os.path.isfile(path):
-        return "none", path
-    built = to_concepts_md(read_dir(vault))
-    with open(path, encoding="utf-8", newline="") as fh:
-        cur = fh.read()
-    if cur == built:
-        return "same", path
+        return "none", path, []
     digest = lambda s: hashlib.sha256(s.encode("utf-8")).hexdigest()
     mark = os.path.join(runlog.cache_dir(), "concept-build", digest(os.path.realpath(path))[:16])
+    result, dropped = "same", []
+    for _ in range(3):
+        built = to_concepts_md(read_dir(vault))
+        with open(path, encoding="utf-8", newline="") as fh:
+            cur = fh.read()
+        if cur == built:
+            break
+        try:
+            with open(mark, encoding="utf-8") as fh:
+                ours = digest(cur) in fh.read().split()
+        except OSError:
+            ours = False
+        if not ours:
+            r = subprocess.run(["git", "-C", os.path.dirname(path), "show", "HEAD:./CONCEPTS.md"], capture_output=True, timeout=5)
+            if r.returncode != 0:
+                return "untracked", path, []
+            if r.stdout != cur.encode("utf-8"):
+                return "edited", path, []
+            dropped = committed_extra(vault, cur)
+        os.makedirs(os.path.dirname(mark), mode=0o700, exist_ok=True)
+        if os.path.isfile(mark) and os.path.getsize(mark) > 4096:   # 쓴 판 해시가 쌓인다 — 최근 것만 남긴다
+            with open(mark, encoding="utf-8") as fh:
+                keep = fh.read().split()[-16:]
+            with open(mark, "w", encoding="utf-8") as fh:
+                fh.write("".join(d + "\n" for d in keep))
+        with open(mark, "a", encoding="utf-8") as fh:   # 덧붙이기 — 병렬 훅이 서로의 표지를 지우지 않는다
+            fh.write(digest(built) + "\n")
+        fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".CONCEPTS.md.")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
+                fh.write(built)
+            shutil.copymode(path, tmp)
+            os.replace(tmp, path)
+        except BaseException:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+            raise
+        result = "written"
+    return result, path, dropped
+
+
+def committed_extra(vault, committed):
+    """커밋된 지도의 줄 가운데 HEAD에 커밋된 노트로 만든 지도에는 없는 것(커밋된 손 수정). 못 읽으면 []."""
+    import subprocess
     try:
-        with open(mark, encoding="utf-8") as fh:
-            ours = fh.read().strip() == digest(cur)
-    except OSError:
-        ours = False
-    if not ours:
-        r = subprocess.run(["git", "-C", os.path.dirname(path), "show", "HEAD:./CONCEPTS.md"], capture_output=True, timeout=5)
-        if r.returncode != 0 or r.stdout != cur.encode("utf-8"):
-            return "kept", path
-    with open(path, "w", encoding="utf-8", newline="") as fh:
-        fh.write(built)
-    os.makedirs(os.path.dirname(mark), mode=0o700, exist_ok=True)
-    with open(mark, "w", encoding="utf-8") as fh:
-        fh.write(digest(built))
-    return "written", path
+        r = subprocess.run(["git", "-C", vault, "ls-tree", "-r", "-z", "--name-only", "HEAD"], capture_output=True, timeout=5)
+        names = [n for n in r.stdout.decode("utf-8").split("\0")
+                 if n.endswith(".md") and not any(p.startswith(".") for p in n.split("/")[:-1])]   # read_dir와 같은 거름
+        if r.returncode != 0 or not names:
+            return []
+        b = subprocess.run(["git", "-C", vault, "cat-file", "--batch"], capture_output=True, timeout=5,
+                           input="".join("HEAD:./%s\n" % n for n in names).encode("utf-8"))
+        old, data, i = {}, b.stdout, 0
+        for n in names:
+            j = data.index(b"\n", i)
+            size = int(data[i:j].split()[2])
+            old[nfc(n)] = data[j + 1:j + 1 + size].decode("utf-8")
+            i = j + 2 + size
+        made = set(to_concepts_md(old).split("\n"))
+    except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+        return []
+    return [l for l in committed.split("\n") if l.strip() and l not in made]
 
 
 def main(argv):
