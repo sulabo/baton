@@ -106,10 +106,23 @@ class ConceptBuildHookTest(HookCase):
         self.edit_note("- **정해진 것**: a", "- **정해진 것**: a2")
         out = self.run_hook(NOTE)
         self.assertTrue(out.startswith("[baton] CONCEPTS.md에 노트에 없는 커밋 안 된 수정이 있어(지우지 않게) 다시 만들지 않았다."), out)
-        self.assertIn("notes.py build concepts > CONCEPTS.md.new && mv CONCEPTS.md.new CONCEPTS.md", out)
+        self.assertIn("notes.py rebuild concepts", out)
         self.assertIn("손으로 고친 머리말", self.get("CONCEPTS.md"))
         self.put("CONCEPTS.md", self.get("CONCEPTS.md").replace("> 손으로 고친 머리말", "> 머리말").replace("a\n", "a2\n"))
         self.assertEqual(self.run_hook("CONCEPTS.md"), "")   # 노트와 같은 판이면 잃을 것이 없다
+
+    def test_command_in_the_notice_rebuilds_and_later_edits_rebuild_again(self):
+        # 알림의 명령을 그대로 돌리면 지도가 노트와 같아지고, 그 뒤 노트 수정은 커밋 전에도 훅이 다시 만든다
+        self.put("CONCEPTS.md", MAP.replace("> 머리말", "> 손으로 고친 머리말"))
+        self.edit_note("- **정해진 것**: a", "- **정해진 것**: a2")
+        out = self.run_hook(NOTE)
+        cmd = out.split("다시 만들려면: ", 1)[1].split("\n")[0]
+        subprocess.run(cmd, shell=True, cwd=self.root, check=True, capture_output=True,
+                       env=dict(os.environ, XDG_CACHE_HOME=os.path.join(self.tmp.name, ".cache")))
+        self.assertEqual(self.get("CONCEPTS.md"), notes.to_concepts_md(notes.read_dir(os.path.join(self.root, "concepts"))))
+        self.edit_note("- **정해진 것**: a2", "- **정해진 것**: a3")
+        self.assertIn("다시 만들었다", self.run_hook(NOTE))
+        self.assertIn("정해진 것**: a3", self.get("CONCEPTS.md"))
 
     def test_committed_hand_edit_is_overwritten_and_reported(self):
         # 커밋판은 덮어쓴다(git에 남는다) — 다만 노트로는 안 나오는 줄이 있었다고 알린다

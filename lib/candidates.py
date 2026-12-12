@@ -56,7 +56,7 @@ MSG = {
                       "읽는 쪽이 어느 줄을 쓸지 어긋나므로 사람이 먼저 하나로 정리한다",
         "dup_alias": "개념 {num}에 이미 별칭 '{phrase}'가 있다", "no_cand": "캐시에 후보 {cid}가 없다 — scan을 먼저 돌린다",
         "promoted": "바꾼 메타 줄:\n", "dismissed": "버림: {label} — 다음 scan부터 안 낸다",
-        "stale_map": "{rel}이 노트({vault})로 만든 것과 다르다 — 손으로 고친 부분을 노트로 옮기고 notes.py build로 다시 만든 뒤 한다",
+        "stale_map": "{rel}이 노트({vault})로 만든 것과 다르다 — 손으로 고친 부분을 노트로 옮기고 notes.py rebuild로 다시 만든 뒤 한다",
         "no_note": "{vault}에 no가 {num}인 노트가 없다", "note_check": "별칭을 넣으면 노트 검사에 걸린다: {p}",
     },
     "en": {
@@ -96,7 +96,7 @@ MSG = {
         "dup_alias": "Concept {num} already has the alias '{phrase}'", "no_cand": "No candidate {cid} in the cache — run scan first",
         "promoted": "Changed metadata line:\n", "dismissed": "Dismissed: {label} — later scans won't show it",
         "stale_map": "{rel} differs from what the notes ({vault}) build — move hand edits into the notes, rebuild with"
-                     " notes.py build, then try again",
+                     " notes.py rebuild, then try again",
         "no_note": "No note in {vault} has no: {num}", "note_check": "The alias would fail the notes check: {p}",
     },
 }

@@ -306,7 +306,7 @@ def main(argv):
             built, _, dropped = notes.rebuild(folder)
         except ValueError as e:
             built = "노트에서 못 만들었다: %s" % e
-        cmd = "python3 lib/notes.py build %s > CONCEPTS.md.new && mv CONCEPTS.md.new CONCEPTS.md" % name
+        cmd = "python3 lib/notes.py rebuild %s" % name
         print("노트 %d개를 고쳐 썼다 · %s" % (len(writes), {
             "written": "CONCEPTS.md도 노트에서 다시 만들었다. 노트와 지도를 커밋한다.",
             "same": "CONCEPTS.md는 그대로다. 노트를 커밋한다.",

@@ -395,7 +395,7 @@ baton은 메시지를 한국어나 영어로 냅니다. 이 설정은 메시지�
   - 다시 만들지 않는 때가 셋 있고, 그때는 까닭과 직접 만드는 명령을 알립니다. `CONCEPTS.md`에 노트에 없는 커밋 안 된 수정이 있을 때, `CONCEPTS.md`가 git에 커밋돼 있지 않을 때, `CONCEPTS.md`가 링크일 때입니다.
   - 커밋된 `CONCEPTS.md`는 덮어씁니다. 그 판은 git에 남습니다. 커밋된 판에 노트로는 안 나오는 줄이 있었으면 몇 줄인지와 되찾는 명령을 알립니다.
   - AI가 `CONCEPTS.md`를 직접 고치면 다시 만들 때 사라진다고 알립니다.
-- 훅이 보지 못하는 편집도 있습니다. 옵시디언에서 고친 노트, Codex에서 고친 노트, 셸 명령(`rm`·`mv`)으로 지우거나 옮긴 노트입니다. 그때는 지도를 직접 다시 만듭니다: `python3 lib/notes.py build concepts > CONCEPTS.md.new && mv CONCEPTS.md.new CONCEPTS.md`. 검사는 `python3 lib/notes.py check concepts`입니다(경로는 플러그인 폴더 기준).
+- 훅이 보지 못하는 편집도 있습니다. 옵시디언에서 고친 노트, Codex에서 고친 노트, 셸 명령(`rm`·`mv`)으로 지우거나 옮긴 노트입니다. 그때는 지도를 직접 다시 만듭니다: `python3 lib/notes.py rebuild concepts`. 손 수정이 있어도 덮어쓰고, 그 뒤 노트를 고쳐도 훅이 이어서 다시 만듭니다. 검사는 `python3 lib/notes.py check concepts`입니다(경로는 플러그인 폴더 기준).
 - 노트는 코드를 `경로:줄`로 가리킵니다. 줄이 밀리면 `python3 lib/lineshift.py concepts --write`가 git 기록을 따라 참조를 옮기고 지도도 다시 만듭니다. 가리킨 줄 자체가 바뀐 참조에는 ` (줄 확인 필요)` 표시가 붙어, 사람이 고칩니다. 확인 도장은 옮기지 않습니다. 줄 번호는 노트를 마지막으로 고친 커밋을 기준으로 세므로, 도장이 없는 새 개념이나 스쿼시 머지로 도장 커밋이 사라진 노트도 줄은 옮깁니다. `--check`는 옮길 것이 남아 있으면 1로 끝나고, 얕은 clone에서는 셀 수 없다며 멈춥니다. 이 저장소의 CI가 PR마다 돌리고, PR에서는 `--base`로 도장이 그 가지에만 있는 커밋인지도 봅니다. 그런 도장은 스쿼시 머지 뒤 사라집니다.
 
 **시작하기.** 이미 있는 지도를 노트로 옮깁니다: `python3 lib/notes.py export CONCEPTS.md concepts`. 노트에서 다시 만든 지도가 원본과 한 글자라도 다르면 아무것도 쓰지 않습니다. 그때는 `python3 lib/notes.py normalize CONCEPTS.md`의 출력을 원본과 비교해 옮긴 뒤 다시 실행합니다. 지금은 한국어 지도만 노트로 옮길 수 있습니다.

@@ -63,7 +63,7 @@ def main():
     ko = concepts.lang_of(None) == "ko"
     t = lambda k, e: k if ko else e
     q = shlex.quote
-    build = "python3 %s build %s > %s && mv %s %s" % (q(os.path.join(LIB, "notes.py")), q(vrel), q(rel + ".new"), q(rel + ".new"), q(rel))
+    build = "python3 %s rebuild %s" % (q(os.path.join(LIB, "notes.py")), q(vrel))   # 손 build와 달리 표지에 남아 다음 수정도 훅이 다시 만든다
     if direct:
         with open(path, encoding="utf-8", newline="") as fh:
             if fh.read() == notes.to_concepts_md(notes.read_dir(vault)):
