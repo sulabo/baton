@@ -26,6 +26,9 @@ SWITCH_KEYS = ("BATON_SPLIT_NOTICE", "BATON_HANDOFF_INJECT", "BATON_HANDOFF_POIN
                "BATON_HANDOFF_CHECK", "BATON_HANDOFF_NUDGE", "BATON_HANDOFF_AUTO", "BATON_HANDOFF_DRAFT", "BATON_OBSERVE", "BATON_DRIFT_NOTICE", "BATON_CONCEPT_BUILD")
 SWITCH_VALUES = ("on", "off", "1", "0", "true", "false", "yes", "no")  # 훅의 on()/off()가 알아듣는 값
 MAX_BYTES = 1024 * 1024
+# 정찰 알림(hooks/scout-hint.py): 끄기 스위치와 두 문턱
+SCALAR_KEYS += ("BATON_SCOUT_HINT", "BATON_SCOUT_TOKENS", "BATON_SCOUT_STREAK")
+SWITCH_KEYS += ("BATON_SCOUT_HINT",)
 # 상태 줄 맥락 게이지(lib/gauge.py)의 끄기. 상태 줄은 git을 부르지 않으려고(저장소 절 키가 git을 부른다) 전역 절만 읽는다
 SCALAR_KEYS += ("BATON_GAUGE",)
 SWITCH_KEYS += ("BATON_GAUGE",)
@@ -95,8 +98,11 @@ def invalid(key, value, lang=None):
         if not all(x.strip().isdecimal() and int(x) >= 1000 for x in v.split(",")):
             why = ("쉼표로 나눈 1000 이상 정수여야 한다(예: 250000,450000)",
                    "must be whole numbers of 1000 or more, separated by commas (for example 250000,450000)")
-    elif key == "BATON_HANDOFF_NUDGE_FILES":
-        if not (v.isdigit() and int(v) >= 1):
+    elif key == "BATON_SCOUT_TOKENS":
+        if not (v.isdecimal() and int(v) >= 1000):
+            why = ("1000 이상 정수여야 한다(예: 200000)", "must be a whole number of 1000 or more (for example 200000)")
+    elif key in ("BATON_HANDOFF_NUDGE_FILES", "BATON_SCOUT_STREAK"):
+        if not (v.isdecimal() and int(v) >= 1):
             why = ("1 이상 정수여야 한다", "must be a whole number of 1 or more")
     elif key in SWITCH_KEYS:
         if v.lower() not in SWITCH_VALUES:

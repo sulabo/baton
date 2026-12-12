@@ -944,8 +944,12 @@ class BashHandoffCheckTest(unittest.TestCase):
             claude = json.load(f)
         with open(os.path.join(HERE, "hooks.codex.json"), encoding="utf-8") as f:
             codex = json.load(f)
-        want = dict(claude, hooks={k: v for k, v in claude["hooks"].items() if k in codex_events})
+        # Claude Code 기록 형식만 읽는 훅은 Codex에 등록하지 않는다(Codex에서는 울릴 수 없고 호출마다 헛돈다 — 리뷰 12-12)
+        claude_only = ("scout-hint.py",)
+        keep = lambda es: [e for e in es if not any(x in h["command"] for h in e["hooks"] for x in claude_only)]
+        want = dict(claude, hooks={k: keep(v) for k, v in claude["hooks"].items() if k in codex_events})
         self.assertEqual(codex, want)
+        self.assertTrue(any("scout-hint.py" in h["command"] for e in claude["hooks"]["PostToolUse"] for h in e["hooks"]))
         self.assertIn("PostToolUseFailure", claude["hooks"])
         with open(os.path.join(HERE, "..", ".codex-plugin", "plugin.json"), encoding="utf-8") as f:
             self.assertEqual(json.load(f)["hooks"], "./hooks/hooks.codex.json")
@@ -1004,9 +1008,14 @@ class BashHandoffCheckTest(unittest.TestCase):
         self.assertTrue(os.path.exists(own))  # 다른 창의 Stop — 당겨 둔 시각이라 남는다
         self.assertTrue(os.path.exists(files["s1.json"]))
 
-    def test_old_gauge_state_is_pruned_at_stop(self):
-        # 상태 줄 게이지(lib/gauge.py)의 첫 호출 맥락 gauge/<sid>/first도 같은 규칙 — 30일 넘게 안 건드린 대화 것만 지운다
-        base = os.path.join(self.root, "cache", "baton", "gauge")
+    def test_old_gauge_and_scout_state_is_pruned_at_stop(self):
+        # 상태 줄 게이지(lib/gauge.py)의 gauge/<sid>/first와 정찰 알림 표지(hooks/scout-hint.py)의 scout/<sid>/도 같은 규칙 —
+        # 30일 넘게 안 건드린 대화 것만 지운다
+        for kind in ("gauge", "scout"):
+            self.prune_kind(kind)
+
+    def prune_kind(self, kind):
+        base = os.path.join(self.root, "cache", "baton", kind)
         dirs = {n: os.path.join(base, n) for n in ("old-sid", "new-sid", "s1")}
         for d in dirs.values():
             os.makedirs(d)
