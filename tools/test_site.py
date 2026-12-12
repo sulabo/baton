@@ -228,8 +228,12 @@ class ResearchPagesTest(unittest.TestCase):
                 self.assertIn("<loc>%s%sresearch/%s/</loc>" % (BASE, pre, d), sitemap)
             self.assertIn("%sresearch/%s/" % (BASE, d), llms)
         self.assertIn("%sko/research/" % BASE, llms)
-        self.assertEqual(read("index.html").count('href="research/"'), 2)  # 메뉴와 푸터
-        self.assertEqual(read("ko", "index.html").count('href="research/"'), 2)  # 한국어 홈은 한국어 연구로
+        self.assertEqual(read("index.html").count('href="research/"'), 3)  # 메뉴·푸터·비용 절 각주
+        self.assertEqual(read("ko", "index.html").count('href="research/"'), 3)  # 한국어 홈은 한국어 연구로
+        # 2026-12-13: 홈의 숫자는 그 숫자를 낸 보고서로 바로 간다(비용 그래프·약 15% → long-session-cost, 42개 중 41개 → handoff-start).
+        for home in (read("index.html"), read("ko", "index.html")):
+            self.assertEqual(home.count('href="research/long-session-cost/"'), 2)
+            self.assertEqual(home.count('href="research/handoff-start/"'), 1)
         self.assertNotIn("../research/", read("ko", "index.html"))
 
     def test_hub_tabs_point_at_their_panels_and_reading_entries_at_real_anchors(self):
