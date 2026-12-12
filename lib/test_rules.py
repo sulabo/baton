@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """북극성 길 단계 1: 규칙 판단(MATCHED/AMBIGUOUS/NO_MATCH)과 훅의 관찰 로그. 행동은 그대로여야 한다."""
+import time
 import json
 import os
 import re
@@ -189,13 +190,22 @@ class DecideTest(unittest.TestCase):
                   "[Orca: your other chats active in the last 48 h, newest first.]\n<<<\nchat:1 \"Home\" 9h ago\n>>>\n\n"
                   "Tidy-up: tidy your memory using your chats since.\n<<<\nOwner: 이어서 해줘\n>>>",
                   "[Orca rules update: your name and the Tools and Rules below replace the earlier ones.]\n\n"
-                  "Your name is New bot. If SOUL.md names you differently, use New bot.\n\n## Tools\nContinue where you left off."]:
+                  "Your name is New bot. If SOUL.md names you differently, use New bot.\n\n## Tools\nContinue where you left off.",
+                  # 규칙 갱신은 머리말만으로 기계다 — 본문 첫 줄이 바뀌어도(리뷰 LOW, d64bf8c 대비 후퇴였다)
+                  "[Orca rules update: your Tools and Rules below replace the earlier ones.]\n\n## Tools\n- 이어서 해줘",
+                  "[Orca: your live work now, as data.]\n[Orca rules update: x]\n\nYou are Bot."]:
             self.assertTrue(rules.machine_prompt(p), p)
         for p in [asked + "\n\n콤포지오는 내가 안써봤는데?", asked + "\n\n핸드오프 읽고 이어서",
                   "[Orca: your live work now, as data.]\n<<<\n#1 needs you: \"x\"\n>>>\n\n이어서 해줘",
                   "[Orca: you are in your first run until your owner's first message here is handled.]\n\n## First run\n- You are new.\n\n"
-                  "핸드오프 이어서", "[Orca: x] 이어서", "Orca: 이어서", "이 [Orca: …] 줄은 뭐야?"]:
+                  "핸드오프 이어서", "[Orca: x] 이어서", "Orca: 이어서", "이 [Orca: …] 줄은 뭐야?",
+                  # 자료 칸 안의 규칙 갱신 줄은 머리말이 아니다(#130 리뷰)
+                  "[Orca: your other chats, newest first.]\n<<<\n  [Orca rules update: old]\n>>>\n\n이어서 해줘"]:
             self.assertFalse(rules.machine_prompt(p), p)
+        # 머리말 사이 빈 줄이 길어도 선형 시간이다(#130 리뷰 — `^\s*`는 8천 줄에 0.24초, 크기의 제곱으로 늘었다)
+        start = time.monotonic()
+        self.assertFalse(rules.machine_prompt("[Orca: x]\n" + "\n" * 200000 + "hi"))
+        self.assertLess(time.monotonic() - start, 1)
 
     def test_confirm_prompt(self):
         # 확정 요청은 TRIGGER에도 걸리지만 훅은 인계서를 넣지 않는다(PR #71 검토) — 확정은 파일을 그대로 커밋만 한다

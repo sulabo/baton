@@ -52,11 +52,16 @@ MACHINE = re.compile(r"\A\s*(?:(?:Another Claude session sent a message:\s*)?"
                      r"|\[Cross-session delivery notice\]|─{4} From: |" + "|".join(map(re.escape, KEEP_WARM_HEADS)) + ")")
 # 오르카는 `[Orca: …]`·`[Orca rules update: …]` 머리말 줄(뒤에 `<<<…>>>` 자료 칸이 오기도 한다)을 사람 글에도 기계 글에도 붙인다.
 # 그래서 머리말과 자료 칸을 떼고 남은 글로 가른다(12-13 리뷰 — 기록 41개: 머리말 뒤 사람 글 1, 작업자 보고 5).
-# 남은 글이 비었거나 기계 형태거나 오르카 자동 실행 지시(둘러보기·기억 정리·규칙 갱신 본문)면 기계다.
+# 남은 글이 비었거나 기계 형태거나 오르카 자동 실행 지시(둘러보기·기억 정리)면 기계다. 규칙 갱신(`[Orca rules update: …]`)은
+# 머리말만으로 기계다 — 본문은 오르카가 정한 규칙이고 첫 줄은 바뀔 수 있다(리뷰 LOW, 기록 1개).
 # ponytail: 첫 실행 안내(`## First run` 규칙 뒤에 사람의 첫 메시지 또는 "Orca: you were just created")는 앞머리로 못 갈라 사람으로 둔다 —
 # 새 대화의 첫 프롬프트라 남은 인계서 요청이 없고, 넣을지는 트리거 말이 정한다. 끝 줄까지 보려면 규칙 본문을 떼는 형태를 더한다
-ORCA_HEAD = re.compile(r"\A\s*(?:\[Orca(?: rules update)?: [^\n]*\][ \t]*(?:\n|\Z)\s*)+(?:<<<\n.*?\n>>>[ \t]*(?:\n|\Z))?", re.S)
-ORCA_AUTO = re.compile(r"\A\s*(?:Look around: |Tidy-up: |Your name is [^\n]*\. If SOUL\.md names you)")
+# ponytail: 머리말은 한 줄·LF만 뗀다 — CRLF, 두 줄로 꺾인 머리말, 머리말+자료 칸이 되풀이되는 형태는 남은 글에 머리말이 남아
+# 사람으로 본다. 기록에 없는 형태라 그대로 둔다(12-13 리뷰 LOW). 보이면 ORCA_HEAD를 되풀이 묶음으로 바꾼다
+# ponytail: 머리말은 줄 끝의 `]`까지라 `[Orca: x] 이어서 [링크]`처럼 줄이 `]`로 끝나는 사람 글은 통째로 머리말이 돼 기계로 본다(기록 0개)
+ORCA_HEAD = re.compile(r"\A\s*((?:\[Orca(?: rules update)?: [^\n]*\][ \t]*(?:\n|\Z)\s*)+)(?:<<<\n.*?\n>>>[ \t]*(?:\n|\Z))?", re.S)
+ORCA_AUTO = re.compile(r"\A\s*(?:Look around: |Tidy-up: )")
+ORCA_RULES = re.compile(r"^[ \t]*\[Orca rules update: ", re.M)  # 머리말 줄만 본다(자료 칸 밖). `\s*`면 빈 줄이 길 때 제곱 시간
 
 
 def machine_prompt(prompt):
@@ -64,7 +69,7 @@ def machine_prompt(prompt):
     if not head:
         return bool(MACHINE.match(prompt))
     rest = prompt[head.end():]
-    return not rest.strip() or bool(MACHINE.match(rest) or ORCA_AUTO.match(rest))
+    return not rest.strip() or bool(ORCA_RULES.search(head.group(1)) or MACHINE.match(rest) or ORCA_AUTO.match(rest))
 
 # 작업 종류 — BATON V0 전역 규칙 v0.1.0. 제품 내장·고정(프로젝트 데이터를 본 뒤 바꾸지 않는다, V0_SPEC).
 TASK_TYPES = {

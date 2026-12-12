@@ -681,6 +681,8 @@ def main():
         whole = handoff and (handoff.get("delta") or handoff["lines"] == handoff["total"])  # 잘려 들어간 글은 기억하지 않는다
         remember_injected(data, handoff["sha"] if handoff else None, bool(itext), bool(ptext), handoff["text"] if whole else None)
     if due_path:  # 같은 까닭으로 요청도 맨 끝에 지운다
+        # ponytail: 같은 세션을 두 창에서 이어 가면 take_due가 읽은 뒤·여기서 지우기 전에 다른 창의 Stop이 쓴 새 요청도 함께 지운다
+        # (#125부터 있던 경합, 12-13 리뷰 LOW). 고치려면 읽은 내용과 같을 때만 지운다
         try:
             os.remove(due_path)
         except OSError:  # 못 지우면 비워 둔다 — take_due는 빈 글을 넣지 않는다. 남겨 두면 매 프롬프트에 같은 요청이 다시 간다(리뷰 12-13)
