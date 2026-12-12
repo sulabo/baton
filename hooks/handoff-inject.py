@@ -683,8 +683,11 @@ def main():
     if due_path:  # 같은 까닭으로 요청도 맨 끝에 지운다
         try:
             os.remove(due_path)
-        except OSError:
-            pass
+        except OSError:  # 못 지우면 비워 둔다 — take_due는 빈 글을 넣지 않는다. 남겨 두면 매 프롬프트에 같은 요청이 다시 간다(리뷰 12-13)
+            try:
+                open(due_path, "w").close()
+            except OSError:
+                pass
 
 
 if __name__ == "__main__":

@@ -1256,6 +1256,30 @@ class HandoffDueTest(unittest.TestCase):
             self.assertIn("[baton] 요청", out.getvalue())
             self.assertFalse(os.path.exists(due))  # 실린 뒤에만 지운다
 
+    def test_request_goes_in_once_when_it_cannot_be_deleted(self):
+        # 12-13 리뷰 LOW: 출력 뒤 지우기가 실패하면 매 프롬프트에 같은 요청이 다시 들어갔다 — 비워 두면 take_due가 넣지 않는다
+        import io
+        hook = HookOutputBudgetTest.load(self)
+        with tempfile.TemporaryDirectory() as root:
+            env = {"CLAUDE_PROJECT_DIR": root, "XDG_CACHE_HOME": os.path.join(root, ".cache"),
+                   "BATON_LOG": os.path.join(root, ".test-runs.jsonl")}
+            due = os.path.join(root, ".cache", "baton", "handoff-seen", "s1", "due")
+            self.write(root, os.path.relpath(due, root), "[baton] 요청\n")
+            outs = []
+            with mock.patch.dict(os.environ, env), mock.patch.object(hook, "read_input", lambda: {"prompt": "고마워", "session_id": "s1"}), \
+                    mock.patch.object(hook.os, "remove", side_effect=PermissionError):
+                for k in ("BATON_HANDOFF_AUTO", "BATON_HANDOFF_NUDGE", "BATON_SPLIT_NOTICE"):
+                    os.environ.pop(k, None)
+                for _ in range(2):
+                    out = io.StringIO()
+                    with mock.patch.object(hook.sys, "stdout", out):
+                        hook.main()
+                    outs.append(out.getvalue())
+            self.assertIn("[baton] 요청", outs[0])
+            self.assertNotIn("[baton] 요청", outs[1])
+            with open(due, encoding="utf-8") as f:
+                self.assertEqual(f.read(), "")
+
 
 if __name__ == "__main__":
     unittest.main()
