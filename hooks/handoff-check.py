@@ -27,7 +27,7 @@
 # Stop: 이 세션이 마지막으로 인계서(HANDOFF.md 또는 HANDOFF_*.md)를 쓴 뒤 다른 파일을 N개(기본 3) 이상 고쳤으면, 세션에 한 번
 #   모델에게 인계서를 쓰라고 한다(BATON_HANDOFF_AUTO, 기본 켬 — 소유자 결정 2026-11-23). 1.6.0부터(소유자 결정 12-12 "답 전에 고치게")
 #   Stop은 막지 않고 아무것도 내지 않는다 — 요청 글을 그 대화 몫 <캐시>/baton/handoff-seen/<sid>/due(due_file)에 남기면 그 대화의
-#   다음 프롬프트에 주입 훅(hooks/handoff-inject.py take_due)이 "이번 턴의 답을 쓰기 전에 인계서부터"로 한 번 넣고 지운다. 예전
+#   다음 사람 프롬프트에 주입 훅(hooks/handoff-inject.py take_due)이 "이번 턴의 답을 쓰기 전에 인계서부터"로 한 번 넣고 지운다. 예전
 #   decision "block"은 답을 다 쓴 뒤 인계서 편집을 이어 붙여 답이 화면 밖으로 밀렸다(소유자 지적 12-11·12-12). 묻는 횟수는 예전 block과
 #   같이 한 번이다 — 바뀐 것은 때(답 뒤 → 다음 답 전)뿐. 저장을 기다리거나 다른 대화로 넘기지 않는다(그 전제로 만든 판은 리뷰 세 번에
 #   새 구멍이 났다 — 12-12). stop_hook_active가 참이면 예전처럼 요청도 상태도 남기지 않는다.
@@ -225,7 +225,7 @@ def blocked_file(sid):
 
 
 def due_file(sid):
-    """인계서 갱신 요청 <캐시>/baton/handoff-seen/<sid>/due — 요청 글(auto_reason)만 담는다. 그 대화의 다음 프롬프트가 쓰고 지운다
+    """인계서 갱신 요청 <캐시>/baton/handoff-seen/<sid>/due — 요청 글(auto_reason)만 담는다. 그 대화의 다음 사람 프롬프트가 쓰고 지운다
     (hooks/handoff-inject.py take_due). sid가 이상하면 None."""
     d = runlog.session_dir("handoff-seen", sid)
     return os.path.join(d, "due") if d else None

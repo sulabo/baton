@@ -50,11 +50,12 @@
 # 실험: BATON_CONCEPT_INJECT=on 이면 프롬프트가 개념 제목을 가리킬 때 CONCEPTS.md의 해당 절만 넣는다.
 #
 # 인계서 갱신 요청(1.6.0, 소유자 결정 12-12 "답 전에 고치게"): Stop 훅이 인계서를 쓰게 하기로 정했으면 막지 않고 요청 글을
-# 그 대화 몫 handoff-seen/<sid>/due로 남긴다(hooks/handoff-check.py due_file). 이 훅은 그 대화의 다음 프롬프트에 그 글을 맥락 끝에
-# 한 번 넣고 같은 걸음에 지운다(take_due) — 인계서 전문을 넣든 안 넣든, 사람이 쳤든 기계가 보냈든. 저장을 기다리지도, 다른 대화로
-# 넘기지도 않는다: 예전 Stop block도 한 번만 물었고, 바뀐 것은 때뿐이다. "인계서 확정" 프롬프트면 넣지 않고 지운다(다시 쓰지 않고
-# 커밋만 하는 길이라 부딪힌다). 그 Stop 쪽 스위치가 지금 꺼져 있어도(BATON_HANDOFF_AUTO=off, 또는 BATON_HANDOFF_NUDGE·
-# BATON_SPLIT_NOTICE 둘 다 off) 넣지 않고 지운다(due_on). BATON_HANDOFF_INJECT를 꺼도 넣는다(Stop 쪽 스위치가 정한 일).
+# 그 대화 몫 handoff-seen/<sid>/due로 남긴다(hooks/handoff-check.py due_file). 이 훅은 그 대화의 다음 사람 프롬프트에 그 글을
+# 맥락 끝에 한 번 넣고 같은 걸음에 지운다(take_due) — 인계서 전문을 넣든 안 넣든. 저장을 기다리지도, 다른 대화로 넘기지도 않는다:
+# 예전 Stop block도 한 번만 물었고, 바뀐 것은 때뿐이다. 넣지 않을 때는 지우지도 않고 다음 사람 프롬프트로 미룬다(리뷰 12-12 — 지우면
+# 다시 묻지 않는다): 기계가 보낸 프롬프트(<task-notification> 등 — 넣으면 다시 앞 답 바로 밑에서 고친다) · "인계서 확정" 프롬프트
+# (다시 쓰지 않고 커밋만 하는 길이라 부딪힌다) · Stop 쪽 스위치가 지금 꺼짐(BATON_HANDOFF_AUTO=off, 또는 BATON_HANDOFF_NUDGE·
+# BATON_SPLIT_NOTICE 둘 다 off — due_on, 릴레이 keep-warm 핑이 이렇게 끈다). BATON_HANDOFF_INJECT를 꺼도 넣는다(Stop 쪽 스위치가 정한 일).
 # 자리: 요청 몫을 먼저 빼고 나머지(LIMIT_CHARS − 요청)로 인계서·색인을 맞춘다 — 그때는 검사기를 통과한 인계서도 잘릴 수 있다
 # (어차피 AI가 고치려고 파일을 연다).
 # 한계: 요청을 남긴 뒤 다음 프롬프트 전에 /clear하거나 창을 닫으면 요청은 사라진다. 새 대화가 "이어서"로 시작하면 인계서 머리의
@@ -388,9 +389,11 @@ def due_on(repo):
     return not off("BATON_HANDOFF_AUTO", repo) and not (off("BATON_HANDOFF_NUDGE", repo) and off("BATON_SPLIT_NOTICE", repo))
 
 
-def take_due(data, prompt, repo):
-    """이 대화에 남은 인계서 갱신 요청을 꺼내 지운다 — 넣을 글, 없거나 넣지 않을 때는 "". 확정 프롬프트거나 스위치가 꺼졌으면
-    넣지 않고 지운다. 무엇이 와도 이 대화의 다음 프롬프트 한 번으로 끝난다."""
+def take_due(data, prompt, repo, machine):
+    """이 대화에 남은 인계서 갱신 요청을 꺼내 지운다 — 넣을 글, 없거나 넣지 않을 때는 "". 넣을 때만 지운다: 기계가 보낸 프롬프트·
+    확정 프롬프트·스위치 꺼짐이면 파일을 그대로 두어 다음 사람 프롬프트가 받는다(리뷰 12-12)."""
+    if machine or rules.confirm_prompt(prompt) or not due_on(repo):
+        return ""
     d = runlog.session_dir("handoff-seen", data.get("session_id"))
     if not d:
         return ""
@@ -401,7 +404,7 @@ def take_due(data, prompt, repo):
         os.remove(p)
     except OSError:
         return ""
-    return "" if rules.confirm_prompt(prompt) or not due_on(repo) else text.strip()
+    return text.strip()
 
 
 def inject_handoff(repo, prompt, data, machine=False, hook_deadline=None, reserve=0, limit=LIMIT_CHARS):
@@ -613,7 +616,7 @@ def main():
     except OSError:
         pass
     try:  # 인계서 갱신 요청 — 그 몫을 먼저 뺀다. 무엇이 터져도 이 요청만 빠진다
-        due = take_due(data, prompt, repo)
+        due = take_due(data, prompt, repo, machine)
     except Exception:
         due = ""
     limit = LIMIT_CHARS - (len(due) + 1 if due else 0)

@@ -282,28 +282,39 @@ class HandoffCheckHookTest(unittest.TestCase):
         self.stop_quietly("s1")
         self.assertIsNone(next_prompt(env, "s1"))  # 파일 수 까닭은 세션에 한 번 그대로
         self.assertEqual([(e["event"], e["files"]) for e in self.events() if e["event"] != "prompt"], [("handoff_auto", 3)])
-        self.stop_quietly("m")
-        self.assertTrue(next_prompt(env, "m", "<task-notification>\n끝났다").startswith("[baton] 이 세션에서"))  # 기계가 연 턴도 답을 쓴다
         self.stop_quietly("w")
         self.assertTrue(next_prompt(env, "w", only_due=False).endswith("이 요청은 세션에 한 번만 나온다."))  # 다른 주입이 켜져 있어도 끝에 같이
 
-    def test_confirm_prompt_drops_the_request_silently(self):
-        # "인계서 확정"은 다시 쓰지 않고 커밋만 하는 길 — 요청과 부딪히지 않게 넣지 않고 지운다
+    def test_machine_prompt_keeps_the_request_for_the_next_human_prompt(self):
+        # 리뷰 12-12: 작업 알림·다른 세션 메시지가 요청을 가져가면 인계서 편집이 다시 앞 답 바로 밑에 붙는다 — 사람 프롬프트까지 둔다
+        self.write([edit("/r/a.py"), edit("/r/b.py"), edit("/r/c.py")])
+        self.stop_quietly("m")
+        env = self.hook_env()
+        for p in ("<task-notification>\n끝났다", '<agent-message from="a1">\n끝났다'):
+            self.assertIsNone(next_prompt(env, "m", p), p)
+        self.assertTrue(next_prompt(env, "m").startswith("[baton] 이 세션에서"))
+        self.assertIsNone(next_prompt(env, "m"))  # 한 번만
+
+    def test_confirm_prompt_keeps_the_request_for_the_next_prompt(self):
+        # "인계서 확정"은 다시 쓰지 않고 커밋만 하는 길 — 거기엔 넣지 않는다. 지우면 확정한 인계서가 마지막 일을 빠뜨린 채 다시 묻지
+        # 않으므로(리뷰 12-12) 다음 사람 프롬프트에 넣는다
         self.write([edit("/r/a.py"), edit("/r/b.py"), edit("/r/c.py")])
         self.stop_quietly("s1")
         env = self.hook_env()
         self.assertIsNone(next_prompt(env, "s1", "인계서 확정"))
+        self.assertTrue(next_prompt(env, "s1").startswith("[baton] 이 세션에서"))
         self.assertIsNone(next_prompt(env, "s1"))
 
-    def test_switches_off_record_nothing_and_drop_a_pending_request(self):
+    def test_switches_off_record_nothing_and_keep_a_pending_request(self):
         self.write([edit("/r/a.py"), edit("/r/b.py"), edit("/r/c.py")])
         env = self.hook_env()
-        both = {"BATON_HANDOFF_NUDGE": "off", "BATON_SPLIT_NOTICE": "off"}
+        both = {"BATON_HANDOFF_NUDGE": "off", "BATON_SPLIT_NOTICE": "off"}  # relay/baton_run.py PING_ENV와 같다(keep-warm 핑)
         self.stop_quietly("n", **both)  # 두 까닭을 다 끄면 Stop이 아무것도 남기지 않는다
         self.assertIsNone(next_prompt(env, "n"))
-        for i, off in enumerate(({"BATON_HANDOFF_AUTO": "off"}, both)):  # 남긴 뒤 껐으면 넣지 않고 지운다
+        for i, off in enumerate(({"BATON_HANDOFF_AUTO": "off"}, both)):  # 남긴 뒤 껐으면 넣지 않고 두었다가, 다시 켜지면 한 번 넣는다
             self.stop_quietly(f"p{i}")
             self.assertIsNone(next_prompt(dict(env, **off), f"p{i}"), off)
+            self.assertTrue(next_prompt(env, f"p{i}").startswith("[baton] 이 세션에서"), off)
             self.assertIsNone(next_prompt(env, f"p{i}"), off)
         self.stop_quietly("k")
         self.assertTrue(next_prompt(dict(env, BATON_HANDOFF_NUDGE="off"), "k"))  # 맥락 문턱 까닭이 켜져 있으면 넣는다
