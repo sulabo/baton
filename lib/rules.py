@@ -42,7 +42,13 @@ def confirm_prompt(prompt):
 # 사람이 친 프롬프트가 아닌 것 — 다른 세션·서브에이전트가 보낸 메시지, 백그라운드 작업 알림. 본문에 "handoff"·"인계"·"이어서"가
 # 흔해 트리거에 걸리지만 사람이 인계서를 부른 것이 아니다. 11-18 runs.jsonl·세션 기록 대조: 주입 247번 중 최소 152번이 이것이었다.
 # 훅이 받는 프롬프트는 `<agent-message from=…>`로 시작한다(세션 기록의 queue-operation·lastPrompt와 prompt_sha1 대조).
-MACHINE = re.compile(r"\A\s*(?:Another Claude session sent a message:\s*)?<(?:agent-message|cross-session-message|task-notification)(?=[\s>/])")
+# 12-13 조사(최근 30일 기록·runs.jsonl 대조)로 더한 것: 팀원 메시지 `<teammate-message`, 다른 세션이 메시지를 붙잡았다는 Claude Code
+# 알림 `[Cross-session delivery notice]`, baton 실행기의 캐시 유지 확인(relay/baton_run.py KEEP_WARM), 오르카(Orca) 앱이 보내는
+# 작업자 메시지 `──── From: `와 정기 알림 `[Orca: …]`·`[Orca rules update: …]`. 오르카 첫 실행 안내는 뒤에 사람의 첫 메시지가
+# 붙어 오므로 뺀다(`[Your SOUL.md was updated; …]`도 같은 이유로 넣지 않았다).
+MACHINE = re.compile(r"\A\s*(?:(?:Another Claude session sent a message:\s*)?"
+                     r"<(?:agent-message|cross-session-message|task-notification|teammate-message)(?=[\s>/])"
+                     r"|\[Cross-session delivery notice\]|\(실행기: |─{4} From: |\[Orca(?: rules update)?: (?!you are in your first run))")
 
 
 def machine_prompt(prompt):

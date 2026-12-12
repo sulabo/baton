@@ -143,6 +143,22 @@ class DecideTest(unittest.TestCase):
             self.assertTrue(rules.machine_prompt(p), p)
         for p in ["핸드오프 읽고 이어서", "이 <agent-message> 태그가 왜 인계를 부르지?", "<agent-messages> 이어서", "<agent-message-x> 이어서", ""]:
             self.assertFalse(rules.machine_prompt(p), p)
+
+    def test_machine_prompt_shapes_found_in_session_records(self):
+        # 12-13 조사: 최근 30일 기록·runs.jsonl에서 기계가 보냈는데 MACHINE이 놓치던 앞머리
+        for p in ['Another Claude session sent a message:\n<teammate-message teammate_id="w" summary="끝">인계 완료',
+                  "[Cross-session delivery notice] Your message to another session was held by that session",
+                  "(실행기: 사람이 자리를 비운 동안 대화 캐시를 살려 두는 확인이다. `OK` 한 단어로만 답한다.)",
+                  "──── From: TERM_3FE2834D (term_3fe2834d) (worker_done) ────\nSubject: 인계서 갱신",
+                  "[Orca: your live work now, from your projects]\n이어서", "[Orca: if you asked your owner a question]",
+                  "[Orca rules update: your name and Tools]\nContinue where you left off."]:
+            self.assertTrue(rules.machine_prompt(p), p)
+        # 기계 머리말 뒤에 사람이 친 첫 메시지·요청이 붙어 오는 형태, 사람이 그 문구를 본문에 인용한 경우는 사람 프롬프트
+        for p in ["[Orca: you are in your first run until your owner's first message here is handled.]\n핸드오프 이어서",
+                  "[Your SOUL.md was updated; this replaces your earlier standing instructions.]\n\n이어서 해줘",
+                  "이 [Cross-session delivery notice] 알림이 왜 떠?", "실행기: 이어서", "Orca: 이어서", "── From: 나\n이어서",
+                  "<teammate-messages> 이어서"]:
+            self.assertFalse(rules.machine_prompt(p), p)
         out = rules.explain(repo({"HANDOFF.md": "a\n"}), '<agent-message from="x">이어서')
         self.assertIn("다른 세션·작업 알림이 보낸 메시지라 넣지 않는다", out)
         r = repo({"HANDOFF.md": "a\n", "CONCEPTS.md": "## 1. 세이브\n본문\n"})
