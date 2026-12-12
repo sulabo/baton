@@ -242,6 +242,17 @@ The default thresholds come from the author's history. `/baton-setup` runs the s
 - **Combining by hand**: give the same input to both commands, for example `i=$(cat); printf '%s' "$i" | ~/my-statusline.sh; printf '%s' "$i" | <the command /baton-gauge prints>`.
 - **Off**: `BATON_GAUGE=off` (environment variable, or the global section of the config file). The language follows `BATON_LANG`, then the locale; the status line reads no repo section, so it never calls git.
 
+### Long tasks: a relay of fresh subagents
+
+Claude can't clear its own context, but a subagent starts with an empty one. When you hand over a long task, say "run this as a relay" (Korean: "릴레이로 해줘") and the `relay` skill runs it as a chain of fresh subagents. The conversation you talk to only plans and checks, so it grows by one short report per chunk instead of by every file and command output.
+
+- **Plan.** It splits the task into chunks that each end in a command that proves them (a test, a lint, a script run), shows the plan in up to 8 lines and starts. It asks first only for a chunk that pushes, publishes, deletes, sends or spends money.
+- **One leg per chunk.** Each chunk goes to a fresh `baton:relay-worker` subagent, one at a time. The worker reads `HANDOFF.md`, does that chunk only, runs the chunk's check after its last edit, updates `HANDOFF.md` by the handoff skill's rules (checked on save as usual, not committed) and returns at most 15 lines: status, changed files, the check command with its exit code, and what comes next.
+- **"Done" is checked.** After each leg the conversation runs the chunk's check itself and looks at `git status`. A "done" whose check fails there goes back to a new worker with the failure.
+- **When it stops.** Every chunk is done, a worker is blocked on a question only you can answer, the same check fails twice in a row for the same reason, or 8 legs have run (you can give another number when you start).
+- **At the end.** One line per chunk with its check result, what is left, and that `HANDOFF.md` is an uncommitted draft: "confirm the handoff" commits it.
+- **Limits.** Workers don't commit unless you ask. Every worker starts with its own fixed context and reads `HANDOFF.md` again, so a short task is better done without a relay; how much a relay saves on a long one has not been measured. On Codex the skill starts a general subagent and tells it to read the worker's instructions (`agents/relay-worker.md`); with no subagents it does the task the usual way. This is not the [relay engine](#relay-engine): that is a separate runner that opens fresh sessions itself, while this runs inside the `claude` you already use.
+
 ## Quick start
 
 1. Install, inside Claude Code:
