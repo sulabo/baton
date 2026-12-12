@@ -59,9 +59,9 @@ MACHINE = re.compile(r"\A\s*(?:(?:Another Claude session sent a message:\s*)?"
 # ponytail: 머리말은 한 줄·LF만 뗀다 — CRLF, 두 줄로 꺾인 머리말, 머리말+자료 칸이 되풀이되는 형태는 남은 글에 머리말이 남아
 # 사람으로 본다. 기록에 없는 형태라 그대로 둔다(12-13 리뷰 LOW). 보이면 ORCA_HEAD를 되풀이 묶음으로 바꾼다
 # ponytail: 머리말은 줄 끝의 `]`까지라 `[Orca: x] 이어서 [링크]`처럼 줄이 `]`로 끝나는 사람 글은 통째로 머리말이 돼 기계로 본다(기록 0개)
-ORCA_HEAD = re.compile(r"\A\s*(?:\[Orca(?: rules update)?: [^\n]*\][ \t]*(?:\n|\Z)\s*)+(?:<<<\n.*?\n>>>[ \t]*(?:\n|\Z))?", re.S)
+ORCA_HEAD = re.compile(r"\A\s*((?:\[Orca(?: rules update)?: [^\n]*\][ \t]*(?:\n|\Z)\s*)+)(?:<<<\n.*?\n>>>[ \t]*(?:\n|\Z))?", re.S)
 ORCA_AUTO = re.compile(r"\A\s*(?:Look around: |Tidy-up: )")
-ORCA_RULES = re.compile(r"^\s*\[Orca rules update: ", re.M)
+ORCA_RULES = re.compile(r"^[ \t]*\[Orca rules update: ", re.M)  # 머리말 줄만 본다(자료 칸 밖). `\s*`면 빈 줄이 길 때 제곱 시간
 
 
 def machine_prompt(prompt):
@@ -69,7 +69,7 @@ def machine_prompt(prompt):
     if not head:
         return bool(MACHINE.match(prompt))
     rest = prompt[head.end():]
-    return not rest.strip() or bool(ORCA_RULES.search(head.group()) or MACHINE.match(rest) or ORCA_AUTO.match(rest))
+    return not rest.strip() or bool(ORCA_RULES.search(head.group(1)) or MACHINE.match(rest) or ORCA_AUTO.match(rest))
 
 # 작업 종류 — BATON V0 전역 규칙 v0.1.0. 제품 내장·고정(프로젝트 데이터를 본 뒤 바꾸지 않는다, V0_SPEC).
 TASK_TYPES = {
