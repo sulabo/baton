@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -1184,6 +1185,12 @@ class HandoffPointerTest(unittest.TestCase):
 
 
 
+def backdate(path):
+    """path의 수정 시각을 한 시간 전으로 — 인계서 갱신 요청보다 먼저 쓴 판. 요청 뒤에 저장된 판이면 요청은 이미 끝난 것이다(lib/handoff_due.py)."""
+    t = time.time() - 3600
+    os.utime(path, (t, t))
+
+
 class HandoffDueTest(unittest.TestCase):
     """Stop 훅이 인계서를 쓰게 하기로 정하면 막지 않고(hooks/handoff-check.py), 다음 프롬프트에 이 훅이 "이번 턴의 답을 쓰기 전에 인계서부터"를
     맥락 끝에 넣는다(소유자 결정 12-12). 인계서 전문을 넣는 프롬프트에서도 함께 가고, 합쳐서 출력 상한 안이다."""
@@ -1206,8 +1213,9 @@ class HandoffDueTest(unittest.TestCase):
     def test_request_goes_after_the_full_handoff_within_the_limit(self):
         hook = HookOutputBudgetTest.load(self)
         with tempfile.TemporaryDirectory() as root:
-            self.stop(root)  # 인계서가 없을 때 정했다 — 그 뒤 가장 큰 인계서가 생겼다
+            self.stop(root)  # 인계서가 없을 때 정했다 — 그 뒤 가장 큰 인계서가 생겼다(요청보다 오래된 판으로, backdate)
             HookOutputBudgetTest.write_handoff(self, root, hook.handoff_check.MAX_CHARS)
+            backdate(os.path.join(root, "HANDOFF.md"))
             ctx = self.run_hook(root, "이어서", session_id="s1").stdout
             self.assertTrue(ctx.startswith("[baton] 아래는 이 저장소 HANDOFF.md의 전문이다"), ctx[:80])
             due = ctx[ctx.index("[baton] 이 세션에서 인계서"):]
@@ -1223,6 +1231,7 @@ class HandoffDueTest(unittest.TestCase):
             due = self.run_hook(root, "고마워", session_id="s1").stdout
             self.assertTrue(due.startswith("[baton] 이 세션에서 인계서"), due)
             self.write(root, "HANDOFF.md", "# Session Handoff (작성: 2026-12-12)\n- 다음 행동\n")
+            backdate(os.path.join(root, "HANDOFF.md"))
             ctx = self.run_hook(root, "고마워", session_id="s1").stdout
             self.assertTrue(ctx.startswith("[baton] 이 저장소에 지난 세션 인계서 HANDOFF.md가 있다"), ctx)  # 안내 한 줄 뒤에
             self.assertTrue(ctx.endswith("\n" + due), ctx)

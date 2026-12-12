@@ -50,10 +50,14 @@
 # 실험: BATON_CONCEPT_INJECT=on 이면 프롬프트가 개념 제목을 가리킬 때 CONCEPTS.md의 해당 절만 넣는다.
 #
 # 인계서 갱신 대기(1.6.0, 소유자 결정 12-12 "답 전에 고치게"): Stop 훅이 인계서를 쓰게 하기로 정했으면 막지 않고 요청을
-# <캐시>/baton/handoff-seen/<sid>/due에 남긴다(hooks/handoff-check.py due_file). 이 훅은 그 요청을 프롬프트마다 맥락 끝에 넣는다 —
-# 인계서 전문을 넣든 안 넣든, 사람이 쳤든 기계가 보냈든. "인계서 확정" 프롬프트에는 넣지 않는다(다시 쓰지 않고 커밋만 하는 길이라 부딪힌다).
-# 저장 검사가 HANDOFF.md 쓰기를 보면 지워진다. 자리: 요청 몫을 먼저 빼고 나머지(LIMIT_CHARS − 요청)로 인계서·색인을 맞춘다 — 그때는
-# 검사기를 통과한 인계서도 잘릴 수 있다(어차피 AI가 고치려고 파일을 연다). BATON_HANDOFF_INJECT를 꺼도 넣는다(Stop 쪽 스위치가 정한 일).
+# 대화 몫과 저장소 몫 두 곳에 남긴다(기록 모양·신선도 규칙은 lib/handoff_due.py). 이 훅은 이 대화 몫을 프롬프트마다 맥락 끝에 넣는다 —
+# 인계서 전문을 넣든 안 넣든, 사람이 쳤든 기계가 보냈든. 이 대화 몫이 없고 다른 대화가 남긴 저장소 몫이 있으면, 이 대화가 그 기록
+# 뒤에 시작했을 때만(/clear·창 닫기 뒤의 새 대화) "앞선 대화가 인계서를 못 고치고 끝났다 — 저장소 상태로 고친다"로 한 번 넣는다.
+# 함께 열려 있던 더 오래된 대화는 받지 않는다. "인계서 확정" 프롬프트에는 넣지 않는다(다시 쓰지 않고 커밋만 하는 길이라 부딪힌다).
+# 저장소 루트 HANDOFF.md가 기록 뒤에 저장되면(어느 길이든) 지워진다. 자리: 요청 몫을 먼저 빼고 나머지(LIMIT_CHARS − 요청)로
+# 인계서·색인을 맞춘다 — 그때는 검사기를 통과한 인계서도 잘릴 수 있다(어차피 AI가 고치려고 파일을 연다).
+# BATON_HANDOFF_INJECT를 꺼도 넣는다(Stop 쪽 스위치가 정한 일). 그 Stop 쪽 스위치가 지금 요청을 못 남기게 꺼져 있으면
+# (BATON_HANDOFF_AUTO=off, 또는 BATON_HANDOFF_NUDGE·BATON_SPLIT_NOTICE 둘 다 off) 넣지 않는다(due_on).
 #
 # 옛 판 창 알림(1.0.2): 플러그인은 Claude Code를 시작할 때만 읽혀, 오래 열어 둔 창은 업데이트 뒤에도 옛 판 훅을 돌린다(11-25 실사용:
 # 한 폴더 대화 30개 중 29개가 11-05부터 열린 창의 beta.1). 이 훅의 판이 설치 기록의 판과 다르면 대화에 한 번 사용자에게 알린다(version_notice).
@@ -65,7 +69,7 @@ import difflib, hashlib, json, os, sys, time
 
 PLUGIN = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(PLUGIN, "lib"))
-import concepts, config, handoff_check, i18n, person, rules, runlog
+import concepts, config, handoff_check, handoff_due, i18n, person, rules, runlog
 
 LIMIT = 200
 LIMIT_CHARS = 9600  # 훅 출력 전체(문서 상한 10,000자 − 여유 400)
@@ -378,16 +382,40 @@ def draft_line(repo, fresh, lang, deadline):
     return DRAFT_LINE[0 if lang == "ko" else 1] if dirty else ""
 
 
-def due_text(data, prompt):
-    """이 대화의 인계서 갱신 대기(hooks/handoff-check.py due_file) — AI에게 넣을 요청 전문, 없거나 확정 프롬프트면 ""."""
-    d = runlog.session_dir("handoff-seen", data.get("session_id"))
-    if not d or rules.confirm_prompt(prompt):
-        return ""
-    try:
-        with open(os.path.join(d, "due"), encoding="utf-8") as f:
-            return f.read().strip()
-    except (OSError, ValueError):
-        return ""
+def due_on(repo):
+    """Stop이 지금 인계서 갱신 대기를 남길 수 있나 — 남길 수 없게 끈 스위치면 남은 대기도 넣지 않는다(리뷰 12-12 MEDIUM)."""
+    return not off("BATON_HANDOFF_AUTO", repo) and not (off("BATON_HANDOFF_NUDGE", repo) and off("BATON_SPLIT_NOTICE", repo))
+
+
+CARRIED = ("[baton] 앞선 대화가 인계서를 고치지 못하고 끝났다({at}에 남은 요청 — 그 대화를 닫았거나 /clear로 비웠을 수 있다). "
+           "이 메시지에 답하기 전에 저장소 상태(git log·git diff, 아래 요청에 적힌 파일)를 보고 저장소 루트의 HANDOFF.md를 갱신한다 — "
+           "그 대화의 기억은 없으니 저장소에서 확인한 것만 적는다. 아래는 앞선 대화가 받은 요청이다('이 세션'은 앞선 대화다). "
+           "이 대화에는 한 번만 나온다.",
+           "[baton] The previous conversation ended before it updated the handoff (request left at {at}; it may have been closed "
+           "or cleared with /clear). Before you answer this message, update HANDOFF.md at the repo root from the repo state "
+           "(git log, git diff, the files listed below); you do not have that conversation's memory, so write only what you can "
+           "confirm in the repo. Below is the request that conversation got (\"this session\" there means that conversation). "
+           "baton shows this to this conversation once.")
+
+
+def due_text(data, prompt, repo):
+    """(AI에게 넣을 인계서 갱신 요청, 넘겨받은 저장소 몫의 at 또는 None). 없거나 확정 프롬프트거나 스위치가 꺼졌으면 ("", None).
+    이 대화 몫이 먼저다. 없으면 다른 대화가 남긴 저장소 몫을, 이 대화가 그 기록 뒤에 시작했고 아직 안 받았을 때만 넘겨받는다
+    (lib/handoff_due.py began·taken — 받았다는 표지는 출력 뒤 main이 남긴다)."""
+    if rules.confirm_prompt(prompt) or not due_on(repo):
+        return "", None
+    sid = data.get("session_id")
+    own = handoff_due.load(handoff_due.session_path(sid))
+    if own:
+        return own["text"], None
+    rec = handoff_due.load(handoff_due.repo_path(repo))
+    if not rec or not runlog.session_dir("handoff-seen", sid) or handoff_due.taken(sid, rec):  # 남긴 대화 자신은 아래 시작 시각에서 걸린다
+        return "", None
+    start = handoff_due.began(data.get("transcript_path"))
+    if start is None or start <= rec["at"]:
+        return "", None
+    lead = CARRIED[0 if i18n.lang(repo) == "ko" else 1].format(at=time.strftime("%Y-%m-%d %H:%M", time.localtime(rec["at"])))
+    return lead + "\n" + rec["text"], rec["at"]
 
 
 def inject_handoff(repo, prompt, data, machine=False, hook_deadline=None, reserve=0, limit=LIMIT_CHARS):
@@ -599,9 +627,9 @@ def main():
     except OSError:
         pass
     try:  # 인계서 갱신 대기 — 그 몫을 먼저 뺀다. 무엇이 터져도 이 요청만 빠진다
-        due = due_text(data, prompt)
+        due, carried = due_text(data, prompt, repo)
     except Exception:
-        due = ""
+        due, carried = "", None
     limit = LIMIT_CHARS - (len(due) + 1 if due else 0)
     # 개념 색인 몫을 먼저 잡는다 — 무엇이 터져도 색인만 빠지고 인계서는 그대로 간다
     itext, iskip = "", None
@@ -661,6 +689,8 @@ def main():
         sys.stdout.flush()
     observe(repo, prompt, data, handoff, concept, skip, len(itext) if itext else None, iskip, len(ptext) if ptext else None,
             len(due) if due else None)
+    if carried is not None:  # 출력 뒤에 — 다른 대화의 요청은 이 대화에 한 번만
+        handoff_due.take(data.get("session_id"), carried)
     if handoff or itext or ptext:
         # 맨 끝에 기억한다 — 출력 뒤에 훅이 죽으면 출력이 버려질 수 있다. 그때 기억이 없어야 다음에 다시 넣는다
         whole = handoff and (handoff.get("delta") or handoff["lines"] == handoff["total"])  # 잘려 들어간 글은 기억하지 않는다

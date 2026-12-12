@@ -219,10 +219,13 @@ When 3 or more files (`BATON_HANDOFF_NUDGE_FILES`) were edited since the last ha
 once per session, to write the handoff (`BATON_HANDOFF_AUTO`, on by default; not on Codex). Since 1.6.0 it does not
 stop the turn and prints nothing (owner decision 2026-12-12: the handoff edits used to land under the answer). It
 records the request for the session instead, and the injection hook adds it to the next prompt and to every prompt
-after it, except "confirm the handoff", until the save-time check sees `HANDOFF.md` written. So you update the
-handoff before you answer that prompt. A session closed right after the Stop leaves the update for its next prompt. A
-Bash write that does not name the handoff file, or any Bash write while `BATON_HANDOFF_CHECK=off`, does not clear the
-request; saving with Write or Edit does. The request's room comes out of the injection's output cap first.
+after it, except "confirm the handoff", until the repo-root `HANDOFF.md` is saved after the request, by any path
+(Write or Edit, Bash, an editor, another window, a `git pull`; its modified time decides). So you update the handoff
+before you answer that prompt. If the session is closed or cleared with `/clear` first, the next conversation started in
+that repo gets the request once, worded for a new conversation: update `HANDOFF.md` from the repo state (git log, git
+diff, the files listed) before you answer. A conversation already open before the request does not get it. Nothing is
+added while `BATON_HANDOFF_AUTO=off`, or while both `BATON_HANDOFF_NUDGE` and `BATON_SPLIT_NOTICE` are off. The
+request's room comes out of the injection's output cap first.
 This request only comes on Claude Code, where the save-time check runs by itself. There is no step 1 call on this
 path: the user did not ask for a promotion review or a commit. Keep the update short: the changes made and the next
 actions matter most.

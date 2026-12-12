@@ -848,18 +848,20 @@ INJECT = os.path.join(HERE, "handoff-inject.py")
 ONLY_DUE = {"BATON_HANDOFF_INJECT": "off", "BATON_CONCEPT_INDEX": "off", "BATON_HANDOFF_CHECK": "off", "BATON_OBSERVE": "off"}
 
 
-def next_prompt(env, sid, prompt="다음 일 하자", only_due=True):
-    """다음 프롬프트에 주입 훅(UserPromptSubmit)이 AI에게 넣는 맥락, 없으면 None."""
-    r = subprocess.run([sys.executable, INJECT], input=json.dumps({"prompt": prompt, "session_id": sid}), text=True,
+def next_prompt(env, sid, prompt="다음 일 하자", only_due=True, transcript=None):
+    """다음 프롬프트에 주입 훅(UserPromptSubmit)이 AI에게 넣는 맥락, 없으면 None. transcript: 그 대화의 세션 기록 경로."""
+    data = dict({"prompt": prompt, "session_id": sid}, **({"transcript_path": transcript} if transcript else {}))
+    r = subprocess.run([sys.executable, INJECT], input=json.dumps(data), text=True,
                        capture_output=True, env=dict(env, **ONLY_DUE) if only_due else env, check=False)
     assert r.returncode == 0, r.stderr
     return json.loads(r.stdout)["hookSpecificOutput"]["additionalContext"] if r.stdout.strip() else None
 
 
-def handoff_saved(env, sid, root):
-    """AI가 HANDOFF.md를 썼다(저장 훅 PostToolUse Write). 없는 하위 폴더의 파일이라 검사·로그는 남지 않는다."""
+def handoff_saved(env, sid, root, path=None):
+    """AI가 path(기본: 저장소 루트 HANDOFF.md)를 썼다(저장 훅 PostToolUse Write). 파일은 건드리지 않고 검사도 끈다(ONLY_DUE) —
+    저장 검사가 바로 그 경로의 저장을 보고 대기를 지우는 길만 본다(mtime 길은 HandoffDueCarryTest)."""
     r = subprocess.run([sys.executable, HOOK], input=json.dumps({"hook_event_name": "PostToolUse", "tool_name": "Write", "session_id": sid,
-                                                                "tool_input": {"file_path": os.path.join(root, "saved", "HANDOFF.md")}}),
+                                                                "tool_input": {"file_path": path or os.path.join(root, "HANDOFF.md")}}),
                        text=True, capture_output=True, env=dict(env, **ONLY_DUE), check=False)
     assert (r.returncode, r.stdout) == (0, ""), r.stderr
 
@@ -875,6 +877,94 @@ def after_stop(env, sid, root, out):
         return None
     handoff_saved(env, sid, root)
     return {"reason": ctx}
+
+
+class HandoffDueCarryTest(unittest.TestCase):
+    """인계서 갱신 대기는 대화 몫과 저장소 몫 둘이다(lib/handoff_due.py, 리뷰 12-12). /clear·창 닫기로 대화가 바뀌어도 기록 뒤에 시작한
+    대화가 한 번 받고, 함께 열려 있던 더 오래된 대화는 받지 않는다. 그 인계서가 기록 뒤에 어느 길로든 저장되면 끝난 것이고,
+    요청을 못 남기게 끈 스위치면 남은 대기도 넣지 않는다. 하위 폴더·다른 저장소의 HANDOFF.md 저장은 지우지 않는다."""
+    setUp, tearDown, hook_env, run_hook, write = (HandoffCheckHookTest.setUp, HandoffCheckHookTest.tearDown,
+                                                  HandoffCheckHookTest.hook_env, HandoffCheckHookTest.run_hook,
+                                                  HandoffCheckHookTest.write)
+
+    def stop_a(self):
+        """대화 A가 파일 3개를 고치고 턴을 끝냈다 — Stop은 아무것도 내지 않고 대기를 남긴다. 저장소 몫 기록을 돌려준다."""
+        self.write([edit("/r/a.py"), edit("/r/b.py"), edit("/r/c.py")])
+        self.assertIsNone(self.run_hook({"hook_event_name": "Stop", "transcript_path": self.transcript, "session_id": "A",
+                                         "cwd": self.root}))
+        return self.repo_record()
+
+    def repo_files(self):
+        d = os.path.join(self.root, "cache", "baton", "handoff-due")
+        return [os.path.join(d, n) for n in os.listdir(d)] if os.path.isdir(d) else []
+
+    def repo_record(self):
+        files = self.repo_files()
+        self.assertEqual(len(files), 1, files)
+        with open(files[0], encoding="utf-8") as f:
+            return json.load(f)
+
+    def conversation(self, name, t):
+        """세션 기록 하나 — 머리 줄(시각 없음) 뒤 첫 timestamp가 t(초)인 대화. 실제 기록도 앞 몇 줄에는 시각이 없다."""
+        p = os.path.join(self.root, name + ".jsonl")
+        stamp = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(t)) + ".000Z"
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(json.dumps({"type": "mode"}) + "\n" + json.dumps({"type": "attachment", "timestamp": stamp}) + "\n")
+        return p
+
+    def test_a_conversation_started_after_the_request_gets_it_once(self):
+        rec = self.stop_a()
+        self.assertEqual(set(rec), {"handoff", "at", "session", "text"})
+        self.assertEqual((rec["handoff"], rec["session"]), (os.path.join(os.path.realpath(self.root), "HANDOFF.md"), "A"))
+        env = self.hook_env()
+        b = self.conversation("b", rec["at"] + 2)  # /clear 뒤의 새 대화 B — 새 대화 id라 A의 대화 몫은 읽지 않는다
+        got = next_prompt(env, "B", transcript=b)
+        self.assertTrue(got.startswith("[baton] 앞선 대화가 인계서를 고치지 못하고 끝났다("), got)
+        self.assertIn("이 메시지에 답하기 전에 저장소 상태(git log·git diff, 아래 요청에 적힌 파일)를 보고 저장소 루트의 HANDOFF.md를 갱신한다", got)
+        self.assertTrue(got.endswith("\n" + rec["text"]), got)
+        self.assertIsNone(next_prompt(env, "B", "다른 질문", transcript=b))  # 넘겨받은 요청은 한 번만
+        self.assertIsNone(next_prompt(env, "C", transcript=self.conversation("c", rec["at"] - 60)))  # 함께 열려 있던 더 오래된 대화
+        self.assertIsNone(next_prompt(env, "C", transcript=None))  # 기록을 모르는 대화도 받지 않는다
+        self.assertIsNone(next_prompt(env, "", transcript=b))  # 대화 id가 없으면 한 번만을 지킬 수 없어 받지 않는다
+        self.assertTrue(next_prompt(env, "D", transcript=os.path.join(self.root, "아직-없음.jsonl")).startswith(
+            "[baton] 앞선 대화가"))  # 기록이 아직 없는 대화는 방금 시작한 대화다
+        self.assertEqual(next_prompt(env, "A"), rec["text"])  # A가 다시 열리면 자기 몫을 그대로(프롬프트마다)
+        en = next_prompt(dict(env, BATON_LANG="en"), "E", transcript=self.conversation("e", rec["at"] + 2))
+        self.assertTrue(en.startswith("[baton] The previous conversation ended before it updated the handoff"), en)
+        handoff_saved(env, "A", self.root)  # 저장 검사가 루트 인계서 저장을 봤다 — 대화 몫도 저장소 몫도 끝
+        self.assertEqual(self.repo_files(), [])
+        self.assertIsNone(next_prompt(env, "A"))
+        self.assertIsNone(next_prompt(env, "F", transcript=self.conversation("f", time.time() + 5)))
+
+    def test_switches_that_would_have_prevented_the_request_send_nothing(self):
+        rec = self.stop_a()
+        env = self.hook_env()
+        for off in ({"BATON_HANDOFF_AUTO": "off"}, {"BATON_HANDOFF_NUDGE": "off", "BATON_SPLIT_NOTICE": "off"}):
+            self.assertIsNone(next_prompt(dict(env, **off), "A"), off)
+            self.assertIsNone(next_prompt(dict(env, **off), "B", transcript=self.conversation("b", rec["at"] + 2)), off)
+        self.assertEqual(next_prompt(dict(env, BATON_HANDOFF_NUDGE="off"), "A"), rec["text"])  # 맥락 문턱 까닭은 아직 켜져 있다
+        self.assertEqual(next_prompt(env, "A"), rec["text"])  # 끈 동안 지우지 않았다 — 다시 켜면 나간다
+
+    def test_a_handoff_saved_elsewhere_does_not_clear_the_request(self):
+        rec = self.stop_a()
+        env = self.hook_env()
+        other = tempfile.mkdtemp(dir=self.root)
+        for path in (os.path.join(self.root, "sub", "HANDOFF.md"), os.path.join(other, "HANDOFF.md")):
+            handoff_saved(env, "A", self.root, path)
+            self.assertEqual(next_prompt(env, "A"), rec["text"], path)
+        self.assertEqual(len(self.repo_files()), 1)
+
+    def test_a_root_handoff_changed_outside_the_conversation_ends_the_request(self):
+        rec = self.stop_a()
+        env = self.hook_env()
+        p = self.handoff(GOOD)  # 편집기·다른 창·git pull — 저장 검사는 보지 못했다
+        os.utime(p, (rec["at"] + 1, rec["at"] + 1))
+        self.assertIsNone(next_prompt(env, "B", transcript=self.conversation("b", rec["at"] + 2)))
+        self.assertIsNone(next_prompt(env, "A"))
+        self.assertEqual(self.repo_files(), [])  # 끝난 기록은 지운다
+        self.assertFalse(os.path.exists(os.path.join(self.root, "cache", "baton", "handoff-seen", "A", "due")))
+
+    handoff = HandoffCheckHookTest.handoff
 
 
 def load_hook():
@@ -1083,6 +1173,18 @@ class BashHandoffCheckTest(unittest.TestCase):
         # 30일 넘게 안 건드린 대화 것만 지운다
         for kind in ("gauge", "scout"):
             self.prune_kind(kind)
+
+    def test_old_repo_due_record_is_pruned_at_stop(self):
+        # 인계서 갱신 대기의 저장소 몫(handoff-due/<저장소 해시>.json, lib/handoff_due.py)도 30일 넘게 안 건드린 것만 지운다
+        base = os.path.join(self.root, "cache", "baton", "handoff-due")
+        os.makedirs(base)
+        for n in ("0123456789abcdef.json", "fedcba9876543210.json"):
+            with open(os.path.join(base, n), "w") as f:
+                f.write("{}")
+        stale = time.time() - 31 * 86400
+        os.utime(os.path.join(base, "0123456789abcdef.json"), (stale, stale))
+        self.run_hook({"hook_event_name": "Stop", "session_id": "s1", "transcript_path": self.transcript})
+        self.assertEqual(os.listdir(base), ["fedcba9876543210.json"])
 
     def prune_kind(self, kind):
         base = os.path.join(self.root, "cache", "baton", kind)
