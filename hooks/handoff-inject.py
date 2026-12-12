@@ -51,8 +51,8 @@
 #
 # 인계서 갱신 요청(1.6.0, 소유자 결정 12-12 "답 전에 고치게"): Stop 훅이 인계서를 쓰게 하기로 정했으면 막지 않고 요청 글을
 # 그 대화 몫 handoff-seen/<sid>/due로 남긴다(hooks/handoff-check.py due_file). 이 훅은 그 대화의 다음 사람 프롬프트에 그 글을
-# 맥락 끝에 한 번 넣고 같은 걸음에 지운다(take_due) — 인계서 전문을 넣든 안 넣든. 저장을 기다리지도, 다른 대화로 넘기지도 않는다:
-# 예전 Stop block도 한 번만 물었고, 바뀐 것은 때뿐이다. 넣지 않을 때는 지우지도 않고 다음 사람 프롬프트로 미룬다(리뷰 12-12 — 지우면
+# 맥락 끝에 한 번 넣고(take_due) 출력을 다 낸 뒤 지운다 — 인계서 전문을 넣든 안 넣든. 그 전에 죽으면 남아 다음 프롬프트가 받는다.
+# 저장을 기다리지도, 다른 대화로 넘기지도 않는다: 예전 Stop block도 한 번만 물었고, 바뀐 것은 때뿐이다. 넣지 않을 때는 지우지도 않고 다음 사람 프롬프트로 미룬다(리뷰 12-12 — 지우면
 # 다시 묻지 않는다): 기계가 보낸 프롬프트(<task-notification> 등 — 넣으면 다시 앞 답 바로 밑에서 고친다) · "인계서 확정" 프롬프트
 # (다시 쓰지 않고 커밋만 하는 길이라 부딪힌다) · Stop 쪽 스위치가 지금 꺼짐(BATON_HANDOFF_AUTO=off, 또는 BATON_HANDOFF_NUDGE·
 # BATON_SPLIT_NOTICE 둘 다 off — due_on, 릴레이 keep-warm 핑이 이렇게 끈다). BATON_HANDOFF_INJECT를 꺼도 넣는다(Stop 쪽 스위치가 정한 일).
@@ -390,21 +390,19 @@ def due_on(repo):
 
 
 def take_due(data, prompt, repo, machine):
-    """이 대화에 남은 인계서 갱신 요청을 꺼내 지운다 — 넣을 글, 없거나 넣지 않을 때는 "". 넣을 때만 지운다: 기계가 보낸 프롬프트·
-    확정 프롬프트·스위치 꺼짐이면 파일을 그대로 두어 다음 사람 프롬프트가 받는다(리뷰 12-12)."""
+    """이 대화에 남은 인계서 갱신 요청을 읽는다 — (넣을 글, 파일 경로), 없거나 넣지 않을 때는 ("", None). 지우기는 main이 출력 뒤에 한다.
+    기계가 보낸 프롬프트·확정 프롬프트·스위치 꺼짐이면 읽지 않아 다음 사람 프롬프트가 받는다(리뷰 12-12)."""
     if machine or rules.confirm_prompt(prompt) or not due_on(repo):
-        return ""
+        return "", None
     d = runlog.session_dir("handoff-seen", data.get("session_id"))
     if not d:
-        return ""
+        return "", None
     p = os.path.join(d, "due")
     try:
         with open(p, encoding="utf-8", errors="replace") as f:
-            text = f.read()
-        os.remove(p)
+            return f.read().strip(), p
     except OSError:
-        return ""
-    return text.strip()
+        return "", None
 
 
 def inject_handoff(repo, prompt, data, machine=False, hook_deadline=None, reserve=0, limit=LIMIT_CHARS):
@@ -616,9 +614,9 @@ def main():
     except OSError:
         pass
     try:  # 인계서 갱신 요청 — 그 몫을 먼저 뺀다. 무엇이 터져도 이 요청만 빠진다
-        due = take_due(data, prompt, repo, machine)
+        due, due_path = take_due(data, prompt, repo, machine)
     except Exception:
-        due = ""
+        due, due_path = "", None
     limit = LIMIT_CHARS - (len(due) + 1 if due else 0)
     # 개념 색인 몫을 먼저 잡는다 — 무엇이 터져도 색인만 빠지고 인계서는 그대로 간다
     itext, iskip = "", None
@@ -682,6 +680,11 @@ def main():
         # 맨 끝에 기억한다 — 출력 뒤에 훅이 죽으면 출력이 버려질 수 있다. 그때 기억이 없어야 다음에 다시 넣는다
         whole = handoff and (handoff.get("delta") or handoff["lines"] == handoff["total"])  # 잘려 들어간 글은 기억하지 않는다
         remember_injected(data, handoff["sha"] if handoff else None, bool(itext), bool(ptext), handoff["text"] if whole else None)
+    if due_path:  # 같은 까닭으로 요청도 맨 끝에 지운다
+        try:
+            os.remove(due_path)
+        except OSError:
+            pass
 
 
 if __name__ == "__main__":
