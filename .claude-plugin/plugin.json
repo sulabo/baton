@@ -13,7 +13,8 @@
   "skills": [
     "./skills/driftmap/",
     "./skills/baton/",
-    "./skills/baton-setup/"
+    "./skills/baton-setup/",
+    "./skills/relay/"
   ],
   "commands": "./commands/"
 }
