@@ -2,6 +2,7 @@
 """개념 노트의 `경로:줄` 참조를 git diff로 옮긴다 (2026-12-05). 표준 라이브러리 + git.
 
   lineshift.py <노트 폴더> [--write] [--checked <번호,번호…|all>]
+  lineshift.py <노트 폴더> --check     옮길 참조·사람 몫·건너뜀이 하나라도 있으면 1로 끝난다(CI용, 아무것도 안 쓴다)
 
 노트마다 **그 노트를 마지막으로 고친 커밋**부터 HEAD까지의 `git diff -U0` 조각을 읽어, 본문의 `경로:줄`이 가리키던 줄이
 지금 몇 번째 줄인지 계산한다. 가리킨 줄이 고쳐졌거나 지워졌으면 옮기지 않고 "내용이 바뀐 참조"로 알린다.
@@ -19,10 +20,12 @@
 줄마다 도장 이후 코드(`files:`)·문서(`docs:`)가 바뀌었는지도 적는다 — 다시 볼 때 어디를 볼지 알려 주는 것이지 판정이 아니다.
 새 결정의 '관련' 가리킴은 여기서 보지 않는다(fresh.sh가 본다) — `--checked` 전에 fresh.sh 표를 본다.
 
---write가 없으면 계획만 보여 준다. 쓴 뒤에는 `notes.py build`로 CONCEPTS.md를 다시 만들고 **커밋한다**(다음 실행의 기준이 된다).
+--write가 없으면 계획만 보여 준다. 쓰면 볼트 옆 CONCEPTS.md도 노트에서 다시 만든다(notes.rebuild — 손 수정이 있으면 안 쓰고 알린다).
+노트와 지도를 **커밋한다**(다음 실행의 기준이 된다).
 **가지에서는 마지막 커밋으로 돌린다.** 옮긴 것을 커밋한 뒤 같은 가지에서 가리키는 파일을 또 고쳤으면 머지 전에 한 번 더 돌린다 —
 스쿼시 머지 뒤에는 그 사이 기준이 사라져, 나중 수정만큼 밀린 번호가 그대로 굳는다(PR #91 재리뷰가 재현).
-ponytail: 이걸 사람이 기억해야 한다. CI에서 PR 머리에 돌려 "옮길 것이 남았으면 실패"로 막을 수 있다(checkout에 전체 이력이 필요하다).
+이 저장소는 CI가 PR마다 `--check`로 막는다(.github/workflows/ci.yml, 전체 이력 checkout). 얕은 checkout이면 도장이 이력 밖이라
+모두 건너뜀이 되고 --check는 실패한다 — 못 센 것을 통과로 두지 않는다.
 `--checked`는 main에서 막 딴 가지(자기 커밋이 없는 상태)에서 돌린다 — 가지의 커밋은 스쿼시 머지 뒤 사라져 도장이 "기준 소실"이 된다.
 
 왜 자동으로 도장을 안 옮기나: #89에서 줄 참조는 모두 한 줄 밀림이었지만, 참조가 가리키지 않던 곳의 새 동작(1.3.0) 네 곳을
@@ -220,11 +223,13 @@ def plan(root, folder, all_notes, checked=(), today=None):
 
 
 def main(argv):
-    args, write, checked = [], False, set()
+    args, write, checked, gate = [], False, set(), False
     it = iter(argv)
     for a in it:
         if a == "--write":
             write = True
+        elif a == "--check":
+            gate = True
         elif a == "--checked":
             v = next(it, None)
             if v is None:
@@ -237,7 +242,7 @@ def main(argv):
                 sys.exit("lineshift.py: --checked는 번호 목록(3,6)이나 all이다: %r" % v)
         else:
             args.append(a)
-    if len(args) != 1 or not os.path.isdir(args[0]):
+    if len(args) != 1 or not os.path.isdir(args[0]) or (gate and (write or checked)):
         sys.exit(__doc__)
     folder = os.path.abspath(args[0])
     code, root = git(folder, "rev-parse", "--show-toplevel")
@@ -251,6 +256,14 @@ def main(argv):
         sys.exit("lineshift.py: %s — 0건이 아니라 못 셌다" % e)
     print("\n".join(report))
     print("\n요약: " + " · ".join("%s %d" % kv for kv in count.items()))
+    if gate:
+        if writes or count["사람 몫"] or count["건너뜀"]:
+            print("남은 것이 있다. 고치기: python3 lib/lineshift.py %s --write → '%s' 표시를 맞는 줄로 고친다 → 노트와 CONCEPTS.md를 커밋한다. "
+                  "건너뜀은 도장이 이력 밖(얕은 checkout이면 전체 이력으로) 또는 커밋 안 된 수정이다."
+                  % (args[0].rstrip("/"), notes.MARK_LINE.strip()))
+            return 1
+        print("옮길 참조가 없다.")
+        return 0
     if not writes:
         print("고쳐 쓸 노트가 없다.")
     elif not write:
@@ -261,8 +274,18 @@ def main(argv):
                 sys.exit("lineshift.py: 노트 파일을 못 찾아 멈췄다(이름 정규화 차이일 수 있다): %s" % p)
             with open(os.path.join(folder, p), "w", encoding="utf-8", newline="") as fh:
                 fh.write(t)
-        print("노트 %d개를 고쳐 썼다. 이어서(만든 뒤 커밋): python3 lib/notes.py build %s > CONCEPTS.md.new && mv CONCEPTS.md.new CONCEPTS.md"
-              % (len(writes), posixpath.basename(folder.replace(os.sep, "/"))))
+        name = posixpath.basename(folder.replace(os.sep, "/"))
+        try:
+            built = notes.rebuild(folder)[0]
+        except ValueError as e:
+            built = "노트에서 못 만들었다: %s" % e
+        print("노트 %d개를 고쳐 썼다 · %s" % (len(writes), {
+            "written": "CONCEPTS.md도 노트에서 다시 만들었다. 노트와 지도를 커밋한다.",
+            "same": "CONCEPTS.md는 그대로다. 노트를 커밋한다.",
+            "none": "옆에 CONCEPTS.md가 없어 노트만 고쳤다. 노트를 커밋한다.",
+            "kept": "CONCEPTS.md에 노트에 없는 손 수정이 있어 다시 만들지 않았다 — 그 수정을 노트로 옮긴 뒤: "
+                    "python3 lib/notes.py build %s > CONCEPTS.md.new && mv CONCEPTS.md.new CONCEPTS.md" % name,
+        }.get(built, built)))
     return 0
 
 

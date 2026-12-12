@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from contextlib import redirect_stdout
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -268,6 +269,39 @@ class CliTest(RepoCase):
             with self.assertRaises(SystemExit) as e:
                 lineshift.main([d])
         self.assertIn("못 셌다", str(e.exception))
+
+    def test_check_fails_while_a_reference_is_left_to_move_and_writes_nothing(self):
+        # CI 게이트(.github/workflows/ci.yml) — PR #119에서 140개를 손으로 옮겼다. 남은 것을 실패로 막는다
+        code, out = self.cli("--check")
+        self.assertEqual(code, 0)
+        self.assertIn("옮길 참조가 없다", out)
+        self.write("docs/g.md", "새 줄\ng1\ng2\ng3\ng4\ng5\n"); self.commit("doc")
+        before = self.read()
+        code, out = self.cli("--check")
+        self.assertEqual(code, 1)
+        self.assertIn("lineshift.py %s --write" % os.path.join(self.root, "concepts"), out)
+        self.assertEqual(self.read(), before)
+
+    def test_check_fails_when_it_could_not_count(self):
+        # 얕은 checkout이면 도장이 이력 밖이라 모두 건너뜀 — 통과로 두면 게이트가 빈 껍데기가 된다
+        self.write("concepts/src/세이브.md", note("abcdef0", self.BODY)); self.commit("lost stamp")
+        code, out = self.cli("--check")
+        self.assertEqual(code, 1)
+        self.assertIn("건너뜀 1", out)
+
+    def test_check_does_not_combine_with_write(self):
+        with self.assertRaises(SystemExit):
+            lineshift.main([os.path.join(self.root, "concepts"), "--check", "--write"])
+
+    def test_write_rebuilds_the_map_next_to_the_vault(self):
+        self.write("concepts/_색인.md", "# 지도\n\n%s\n\n%s\n" % (notes.MARK_TABLE, notes.MARK_SECTIONS))
+        self.write("CONCEPTS.md", notes.to_concepts_md(notes.read_dir(os.path.join(self.root, "concepts")))); self.commit("map")
+        self.write("docs/g.md", "새 줄\ng1\ng2\ng3\ng4\ng5\n"); self.commit("doc")
+        with mock.patch.dict(os.environ, {"XDG_CACHE_HOME": os.path.join(self.root, ".cache")}):
+            code, out = self.cli("--write")
+        self.assertIn("CONCEPTS.md도 노트에서 다시 만들었다", out)
+        self.assertIn("`docs/g.md:3`", self.read("CONCEPTS.md"))
+        self.assertEqual(self.read("CONCEPTS.md"), notes.to_concepts_md(notes.read_dir(os.path.join(self.root, "concepts"))))
 
     def test_bad_checked_value_is_refused(self):
         with self.assertRaises(SystemExit) as e:

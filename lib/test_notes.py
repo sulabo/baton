@@ -512,5 +512,68 @@ class CliTest(unittest.TestCase):
                 notes.main(["export", src, vault])
 
 
+class RebuildTest(unittest.TestCase):
+    """rebuild: 노트에서 지도를 다시 쓴다 — 지도가 마지막 커밋판이거나 rebuild가 마지막에 쓴 판일 때만(손 수정을 지우지 않는다)."""
+    def setUp(self):
+        import subprocess
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = self.tmp.name
+        p = mock.patch.dict(os.environ, {"XDG_CACHE_HOME": os.path.join(self.root, ".cache")})
+        p.start(); self.addCleanup(p.stop)
+        self.map = os.path.join(self.root, "CONCEPTS.md")
+        self.vault = os.path.join(self.root, "concepts")
+        self.put(self.map, MAP)
+        for rel, text in notes.to_notes(MAP).items():
+            self.put(os.path.join(self.vault, rel), text)
+        self.git = lambda *a: subprocess.run(["git", "-C", self.root, *a], check=True, capture_output=True)
+        self.git("init", "-q"); self.git("add", "-A")
+        self.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base")
+        self.note = os.path.join(self.vault, S1)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def put(self, path, text):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8", newline="") as fh:
+            fh.write(text)
+
+    def get(self, path):
+        with open(path, encoding="utf-8", newline="") as fh:
+            return fh.read()
+
+    def edit_note(self, old, new):
+        text = self.get(self.note)
+        self.assertIn(old, text)
+        self.put(self.note, text.replace(old, new))
+
+    def test_committed_map_is_rebuilt_and_then_rebuilt_again(self):
+        self.assertEqual(notes.rebuild(self.vault)[0], "same")
+        self.edit_note("- **정해진 것**: a", "- **정해진 것**: a2")
+        self.assertEqual(notes.rebuild(self.vault)[0], "written")
+        self.assertIn("정해진 것**: a2", self.get(self.map))
+        # 지도는 이제 커밋판이 아니지만 rebuild가 쓴 판이다 — 다음 노트 수정도 다시 만든다
+        self.edit_note("- **정해진 것**: a2", "- **정해진 것**: a3")
+        self.assertEqual(notes.rebuild(self.vault)[0], "written")
+        self.assertIn("정해진 것**: a3", self.get(self.map))
+
+    def test_hand_edit_in_the_map_is_kept(self):
+        self.put(self.map, MAP.replace("> 머리말", "> 손으로 고친 머리말"))
+        self.edit_note("- **정해진 것**: a", "- **정해진 것**: a2")
+        self.assertEqual(notes.rebuild(self.vault)[0], "kept")
+        self.assertIn("손으로 고친 머리말", self.get(self.map))
+        self.git("checkout", "--", "CONCEPTS.md")     # 커밋판으로 되돌리면 다시 만든다
+        self.assertEqual(notes.rebuild(self.vault)[0], "written")
+
+    def test_untracked_map_is_kept_and_missing_map_is_none(self):
+        self.git("rm", "-q", "--cached", "CONCEPTS.md")
+        self.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "untrack")
+        self.edit_note("- **정해진 것**: a", "- **정해진 것**: a2")
+        self.assertEqual(notes.rebuild(self.vault)[0], "kept")   # 커밋판이 없다 — 되돌릴 길이 없으니 쓰지 않는다
+        os.remove(self.map)
+        self.assertEqual(notes.rebuild(self.vault)[0], "none")
+        self.assertFalse(os.path.exists(self.map))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -4,7 +4,8 @@
   notes.py export <CONCEPTS.md> <노트 폴더>   지도를 노트로 쓴다. 다시 만든 지도가 원본과 한 바이트라도 다르면 아무것도 안 쓴다.
                                                이미 있는 파일은 덮어쓰지 않는다
   notes.py normalize <CONCEPTS.md>             생성 규칙대로 다시 쓴 지도를 표준 출력으로(왕복 대조 없이, 파일은 안 바꾼다)
-  notes.py build <노트 폴더>                   노트에서 CONCEPTS.md를 만들어 표준 출력으로
+  notes.py build <노트 폴더>                   노트에서 CONCEPTS.md를 만들어 표준 출력으로(Claude Code에서 AI가 노트를 고치면
+                                               hooks/concept-build.py가 rebuild()로 대신 쓴다)
   notes.py check <노트 폴더>                   링크·제목·별칭 겹침·폴더·머리 항목·개인 자료 검사
   notes.py match <노트 폴더> "<프롬프트>"       별칭·제목 적중과 경로 적중을 따로 낸다
 
@@ -544,6 +545,38 @@ def read_dir(root):
                 with open(p, encoding="utf-8", newline="") as fh:
                     out[nfc(os.path.relpath(p, root).replace(os.sep, "/"))] = fh.read()
     return out
+
+
+def rebuild(vault):
+    """노트에서 볼트 옆 CONCEPTS.md를 다시 만들어 쓴다 → (결과, 지도 경로). 결과: same · written · kept · none(지도가 없다).
+    kept = 지도가 마지막 커밋판도 이 함수가 마지막에 쓴 판도 아니다 — 노트로 다시 못 만드는 손 수정을 지우지 않으려고 안 쓴다.
+    훅(hooks/concept-build.py)과 lineshift.py --write가 함께 쓴다. 노트가 깨져 못 만들면 ValueError."""
+    import hashlib, subprocess, runlog
+    path = os.path.join(os.path.dirname(os.path.abspath(vault)), "CONCEPTS.md")
+    if not os.path.isfile(path):
+        return "none", path
+    built = to_concepts_md(read_dir(vault))
+    with open(path, encoding="utf-8", newline="") as fh:
+        cur = fh.read()
+    if cur == built:
+        return "same", path
+    digest = lambda s: hashlib.sha256(s.encode("utf-8")).hexdigest()
+    mark = os.path.join(runlog.cache_dir(), "concept-build", digest(os.path.realpath(path))[:16])
+    try:
+        with open(mark, encoding="utf-8") as fh:
+            ours = fh.read().strip() == digest(cur)
+    except OSError:
+        ours = False
+    if not ours:
+        r = subprocess.run(["git", "-C", os.path.dirname(path), "show", "HEAD:./CONCEPTS.md"], capture_output=True, timeout=5)
+        if r.returncode != 0 or r.stdout != cur.encode("utf-8"):
+            return "kept", path
+    with open(path, "w", encoding="utf-8", newline="") as fh:
+        fh.write(built)
+    os.makedirs(os.path.dirname(mark), mode=0o700, exist_ok=True)
+    with open(mark, "w", encoding="utf-8") as fh:
+        fh.write(digest(built))
+    return "written", path
 
 
 def main(argv):
