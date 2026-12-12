@@ -1,5 +1,5 @@
 {
-  "description": "baton — 개념 지도 신선도 알림, 낡은 개념 파일을 열 때 한 줄, 인계서 on-demand 주입, 0건 구분 가드, 인계서 검사·자동 갱신(파일 수·맥락 문턱)",
+  "description": "baton — 개념 지도 신선도 알림, 낡은 개념 파일을 열 때 한 줄, 인계서 on-demand 주입, 0건 구분 가드, 인계서 검사·자동 갱신(파일 수·맥락 문턱), 긴 탐색에 정찰 권유",
   "hooks": {
     "SessionStart": [
       {
@@ -40,16 +40,6 @@
           {
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/concept-caution.py\"",
-            "timeout": 10
-          }
-        ]
-      },
-      {
-        "matcher": "Read|Grep|Glob|LS|Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/scout-hint.py\"",
             "timeout": 10
           }
         ]

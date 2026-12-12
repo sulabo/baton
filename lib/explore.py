@@ -15,6 +15,7 @@ FD = re.compile(r"\d?>&\d|\d>\s*/dev/null|(?<![\d>])>\s*/dev/null")  # 2>&1 · 2
 WRITES = re.compile(r">|\bsed\s+-i\b|-exec\b|-delete\b")  # 리다이렉트·제자리 고치기·find로 실행하기는 읽기가 아니다
 TOKEN_KEYS = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
 TAIL_BYTES = 512 * 1024
+WIDE_BYTES = 8 * 1024 * 1024  # 끊는 호출이 꼬리에 없을 때 한 번 더 넓혀 읽는 양(도구 결과가 크면 512KB에 호출이 몇 개뿐이다)
 
 
 def is_explore(name, inp):
@@ -66,11 +67,13 @@ def tail_calls(path, tail=TAIL_BYTES):
 
 
 def streak(rows):
-    """끝에서부터 이어진 탐색 호출 수, 그 구간 첫 호출 id, 마지막 호출 맥락. rows = tail_calls 결과.
-    탐색 아닌 호출(고치기·실행·도구 없는 답)을 만나면 멈춘다 — observer/research/area.py의 "이어진 구간"과 같은 끊김."""
-    n, start = 0, None
-    for mid, _, tools in reversed(rows or []):
+    """끝에서부터 이어진 탐색 호출 수, 그 구간을 연 끊는 호출의 id, 마지막 호출 맥락. rows = tail_calls 결과.
+    탐색 아닌 호출(고치기·실행·도구 없는 답)을 만나면 멈춘다 — observer/research/area.py의 "이어진 구간"과 같은 끊김.
+    끊는 호출이 rows 안에 없으면(구간이 읽은 꼬리보다 길다) 그 id는 None — 구간의 진짜 시작을 모른다."""
+    n = 0
+    for _, _, tools in reversed(rows or []):
         if not (tools and all(is_explore(*t) for t in tools)):
             break
-        n, start = n + 1, mid
-    return n, start, (rows[-1][1] if rows else 0)
+        n += 1
+    rows = rows or []
+    return n, (rows[-n - 1][0] if n < len(rows) else None), (rows[-1][1] if rows else 0)

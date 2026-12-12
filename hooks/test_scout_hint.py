@@ -18,12 +18,12 @@ def line(mid, ctx, tools, side=False):
         "content": [{"type": "tool_use", "id": f"t{mid}{i}", "name": n, "input": inp} for i, (n, inp) in enumerate(tools)]}})
 
 
-class ScoutHintTest(unittest.TestCase):
+class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = self.tmp.name
         self.tr = os.path.join(self.root, "t.jsonl")
-        self.lines = []
+        self.lines = [line("m0", 230_000, [EDIT])]  # 구간을 연 끊는 호출 — 기록에 보여야 알린다
         self.k = 0
 
     def tearDown(self):
@@ -49,6 +49,9 @@ class ScoutHintTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         return json.loads(r.stdout)["hookSpecificOutput"]["additionalContext"] if r.stdout.strip() else ""
 
+
+
+class ScoutHintTest(Base):
     def test_fires_past_the_streak_with_a_large_context(self):
         self.add(EDIT)
         self.add(READ, 5)
@@ -95,16 +98,78 @@ class ScoutHintTest(unittest.TestCase):
         self.add(READ, 6)
         self.assertIn("6 exploring calls in a row", self.run_hook(env={"BATON_LANG": "en"}))
 
+    def test_no_visible_start_is_quiet(self):
+        self.lines = []
+        self.add(READ, 7)  # 끊는 호출이 기록에 없다 — 구간이 어디서 시작했는지 모른다
+        self.assertEqual(self.run_hook(), "")
+
     def test_unreadable_transcript_is_quiet(self):
         self.tr = os.path.join(self.root, "missing.jsonl")
         self.assertEqual(self.run_hook(), "")
 
 
+class TranscriptShapeTest(Base):
+    """실제 Claude Code 기록 모양(리뷰 12-12): 한 호출이 thinking 줄·tool_use 줄로 나뉘고, 도구 결과가 크다."""
+
+    def raw(self, obj):
+        self.lines.append(json.dumps(obj))
+
+    def call(self, mid, ctx, tools, model="claude-x"):
+        u = {"input_tokens": 2, "cache_creation_input_tokens": 0, "cache_read_input_tokens": ctx - 2}
+        self.raw({"type": "assistant", "message": {"id": mid, "model": model, "usage": u, "content": [{"type": "thinking", "thinking": "…"}]}})
+        self.raw({"type": "assistant", "message": {"id": mid, "model": model, "usage": u,
+                  "content": [{"type": "tool_use", "id": f"t{mid}", "name": n, "input": i} for n, i in tools]}})
+
+    def result(self, size):
+        self.raw({"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "content": "x" * size}]}})
+
+    def flush(self):
+        with open(self.tr, "w", encoding="utf-8") as f:
+            f.write("\n".join(self.lines) + "\n")
+
+    def test_a_call_split_over_lines_is_one_exploring_call(self):
+        self.lines = []
+        self.call("e", 230_000, [EDIT])
+        for k in range(6):
+            self.call(f"r{k}", 230_000, [READ])
+        self.flush()
+        self.assertIn("6번", self.run_hook())
+
+    def test_large_results_fire_once_per_run(self):
+        # 리뷰 재현: 결과가 80KB면 꼬리 창이 밀릴 때마다 구간 시작이 바뀌어 세 번 울렸고, 100KB 이상이면 한 번도 안 울렸다
+        self.lines = []
+        self.call("e", 230_000, [EDIT])
+        fired = []
+        for k in range(14):
+            self.call(f"r{k}", 230_000, [READ])
+            self.result(100_000)  # 512KB 꼬리에 끊는 호출이 안 보여 넓혀 읽는 길도 탄다
+            self.flush()
+            fired.append(bool(self.run_hook()))
+        self.assertEqual(fired.count(True), 1)
+        self.assertTrue(fired[5])
+
+    def test_context_is_the_last_call_and_synthetic_lines_are_skipped(self):
+        self.lines = []
+        self.call("e", 380_000, [EDIT])
+        for k in range(6):
+            self.call(f"r{k}", 380_000 if k < 3 else 90_000, [READ])  # 압축 뒤 맥락이 줄었다
+        self.flush()
+        self.assertEqual(self.run_hook(), "")
+        self.lines = []
+        self.call("e", 230_000, [EDIT])
+        for k in range(6):
+            self.call(f"r{k}", 230_000, [READ])
+        self.call("s", 230_000, [TEST], model="<synthetic>")  # 합성 줄은 구간을 끊지 않는다
+        self.flush()
+        self.assertIn("6번", self.run_hook(sid="s2"))
+
+
 class StreakTest(unittest.TestCase):
     def test_counts_back_to_the_first_non_exploring_call(self):
         rows = [("a", 1, [EDIT]), ("b", 2, [READ]), ("c", 3, [READ, ("Grep", {})]), ("d", 4, [READ])]
-        self.assertEqual(explore.streak(rows), (3, "b", 4))
-        self.assertEqual(explore.streak(rows + [("e", 5, [])]), (0, None, 5))  # 도구 없는 답도 끊는다
+        self.assertEqual(explore.streak(rows), (3, "a", 4))  # 구간을 연 끊는 호출의 id
+        self.assertEqual(explore.streak(rows + [("e", 5, [])]), (0, "e", 5))  # 도구 없는 답도 끊는다
+        self.assertEqual(explore.streak(rows[1:]), (3, None, 4))  # 끊는 호출이 꼬리 밖 — 시작을 모른다
         self.assertEqual(explore.streak([]), (0, None, 0))
 
 
