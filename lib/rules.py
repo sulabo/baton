@@ -42,11 +42,29 @@ def confirm_prompt(prompt):
 # 사람이 친 프롬프트가 아닌 것 — 다른 세션·서브에이전트가 보낸 메시지, 백그라운드 작업 알림. 본문에 "handoff"·"인계"·"이어서"가
 # 흔해 트리거에 걸리지만 사람이 인계서를 부른 것이 아니다. 11-18 runs.jsonl·세션 기록 대조: 주입 247번 중 최소 152번이 이것이었다.
 # 훅이 받는 프롬프트는 `<agent-message from=…>`로 시작한다(세션 기록의 queue-operation·lastPrompt와 prompt_sha1 대조).
-MACHINE = re.compile(r"\A\s*(?:Another Claude session sent a message:\s*)?<(?:agent-message|cross-session-message|task-notification)(?=[\s>/])")
+# 12-13 조사(최근 30일 기록·runs.jsonl 대조)로 더한 것: 팀원 메시지 `<teammate-message`, 다른 세션이 메시지를 붙잡았다는 Claude Code
+# 알림 `[Cross-session delivery notice]`, baton 실행기의 캐시 유지 확인(KEEP_WARM_HEADS), 오르카(Orca) 앱이 보내는 작업자 메시지 `──── From: `.
+# `[Your SOUL.md was updated; …]`는 뒤에 사람이 친 글이 붙어 오므로 넣지 않았다.
+# relay/baton_run.py KEEP_WARM 두 언어 문구의 앞부분 — 고치면 lib/test_rules.py가 두 상수와 맞는지 본다
+KEEP_WARM_HEADS = ("(실행기: 사람이 자리를 비운 동안", "(Runner: a check that keeps the conversation cache warm")
+MACHINE = re.compile(r"\A\s*(?:(?:Another Claude session sent a message:\s*)?"
+                     r"<(?:agent-message|cross-session-message|task-notification|teammate-message)(?=[\s>/])"
+                     r"|\[Cross-session delivery notice\]|─{4} From: |" + "|".join(map(re.escape, KEEP_WARM_HEADS)) + ")")
+# 오르카는 `[Orca: …]`·`[Orca rules update: …]` 머리말 줄(뒤에 `<<<…>>>` 자료 칸이 오기도 한다)을 사람 글에도 기계 글에도 붙인다.
+# 그래서 머리말과 자료 칸을 떼고 남은 글로 가른다(12-13 리뷰 — 기록 41개: 머리말 뒤 사람 글 1, 작업자 보고 5).
+# 남은 글이 비었거나 기계 형태거나 오르카 자동 실행 지시(둘러보기·기억 정리·규칙 갱신 본문)면 기계다.
+# ponytail: 첫 실행 안내(`## First run` 규칙 뒤에 사람의 첫 메시지 또는 "Orca: you were just created")는 앞머리로 못 갈라 사람으로 둔다 —
+# 새 대화의 첫 프롬프트라 남은 인계서 요청이 없고, 넣을지는 트리거 말이 정한다. 끝 줄까지 보려면 규칙 본문을 떼는 형태를 더한다
+ORCA_HEAD = re.compile(r"\A\s*(?:\[Orca(?: rules update)?: [^\n]*\][ \t]*(?:\n|\Z)\s*)+(?:<<<\n.*?\n>>>[ \t]*(?:\n|\Z))?", re.S)
+ORCA_AUTO = re.compile(r"\A\s*(?:Look around: |Tidy-up: |Your name is [^\n]*\. If SOUL\.md names you)")
 
 
 def machine_prompt(prompt):
-    return bool(MACHINE.match(prompt))
+    head = ORCA_HEAD.match(prompt)
+    if not head:
+        return bool(MACHINE.match(prompt))
+    rest = prompt[head.end():]
+    return not rest.strip() or bool(MACHINE.match(rest) or ORCA_AUTO.match(rest))
 
 # 작업 종류 — BATON V0 전역 규칙 v0.1.0. 제품 내장·고정(프로젝트 데이터를 본 뒤 바꾸지 않는다, V0_SPEC).
 TASK_TYPES = {

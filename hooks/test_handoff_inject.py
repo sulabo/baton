@@ -1231,6 +1231,55 @@ class HandoffDueTest(unittest.TestCase):
             off = self.run_hook(root, "고마워", session_id="s3", extra_env={"BATON_HANDOFF_INJECT": "off"}).stdout
             self.assertEqual(off, req)  # 주입을 꺼도 요청은 간다(Stop 쪽 스위치가 정한 일)
 
+    def test_request_survives_a_crash_before_it_is_written_out(self):
+        # 12-12 #125 검토 LOW: 요청 파일을 읽자마자 지워, 그 뒤 인계서 주입이나 출력에서 죽으면 요청이 맥락에 못 가고 사라졌다
+        import io
+        hook = HookOutputBudgetTest.load(self)
+        with tempfile.TemporaryDirectory() as root:
+            env = {"CLAUDE_PROJECT_DIR": root, "XDG_CACHE_HOME": os.path.join(root, ".cache"),
+                   "BATON_LOG": os.path.join(root, ".test-runs.jsonl")}
+            due = os.path.join(root, ".cache", "baton", "handoff-seen", "s1", "due")
+            self.write(root, os.path.relpath(due, root), "[baton] 요청\n")
+            broken = mock.Mock(write=mock.Mock(side_effect=BrokenPipeError))
+            crashes = (mock.patch.object(hook, "inject_handoff", side_effect=RuntimeError),
+                       mock.patch.object(hook.sys, "stdout", broken))
+            with mock.patch.dict(os.environ, env), mock.patch.object(hook, "read_input", lambda: {"prompt": "고마워", "session_id": "s1"}):
+                for k in ("BATON_HANDOFF_AUTO", "BATON_HANDOFF_NUDGE", "BATON_SPLIT_NOTICE"):
+                    os.environ.pop(k, None)
+                for crash in crashes:
+                    with crash, self.assertRaises(Exception):
+                        hook.main()
+                    self.assertTrue(os.path.exists(due), crash)  # 다음 사람 프롬프트가 받는다
+                out = io.StringIO()
+                with mock.patch.object(hook.sys, "stdout", out):
+                    hook.main()
+            self.assertIn("[baton] 요청", out.getvalue())
+            self.assertFalse(os.path.exists(due))  # 실린 뒤에만 지운다
+
+    def test_request_goes_in_once_when_it_cannot_be_deleted(self):
+        # 12-13 리뷰 LOW: 출력 뒤 지우기가 실패하면 매 프롬프트에 같은 요청이 다시 들어갔다 — 비워 두면 take_due가 넣지 않는다
+        import io
+        hook = HookOutputBudgetTest.load(self)
+        with tempfile.TemporaryDirectory() as root:
+            env = {"CLAUDE_PROJECT_DIR": root, "XDG_CACHE_HOME": os.path.join(root, ".cache"),
+                   "BATON_LOG": os.path.join(root, ".test-runs.jsonl")}
+            due = os.path.join(root, ".cache", "baton", "handoff-seen", "s1", "due")
+            self.write(root, os.path.relpath(due, root), "[baton] 요청\n")
+            outs = []
+            with mock.patch.dict(os.environ, env), mock.patch.object(hook, "read_input", lambda: {"prompt": "고마워", "session_id": "s1"}), \
+                    mock.patch.object(hook.os, "remove", side_effect=PermissionError):
+                for k in ("BATON_HANDOFF_AUTO", "BATON_HANDOFF_NUDGE", "BATON_SPLIT_NOTICE"):
+                    os.environ.pop(k, None)
+                for _ in range(2):
+                    out = io.StringIO()
+                    with mock.patch.object(hook.sys, "stdout", out):
+                        hook.main()
+                    outs.append(out.getvalue())
+            self.assertIn("[baton] 요청", outs[0])
+            self.assertNotIn("[baton] 요청", outs[1])
+            with open(due, encoding="utf-8") as f:
+                self.assertEqual(f.read(), "")
+
 
 if __name__ == "__main__":
     unittest.main()
