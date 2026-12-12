@@ -491,7 +491,7 @@ class PromoteNotes(Base):
             fh.write("손으로 고친 줄\n")
         with self.assertRaises(ValueError) as e:
             candidates.promote_alias(self.repo, "1", "체크포인트")
-        self.assertIn("notes.py build", str(e.exception))
+        self.assertIn("notes.py rebuild", str(e.exception))
         self.assertNotIn("체크포인트", self.read(self.save_note))
 
     def test_map_write_failure_restores_note(self):

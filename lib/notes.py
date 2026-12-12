@@ -4,7 +4,10 @@
   notes.py export <CONCEPTS.md> <노트 폴더>   지도를 노트로 쓴다. 다시 만든 지도가 원본과 한 바이트라도 다르면 아무것도 안 쓴다.
                                                이미 있는 파일은 덮어쓰지 않는다
   notes.py normalize <CONCEPTS.md>             생성 규칙대로 다시 쓴 지도를 표준 출력으로(왕복 대조 없이, 파일은 안 바꾼다)
-  notes.py build <노트 폴더>                   노트에서 CONCEPTS.md를 만들어 표준 출력으로
+  notes.py build <노트 폴더>                   노트에서 CONCEPTS.md를 만들어 표준 출력으로(파일은 안 바꾼다)
+  notes.py rebuild <노트 폴더>                 노트에서 볼트 옆 CONCEPTS.md를 다시 쓴다 — 손 수정·커밋판 없음·링크여도 쓴다
+                                               (사람이 고른 일이다). 훅이 쓴 판으로 기록해 다음 노트 수정도 훅이 다시 만든다.
+                                               Claude Code에서 AI가 노트를 고치면 hooks/concept-build.py가 같은 rebuild()를 부른다
   notes.py check <노트 폴더>                   링크·제목·별칭 겹침·폴더·머리 항목·개인 자료 검사
   notes.py match <노트 폴더> "<프롬프트>"       별칭·제목 적중과 경로 적중을 따로 낸다
 
@@ -37,6 +40,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import concepts, handoff_check, rules
 
 INDEX = "_색인.md"
+TMP_PREFIX, TMP_SUFFIX = ".CONCEPTS.md.", ".baton-tmp"   # rebuild의 임시 파일 — 남은 것을 이 이름으로만 찾아 지운다
 MARK_TABLE = "<!-- notes.py: 요약표 자리 — build가 노트에서 만든다 -->"
 MARK_SECTIONS = "<!-- notes.py: 개념 절 자리 — build가 노트에서 만든다 -->"
 MARK_LINE = " (줄 확인 필요)"  # lineshift.py가 가리킨 줄의 내용이 바뀐 `경로:줄` 뒤에 붙인다. 남아 있으면 check가 막는다
@@ -546,6 +550,117 @@ def read_dir(root):
     return out
 
 
+def rebuild(vault, force=False):
+    """노트에서 볼트 옆 CONCEPTS.md를 다시 만들어 쓴다 → (결과, 지도 경로, 지운 줄). 훅(hooks/concept-build.py)과
+    lineshift.py --write가 함께 쓴다. 노트가 깨져 못 만들면 ValueError. force(`notes.py rebuild`, 사람이 직접 돌린다)는
+    edited·untracked·link에도 쓴다 — 손으로 만든 판(build > 파일)과 달리 표지에 남아 다음 훅이 '손 수정'으로 막지 않는다.
+      none · same · written     지도가 없다 · 노트와 같다 · 다시 썼다
+      edited                    지도가 마지막 커밋판과 다르고 이 함수가 쓴 판도 아니다 — 커밋 안 된 손 수정을 지우지 않는다
+      untracked                 커밋판이 없다(git 밖이거나 추적 안 됨) — 되돌릴 판이 없으니 쓰지 않는다
+      link                      지도가 링크다 — 가리키는 파일(저장소 밖일 수 있다)을 고쳐 쓰지 않는다
+    커밋판은 덮어쓴다(git에 남는다). 그 판에 노트로는 안 나오는 줄(커밋된 손 수정, committed_extra)이 있었으면 '지운 줄'로 돌려준다.
+    병렬 훅: 쓸 판의 해시를 표지에 먼저 덧붙이고 임시 파일+os.replace로 쓴다. 그 사이 노트가 또 바뀌었으면 다시 만든다 —
+    늦게 끝난 쪽이 옛 노트로 만든 지도를 남기지 않게.
+    임시 파일은 지도 옆에 만든다(os.replace가 원자적이려면 같은 파일 시스템이어야 한다 — 캐시 폴더는 다른 볼륨일 수 있다).
+    쓰다 죽어 남은 것은 다음 실행이 1분 넘은 것만 지운다(그보다 새것은 병렬 훅이 쓰는 중일 수 있다)."""
+    import glob, hashlib, shutil, subprocess, tempfile, time, runlog
+    path = os.path.join(os.path.dirname(os.path.abspath(vault)), "CONCEPTS.md")
+    if os.path.islink(path) and not force:
+        return "link", path, []
+    if not os.path.isfile(path):
+        return "none", path, []
+    for old in glob.glob(os.path.join(glob.escape(os.path.dirname(path)), TMP_PREFIX + "*" + TMP_SUFFIX)):
+        try:
+            if os.path.isfile(old) and not os.path.islink(old) and time.time() - os.lstat(old).st_mtime > 60:
+                os.unlink(old)
+        except OSError:
+            pass
+    digest = lambda s: hashlib.sha256(s.encode("utf-8")).hexdigest()
+    # 링크를 force로 파일로 바꿔도 같은 표지를 쓰게 폴더만 실제 경로로
+    mark = os.path.join(runlog.cache_dir(), "concept-build", digest(os.path.join(os.path.realpath(os.path.dirname(path)), "CONCEPTS.md"))[:16])
+
+    def remember(text):   # 이 판은 rebuild가 썼다 — 덧붙이기라 병렬 훅이 서로의 표지를 지우지 않는다
+        os.makedirs(os.path.dirname(mark), mode=0o700, exist_ok=True)
+        if os.path.isfile(mark) and os.path.getsize(mark) > 4096:   # 쓴 판 해시가 쌓인다 — 최근 것만 남긴다
+            with open(mark, encoding="utf-8") as fh:
+                keep = fh.read().split()[-16:]
+            with open(mark, "w", encoding="utf-8") as fh:
+                fh.write("".join(d + "\n" for d in keep))
+        with open(mark, "a", encoding="utf-8") as fh:
+            fh.write(digest(text) + "\n")
+
+    result, dropped = "same", []
+    for _ in range(3):
+        built = to_concepts_md(read_dir(vault))
+        with open(path, encoding="utf-8", newline="") as fh:
+            cur = fh.read()
+        if cur == built:
+            if force and result == "same":
+                remember(built)   # 손으로 build해 둔 같은 판도 이제 rebuild 판 — 다음 노트 수정을 훅이 막지 않게
+            break
+        try:
+            with open(mark, encoding="utf-8") as fh:
+                ours = digest(cur) in fh.read().split()
+        except OSError:
+            ours = False
+        if not ours:
+            r = subprocess.run(["git", "-C", os.path.dirname(path), "show", "HEAD:./CONCEPTS.md"], capture_output=True, timeout=5)
+            committed = r.returncode == 0 and r.stdout == cur.encode("utf-8")
+            if not committed and not force:
+                return ("edited" if r.returncode == 0 else "untracked"), path, []
+            dropped = committed_extra(vault, cur) if committed else []
+        remember(built)
+        fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=TMP_PREFIX, suffix=TMP_SUFFIX)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
+                fh.write(built)
+            shutil.copymode(path, tmp)
+            os.replace(tmp, path)
+        except BaseException:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+            raise
+        result = "written"
+    return result, path, dropped
+
+
+def committed_extra(vault, committed):
+    """커밋된 지도의 줄 가운데 HEAD의 노트로도, 지도를 마지막으로 커밋한 때의 노트로도 안 나오는 것(커밋된 손 수정). 못 읽으면 [].
+    둘째 판도 보는 까닭: 노트만 커밋하고 지도를 다시 만들지 않았으면 지도의 옛 줄은 손 수정이 아니라 늦게 남은 줄이다 —
+    손 수정이라고 하면 AI가 옛 도장을 노트로 되옮길 수 있다.
+    ponytail: 늦은 지도를 노트 수정과 한 커밋에 넣었으면 그 커밋의 노트로도 안 나와 손 수정으로 센다 — 더 앞 커밋까지 볼 수 있다."""
+    import subprocess
+    git = lambda *a, **k: subprocess.run(["git", "-C", vault, *a], capture_output=True, timeout=5, **k)
+
+    def lines_at(rev):   # 그 커밋의 노트로 만든 지도의 줄들, 못 만들면 None
+        r = git("ls-tree", "-r", "-z", "--name-only", rev)
+        names = [n for n in r.stdout.decode("utf-8").split("\0")
+                 if n.endswith(".md") and not any(p.startswith(".") for p in n.split("/")[:-1])]   # read_dir와 같은 거름
+        if r.returncode != 0 or not names:
+            return None
+        data = git("cat-file", "--batch", input="".join("%s:./%s\n" % (rev, n) for n in names).encode("utf-8")).stdout
+        old, i = {}, 0
+        for n in names:
+            j = data.index(b"\n", i)
+            size = int(data[i:j].split()[2])
+            old[nfc(n)] = data[j + 1:j + 1 + size].decode("utf-8")
+            i = j + 2 + size
+        try:
+            return set(to_concepts_md(old).split("\n"))
+        except ValueError:
+            return None
+
+    try:
+        made = lines_at("HEAD")
+        if made is None:
+            return []
+        last = git("log", "-1", "--format=%H", "--", "../CONCEPTS.md").stdout.decode().strip()
+        made |= (lines_at(last) if last else None) or set()
+    except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+        return []
+    return [l for l in committed.split("\n") if l.strip() and l not in made]
+
+
 def main(argv):
     try:
         return run(argv)
@@ -574,6 +689,15 @@ def run(argv):
         return 0
     if len(argv) == 2 and argv[0] == "build":
         sys.stdout.write(to_concepts_md(read_dir(argv[1])))
+        return 0
+    if len(argv) == 2 and argv[0] == "rebuild":
+        result, path, dropped = rebuild(argv[1], force=True)
+        if result == "none":
+            sys.exit("notes.py: %s가 없다 — 처음 만들 때는: python3 lib/notes.py build %s > %s" % (path, argv[1], path))
+        print(path + ("를 노트에서 다시 만들었다." if result == "written" else "는 노트와 같다 — 그대로 뒀다."))
+        if dropped:
+            print("커밋된 판에 노트로는 안 나오는 줄 %d개가 있었고 다시 만들며 빠졌다(첫 줄: %s) — 남길 것이면 "
+                  "git -C %s show HEAD:./CONCEPTS.md에서 노트로 옮긴다." % (len(dropped), dropped[0][:80], os.path.dirname(path)))
         return 0
     if len(argv) == 2 and argv[0] == "check":
         import config

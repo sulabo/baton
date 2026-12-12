@@ -88,7 +88,7 @@ class RoundTripTest(unittest.TestCase):
             text = fh.read()
         ns = notes.read_dir(vault)
         self.assertEqual(notes.to_concepts_md(ns), text,
-                         "CONCEPTS.md가 노트와 다르다 — python3 lib/notes.py build concepts > CONCEPTS.md.new && mv CONCEPTS.md.new CONCEPTS.md")
+                         "CONCEPTS.md가 노트와 다르다 — python3 lib/notes.py rebuild concepts")
         self.assertEqual(notes.check(ns), [])
 
     def test_sample_round_trip_and_note_shape(self):
@@ -510,6 +510,173 @@ class CliTest(unittest.TestCase):
             self.assertEqual(out.getvalue(), "별칭: 1 세이브 — 저장과 불러오기\n경로: 2 레벨\n")
             with self.assertRaises(SystemExit):   # 이미 있는 노트는 덮어쓰지 않는다
                 notes.main(["export", src, vault])
+
+
+class RebuildTest(unittest.TestCase):
+    """rebuild: 노트에서 지도를 다시 쓴다 — 지도가 마지막 커밋판이거나 rebuild가 마지막에 쓴 판일 때만(손 수정을 지우지 않는다)."""
+    def setUp(self):
+        import subprocess
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = self.tmp.name
+        p = mock.patch.dict(os.environ, {"XDG_CACHE_HOME": os.path.join(self.root, ".cache")})
+        p.start(); self.addCleanup(p.stop)
+        self.map = os.path.join(self.root, "CONCEPTS.md")
+        self.vault = os.path.join(self.root, "concepts")
+        self.put(self.map, MAP)
+        for rel, text in notes.to_notes(MAP).items():
+            self.put(os.path.join(self.vault, rel), text)
+        self.git = lambda *a: subprocess.run(["git", "-C", self.root, *a], check=True, capture_output=True)
+        self.git("init", "-q"); self.git("add", "-A")
+        self.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base")
+        self.note = os.path.join(self.vault, S1)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def put(self, path, text):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8", newline="") as fh:
+            fh.write(text)
+
+    def get(self, path):
+        with open(path, encoding="utf-8", newline="") as fh:
+            return fh.read()
+
+    def edit_note(self, old, new):
+        text = self.get(self.note)
+        self.assertIn(old, text)
+        self.put(self.note, text.replace(old, new))
+
+    def test_committed_map_is_rebuilt_and_then_rebuilt_again(self):
+        self.assertEqual(notes.rebuild(self.vault)[0], "same")
+        self.edit_note("- **정해진 것**: a", "- **정해진 것**: a2")
+        self.assertEqual(notes.rebuild(self.vault)[0], "written")
+        self.assertIn("정해진 것**: a2", self.get(self.map))
+        # 지도는 이제 커밋판이 아니지만 rebuild가 쓴 판이다 — 다음 노트 수정도 다시 만든다
+        self.edit_note("- **정해진 것**: a2", "- **정해진 것**: a3")
+        self.assertEqual(notes.rebuild(self.vault)[0], "written")
+        self.assertIn("정해진 것**: a3", self.get(self.map))
+
+    def test_hand_edit_in_the_map_is_kept(self):
+        self.put(self.map, MAP.replace("> 머리말", "> 손으로 고친 머리말"))
+        self.edit_note("- **정해진 것**: a", "- **정해진 것**: a2")
+        self.assertEqual(notes.rebuild(self.vault)[0], "edited")
+        self.assertIn("손으로 고친 머리말", self.get(self.map))
+        self.git("checkout", "--", "CONCEPTS.md")     # 커밋판으로 되돌리면 다시 만든다
+        self.assertEqual(notes.rebuild(self.vault)[0], "written")
+
+    def test_untracked_map_is_kept_and_missing_map_is_none(self):
+        self.git("rm", "-q", "--cached", "CONCEPTS.md")
+        self.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "untrack")
+        self.edit_note("- **정해진 것**: a", "- **정해진 것**: a2")
+        self.assertEqual(notes.rebuild(self.vault)[0], "untracked")   # 커밋판이 없다 — 되돌릴 길이 없으니 쓰지 않는다
+        os.remove(self.map)
+        self.assertEqual(notes.rebuild(self.vault)[0], "none")
+        self.assertFalse(os.path.exists(self.map))
+
+    def test_symlinked_map_is_not_written_through(self):
+        outside = os.path.join(self.root, "..", os.path.basename(self.root) + "-shared.md")
+        self.addCleanup(lambda: os.path.exists(outside) and os.remove(outside))
+        self.put(outside, MAP)
+        os.remove(self.map); os.symlink(outside, self.map)
+        self.edit_note("- **정해진 것**: a", "- **정해진 것**: a2")
+        self.assertEqual(notes.rebuild(self.vault)[0], "link")
+        self.assertEqual(self.get(outside), MAP)
+
+    def test_committed_hand_edit_is_overwritten_and_its_lines_returned(self):
+        self.put(self.map, MAP + "\n## 손으로 쓴 부록\n")
+        self.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "hand")
+        self.edit_note("- **정해진 것**: a", "- **정해진 것**: a2")
+        result, _, dropped = notes.rebuild(self.vault)
+        self.assertEqual((result, dropped), ("written", ["## 손으로 쓴 부록"]))
+        self.edit_note("- **정해진 것**: a2", "- **정해진 것**: a3")
+        self.assertEqual(notes.rebuild(self.vault), ("written", self.map, []))   # 알림은 커밋판을 처음 덮을 때만
+
+    def test_rebuild_command_overwrites_and_later_edits_still_rebuild(self):
+        # 훅이 '손 수정이라 안 썼다'고 하면 사람이 notes.py rebuild를 돌린다 — 그 뒤 노트 수정이 커밋 전까지 막히면 안 된다
+        self.put(self.map, MAP.replace("> 머리말", "> 손으로 고친 머리말"))
+        self.edit_note("- **정해진 것**: a", "- **정해진 것**: a2")
+        self.assertEqual(notes.rebuild(self.vault)[0], "edited")
+        with mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+            self.assertEqual(notes.main(["rebuild", self.vault]), 0)
+        self.assertIn("다시 만들었다", out.getvalue())
+        self.assertEqual(self.get(self.map), notes.to_concepts_md(notes.read_dir(self.vault)))
+        self.edit_note("- **정해진 것**: a2", "- **정해진 것**: a3")
+        self.assertEqual(notes.rebuild(self.vault)[0], "written")
+
+    def test_rebuild_command_adopts_a_map_built_by_hand(self):
+        # 전에 build > 파일로 만든 판(노트와 같지만 커밋 전) — rebuild가 '같다'로 끝나도 그 판을 기록해 훅이 막지 않는다
+        self.edit_note("- **정해진 것**: a", "- **정해진 것**: a2")
+        self.put(self.map, notes.to_concepts_md(notes.read_dir(self.vault)))
+        with mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+            notes.main(["rebuild", self.vault])
+        self.assertIn("그대로 뒀다", out.getvalue())
+        self.edit_note("- **정해진 것**: a2", "- **정해진 것**: a3")
+        self.assertEqual(notes.rebuild(self.vault)[0], "written")
+
+    def test_rebuild_command_replaces_a_symlinked_map_and_leaves_its_target(self):
+        outside = os.path.join(self.root, "..", os.path.basename(self.root) + "-shared.md")
+        self.addCleanup(lambda: os.path.exists(outside) and os.remove(outside))
+        self.put(outside, MAP)
+        os.remove(self.map); os.symlink(outside, self.map)
+        self.edit_note("- **정해진 것**: a", "- **정해진 것**: a2")
+        with mock.patch("sys.stdout", new_callable=io.StringIO):
+            notes.main(["rebuild", self.vault])
+        self.assertFalse(os.path.islink(self.map))
+        self.assertIn("정해진 것**: a2", self.get(self.map))
+        self.assertEqual(self.get(outside), MAP)
+        self.edit_note("- **정해진 것**: a2", "- **정해진 것**: a3")   # 링크였던 자리도 같은 표지 — 훅이 이어서 쓴다
+        self.assertEqual(notes.rebuild(self.vault)[0], "written")
+
+    def test_rebuild_command_without_a_map_writes_nothing(self):
+        os.remove(self.map)
+        with self.assertRaises(SystemExit) as e:
+            notes.main(["rebuild", self.vault])
+        self.assertIn("build", str(e.exception))
+        self.assertFalse(os.path.exists(self.map))
+
+    def test_map_left_stale_by_a_notes_only_commit_is_not_called_a_hand_edit(self):
+        # 노트만 커밋하고 지도를 다시 만들지 않았다(옵시디언·Codex) — 지도의 옛 줄은 손 수정이 아니다
+        self.edit_note("- **정해진 것**: a", "- **정해진 것**: a2")
+        self.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "notes only")
+        self.git("checkout", "--", "CONCEPTS.md")
+        self.edit_note("- **정해진 것**: a2", "- **정해진 것**: a3")
+        self.assertEqual(notes.rebuild(self.vault), ("written", self.map, []))
+
+    def test_leftover_temp_files_older_than_a_minute_are_removed(self):
+        # 쓰다 죽은 훅이 남긴 임시 파일 — 다음 실행이 지운다. 새것(병렬 훅이 쓰는 중)과 이름이 다른 파일은 둔다
+        old, fresh, mine = (os.path.join(self.root, n) for n in
+                            (".CONCEPTS.md.ab12cd34.baton-tmp", ".CONCEPTS.md.zz99yy88.baton-tmp", ".CONCEPTS.md.bak"))
+        for p in (old, fresh, mine):
+            self.put(p, "x")
+        for p in (old, mine):
+            os.utime(p, (0, 0))
+        self.assertEqual(notes.rebuild(self.vault)[0], "same")
+        self.assertEqual([os.path.exists(p) for p in (old, fresh, mine)], [False, True, True])
+
+    def test_parallel_rebuilds_end_on_the_latest_notes(self):
+        # 훅 둘이 동시에 돈다: A가 지도를 바꿔 끼우기 직전에 B가 다른 노트를 고치고 끝까지 돈다.
+        # 늦게 끝난 A가 옛 노트로 만든 지도를 남기거나, 서로의 표지를 지워 다음 수정이 '손 수정'으로 막히면 안 된다
+        other = os.path.join(self.vault, S2)
+        real, inner = os.replace, []
+
+        def replace(a, b):
+            if not inner:
+                inner.append(1)
+                with open(other, encoding="utf-8") as fh:
+                    text = fh.read()
+                self.put(other, text.replace("- **정해진 것**: b", "- **정해진 것**: b2"))
+                inner.append(notes.rebuild(self.vault)[0])
+            return real(a, b)
+
+        self.edit_note("- **정해진 것**: a", "- **정해진 것**: a2")
+        with mock.patch("os.replace", replace):
+            self.assertEqual(notes.rebuild(self.vault)[0], "written")
+        self.assertEqual(inner[1], "written")
+        self.assertEqual(self.get(self.map), notes.to_concepts_md(notes.read_dir(self.vault)))
+        self.assertIn("정해진 것**: b2", self.get(self.map))
+        self.edit_note("- **정해진 것**: a2", "- **정해진 것**: a3")
+        self.assertEqual(notes.rebuild(self.vault)[0], "written")
 
 
 if __name__ == "__main__":

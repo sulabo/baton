@@ -945,7 +945,7 @@ class BashHandoffCheckTest(unittest.TestCase):
         with open(os.path.join(HERE, "hooks.codex.json"), encoding="utf-8") as f:
             codex = json.load(f)
         # Claude Code 기록 형식만 읽는 훅은 Codex에 등록하지 않는다(Codex에서는 울릴 수 없고 호출마다 헛돈다 — 리뷰 12-12)
-        claude_only = ("scout-hint.py",)
+        claude_only = ("scout-hint.py", "concept-build.py")   # concept-build: apply_patch는 훅에 경로를 주지 않는다
         keep = lambda es: [e for e in es if not any(x in h["command"] for h in e["hooks"] for x in claude_only)]
         want = dict(claude, hooks={k: keep(v) for k, v in claude["hooks"].items() if k in codex_events})
         self.assertEqual(codex, want)

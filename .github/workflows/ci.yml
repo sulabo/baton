@@ -70,6 +70,24 @@ jobs:
           npx --yes "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" plugin validate --strict .claude-plugin/marketplace.json
           npx --yes "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" plugin validate --strict .
 
+  concept-refs:
+    name: concept-note line references
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # lineshift diffs from each note's last commit; on a shallow clone it stops instead of counting
+      - name: No path:line reference in concepts/ left to move
+        env:
+          # PRs only: a check stamp on a commit only the branch has is gone after the squash merge.
+          # Limit: each PR is checked against the base it was opened on, so two PRs that pass alone can leave main
+          # failing after both are squash-merged (one moves lines the other's notes point at) — only a required
+          # up-to-date branch or a merge queue closes that.
+          BASE_REF: ${{ github.base_ref }}
+        run: python3 lib/lineshift.py concepts --check ${BASE_REF:+--base "origin/$BASE_REF"}
+
   shellcheck:
     runs-on: ubuntu-latest
     timeout-minutes: 5

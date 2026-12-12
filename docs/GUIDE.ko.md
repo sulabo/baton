@@ -391,7 +391,12 @@ baton은 메시지를 한국어나 영어로 냅니다. 이 설정은 메시지�
 - 노트는 지도 옆 `concepts/` 폴더에 있습니다. 개념의 첫 파일이 있는 폴더에 놓이므로, 노트 위치만 봐도 코드가 어디 있는지 압니다.
 - 노트 사이의 `[[링크]]`가 개념 사이의 선(전제·정본)입니다. [옵시디언](https://obsidian.md) 그래프 화면에서 볼 수 있습니다.
 - 머리 정보(frontmatter)의 `aliases`(별칭)에 내가 그 개념을 부르는 말을 적습니다. `driftmap`으로 별칭을 승격해도 노트에 적힙니다.
-- 노트를 고친 뒤에는 지도를 다시 만듭니다: `python3 lib/notes.py build concepts > CONCEPTS.md.new && mv CONCEPTS.md.new CONCEPTS.md`. 검사는 `python3 lib/notes.py check concepts`입니다(경로는 플러그인 폴더 기준). `CONCEPTS.md`를 손으로 고치면 다시 만들 때 사라집니다.
+- Claude Code에서 AI가 노트를 쓰거나 고치면 훅이 노트에서 `CONCEPTS.md`를 다시 만들고, 노트 검사(`notes.py check`: 링크·제목·별칭·폴더·개인 자료 단어)가 찾은 문제를 AI에게 알립니다. 고친 노트가 있는 폴더를 보고 지도를 찾으므로, 대화를 연 폴더와 다른 워크트리의 노트를 고쳐도 그 워크트리의 지도를 다시 만듭니다. `BATON_CONCEPT_BUILD=off`로 끕니다.
+  - 다시 만들지 않는 때가 셋 있고, 그때는 까닭과 직접 만드는 명령을 알립니다. `CONCEPTS.md`에 노트에 없는 커밋 안 된 수정이 있을 때, `CONCEPTS.md`가 git에 커밋돼 있지 않을 때, `CONCEPTS.md`가 링크일 때입니다.
+  - 커밋된 `CONCEPTS.md`는 덮어씁니다. 그 판은 git에 남습니다. 커밋된 판에 노트로는 안 나오는 줄이 있었으면 몇 줄인지와 되찾는 명령을 알립니다.
+  - AI가 `CONCEPTS.md`를 직접 고치면 다시 만들 때 사라진다고 알립니다.
+- 훅이 보지 못하는 편집도 있습니다. 옵시디언에서 고친 노트, Codex에서 고친 노트, 셸 명령(`rm`·`mv`)으로 지우거나 옮긴 노트입니다. 그때는 지도를 직접 다시 만듭니다: `python3 lib/notes.py rebuild concepts`. 손 수정이 있어도 덮어쓰고, 그 뒤 노트를 고쳐도 훅이 이어서 다시 만듭니다. 검사는 `python3 lib/notes.py check concepts`입니다(경로는 플러그인 폴더 기준).
+- 노트는 코드를 `경로:줄`로 가리킵니다. 줄이 밀리면 `python3 lib/lineshift.py concepts --write`가 git 기록을 따라 참조를 옮기고 지도도 다시 만듭니다. 가리킨 줄 자체가 바뀐 참조에는 ` (줄 확인 필요)` 표시가 붙어, 사람이 고칩니다. 확인 도장은 옮기지 않습니다. 줄 번호는 노트를 마지막으로 고친 커밋을 기준으로 세므로, 도장이 없는 새 개념이나 스쿼시 머지로 도장 커밋이 사라진 노트도 줄은 옮깁니다. `--check`는 옮길 것이 남아 있으면 1로 끝나고, 얕은 clone에서는 셀 수 없다며 멈춥니다. 이 저장소의 CI가 PR마다 돌리고, PR에서는 `--base`로 도장이 그 가지에만 있는 커밋인지도 봅니다. 그런 도장은 스쿼시 머지 뒤 사라집니다.
 
 **시작하기.** 이미 있는 지도를 노트로 옮깁니다: `python3 lib/notes.py export CONCEPTS.md concepts`. 노트에서 다시 만든 지도가 원본과 한 글자라도 다르면 아무것도 쓰지 않습니다. 그때는 `python3 lib/notes.py normalize CONCEPTS.md`의 출력을 원본과 비교해 옮긴 뒤 다시 실행합니다. 지금은 한국어 지도만 노트로 옮길 수 있습니다.
 
@@ -426,7 +431,7 @@ baton은 메시지를 한국어나 영어로 냅니다. 이 설정은 메시지�
 - 맥락 게이지(`/baton-gauge`)는 Claude Code가 주는 상태 줄 입력과, 대화마다 한 번 대화 기록의 첫 모델 호출까지를 읽습니다. 그 호출의 맥락 크기를 `~/.cache/baton/gauge/`에 남깁니다(30일 넘게 안 건드리면 Stop 훅이 지움).
 - 정찰 알림은 대화 기록의 끝부분만 읽고, 알린 구간을 빈 표지 파일로 `~/.cache/baton/scout/`에 남깁니다(30일 넘게 안 건드리면 Stop 훅이 지움).
 - `/baton-setup`은 훅보다 많이 읽고(다른 프로젝트 폴더 이름, git 작성자, 미추적 파일), 스캔 출력이 대화 기록에 남을 수 있습니다. 무엇을 읽는지와 개인 자료를 대화 밖에 두는 방법은 [내 기록으로 맞추기](#내-기록으로-맞추기-선택-한-번)에 있습니다.
-- 인계서·색인·알림 훅에는 끄는 변수가 있습니다: `BATON_HANDOFF_INJECT=off`, 인계서가 있다는 한 줄 안내를 끄는 `BATON_HANDOFF_POINTER=off`, `BATON_CONCEPT_INDEX=off`, 주의 표시가 붙은 개념의 파일을 열 때 나오는 한 줄을 끄는 `BATON_CONCEPT_CAUTION=off`, `BATON_HANDOFF_CHECK=off`, `BATON_HANDOFF_NUDGE=off`, `BATON_SPLIT_NOTICE=off`, 대화 시작의 개념 지도 알림을 끄는 `BATON_DRIFT_NOTICE=off`, 자동 갱신을 제안으로 되돌리는 `BATON_HANDOFF_AUTO=off`, 그리고 초안 안내와 확정 전 초안 줄을 빼는 `BATON_HANDOFF_DRAFT=off`(문턱은 `BATON_SPLIT_TOKENS="250000,450000"`, `BATON_HANDOFF_NUDGE_FILES=3`). 환경변수로 줘도 되고 `/baton-setup`이 쓰는 설정 파일에 둬도 됩니다. 0건 구분 가드에는 끄는 변수가 없어서, 멈추려면 플러그인을 끕니다. 0건 구분 가드는 baton의 검사 스크립트가 0을 냈을 때, 진짜 없는 것인지 못 센 것인지 가려 말하라고 AI에게 알리는 훅입니다.
+- 인계서·색인·알림 훅에는 끄는 변수가 있습니다: `BATON_HANDOFF_INJECT=off`, 인계서가 있다는 한 줄 안내를 끄는 `BATON_HANDOFF_POINTER=off`, `BATON_CONCEPT_INDEX=off`, 주의 표시가 붙은 개념의 파일을 열 때 나오는 한 줄을 끄는 `BATON_CONCEPT_CAUTION=off`, `BATON_HANDOFF_CHECK=off`, `BATON_HANDOFF_NUDGE=off`, `BATON_SPLIT_NOTICE=off`, 대화 시작의 개념 지도 알림을 끄는 `BATON_DRIFT_NOTICE=off`, AI가 개념 노트를 고친 뒤 `CONCEPTS.md`를 다시 만드는 일을 끄는 `BATON_CONCEPT_BUILD=off`, 자동 갱신을 제안으로 되돌리는 `BATON_HANDOFF_AUTO=off`, 그리고 초안 안내와 확정 전 초안 줄을 빼는 `BATON_HANDOFF_DRAFT=off`(문턱은 `BATON_SPLIT_TOKENS="250000,450000"`, `BATON_HANDOFF_NUDGE_FILES=3`). 환경변수로 줘도 되고 `/baton-setup`이 쓰는 설정 파일에 둬도 됩니다. 0건 구분 가드에는 끄는 변수가 없어서, 멈추려면 플러그인을 끕니다. 0건 구분 가드는 baton의 검사 스크립트가 0을 냈을 때, 진짜 없는 것인지 못 센 것인지 가려 말하라고 AI에게 알리는 훅입니다.
 
 ## 자주 묻는 것
 
