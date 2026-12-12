@@ -242,6 +242,14 @@ The default thresholds come from the author's history. `/baton-setup` runs the s
 - **Combining by hand**: give the same input to both commands, for example `i=$(cat); printf '%s' "$i" | ~/my-statusline.sh; printf '%s' "$i" | <the command /baton-gauge prints>`.
 - **Off**: `BATON_GAUGE=off` (environment variable, or the global section of the config file). The language follows `BATON_LANG`, then the locale; the status line reads no repo section, so it never calls git.
 
+### Scout: hand the search off in a long conversation
+
+When the conversation is already large and the AI keeps reading files to find where something is, all of that stays in the conversation and is read again on every later call. baton ships a read-only scout agent, `baton:scout`. It uses only Read, Grep and Glob, runs on Haiku and stops after at most 10 turns. It answers with at most 20 lines of `path:line — what` plus one line of what it did not find, so only that short answer stays in the conversation.
+
+- **When it is suggested**: when the conversation holds 200,000 tokens or more and more than 5 exploring calls (reading, searching, read-only shell commands) come in a row, a hook (`hooks/scout-hint.py`) tells the AI in one line. You do not see it. Once per run of exploring calls, at most three times per conversation. Calls inside subagents are not counted.
+- **Why these thresholds**: run on the creator's 30 days of records, the search a scout could take over came to 4–7% of the conversation at most, and only paid off when the conversation was large and the search ran long (`DECISIONS.md`, 2026-12-05). The effect is small, and how much it saves in practice has not been measured yet.
+- **Change or turn off**: `BATON_SCOUT_TOKENS` (default 200000), `BATON_SCOUT_STREAK` (default 5; more than this), `BATON_SCOUT_HINT=off`. You can also call the scout yourself. Codex has no such agent format, so this is Claude Code only.
+
 ## Quick start
 
 1. Install, inside Claude Code:

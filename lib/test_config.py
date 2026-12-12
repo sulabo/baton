@@ -244,6 +244,12 @@ class EnglishConfigTest(ConfigFixture):
         for (k, v), want in cases.items():
             self.assertEqual(config.invalid(k, v), want)
         self.assertIsNone(config.invalid("BATON_DRIFT_NOTICE", "off"))  # /baton-setup apply가 받는다(SCALAR_KEYS)
+        self.assertIsNone(config.invalid("BATON_SCOUT_HINT", "off"))  # 정찰 알림(hooks/scout-hint.py)
+        self.assertIsNone(config.invalid("BATON_SCOUT_TOKENS", "150000"))
+        self.assertIsNone(config.invalid("BATON_SCOUT_STREAK", "8"))
+        self.assertEqual(config.invalid("BATON_SCOUT_TOKENS", "999"), "must be a whole number of 1000 or more (for example 200000)")
+        self.assertEqual(config.invalid("BATON_SCOUT_STREAK", "0"), "must be a whole number of 1 or more")
+        self.assertEqual(config.invalid("BATON_HANDOFF_NUDGE_FILES", "²"), "must be a whole number of 1 or more")  # int()가 못 읽는 숫자
         self.assertIn("BATON_DRIFT_NOTICE", config.SCALAR_KEYS)
         self.assertIsNone(config.invalid("BATON_HANDOFF_DRAFT", "off"))  # 초안 안내 끄기(12-01)
         self.assertEqual(config.invalid("BATON_HANDOFF_DRAFT", "of"), "must be one of on/off/1/0/true/false/yes/no")

@@ -7,32 +7,14 @@
 세션 고르기는 usage_week.collect와 같다(대화형 메인 스레드, 실험 폴더·sdk 제외). 맥락 = 호출의 input+cache 합(usage_week.TOKEN_KEYS).
 탐색 호출 = 도구가 전부 탐색인 호출. 탐색 토큰 = 그 호출 뒤 다음 호출 맥락이 늘어난 만큼(양수만, 09-30 귀속과 같은 근사).
 """
-import argparse, os, re, statistics, sys
+import argparse, os, statistics, sys
 from datetime import date
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import usage_week
 
-EDIT = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
-READ = {"Read", "Grep", "Glob", "LS"}
-CMD = re.compile(r"^(?:rtk\s+(?:proxy\s+)?)?(?:/usr/bin/|/bin/)?(?:cat|sed|head|tail|less|grep|rg|find|ls|tree|wc|nl|awk"
-                 r"|git\s+(?:log|show|diff|status|grep|ls-files|blame))\b")
-NEUTRAL = re.compile(r"^(?:cd|echo)\b")  # 자리 옮기기·구분선 출력은 탐색을 막지도 더하지도 않는다
-QUOTED = re.compile(r"'[^']*'|\"(?:[^\"\\]|\\.)*\"")  # grep "a|b" 의 | 와 > 는 명령이 아니다
-FD = re.compile(r"\d?>&\d|\d>\s*/dev/null|(?<![\d>])>\s*/dev/null")  # 2>&1 · 2>/dev/null · >/dev/null 은 파일에 쓰지 않는다
-WRITES = re.compile(r">|\bsed\s+-i\b|-exec\b|-delete\b")  # 리다이렉트·제자리 고치기·find로 실행하기는 읽기가 아니다
-
-
-def is_explore(name, inp):
-    if name in READ:
-        return True
-    if name != "Bash":
-        return False
-    cmd = FD.sub(" ", QUOTED.sub("''", str(usage_week.obj(inp).get("command", ""))))
-    if not cmd.strip() or WRITES.search(cmd):
-        return False
-    parts = [p.strip() for p in re.split(r"&&|\|\||[;|\n]", cmd) if p.strip()]
-    return all(NEUTRAL.match(p) or CMD.match(p) for p in parts)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "lib"))
+from explore import EDIT, is_explore  # noqa: E402 — 정찰 알림 훅과 같은 판정(lib/explore.py)
 
 
 def calls(path, side=False):
