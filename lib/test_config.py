@@ -328,11 +328,12 @@ class HooksReadConfigTest(unittest.TestCase):
                                 "cwd": self.repo}, **env)
 
     def test_nudge_threshold_from_repo_section_and_env_wins(self):
-        # 파일 문턱만 보려고 맥락 알림을 끈다(11-24 Stop 결정 한 곳)
-        self.assertIsNone(self.stop("handoff-check.py", "s1", BATON_SPLIT_NOTICE="off"))  # 기본 3 — 2개로는 안 뜬다
+        # 파일 문턱만 보려고 맥락 알림을 끈다(11-24 Stop 결정 한 곳). 자동 쓰기는 Stop에서 아무것도 내지 않아(12-12) 제안 쪽으로 본다
+        quiet = {"BATON_SPLIT_NOTICE": "off", "BATON_HANDOFF_AUTO": "off"}
+        self.assertIsNone(self.stop("handoff-check.py", "s1", **quiet))  # 기본 3 — 2개로는 안 뜬다
         self.config({"BATON_HANDOFF_NUDGE_FILES": "2"})
-        self.assertIsNotNone(self.stop("handoff-check.py", "s2", BATON_SPLIT_NOTICE="off"))
-        self.assertIsNone(self.stop("handoff-check.py", "s3", BATON_HANDOFF_NUDGE_FILES="5", BATON_SPLIT_NOTICE="off"))
+        self.assertIsNotNone(self.stop("handoff-check.py", "s2", **quiet))
+        self.assertIsNone(self.stop("handoff-check.py", "s3", BATON_HANDOFF_NUDGE_FILES="5", **quiet))
 
     def test_split_switch_from_config(self):
         self.calls(76000, 260000)
