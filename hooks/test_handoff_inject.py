@@ -4,7 +4,6 @@ import os
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 from unittest import mock
 
@@ -1184,10 +1183,9 @@ class HandoffPointerTest(unittest.TestCase):
         self.assertRegex(r.stdout, rf"This repo has a session handoff, HANDOFF\.md \(written {day}, \d+ days ago\)\. If this message continues")
 
 
-
 class HandoffDueTest(unittest.TestCase):
-    """Stop 훅이 인계서를 쓰게 하기로 정하면 막지 않고(hooks/handoff-check.py), 다음 프롬프트에 이 훅이 "이번 턴의 답을 쓰기 전에 인계서부터"를
-    맥락 끝에 넣는다(소유자 결정 12-12). 인계서 전문을 넣는 프롬프트에서도 함께 가고, 합쳐서 출력 상한 안이다."""
+    """Stop 훅이 인계서를 쓰게 하기로 정하면 막지 않고(hooks/handoff-check.py), 그 대화의 다음 프롬프트에 이 훅이 "이번 턴의 답을 쓰기
+    전에 인계서부터"를 맥락 끝에 한 번 넣는다(소유자 결정 12-12). 인계서 전문을 넣는 프롬프트에서도 함께 가고, 합쳐서 출력 상한 안이다."""
     run_hook, write, last_acted = HandoffInjectTest.run_hook, HandoffInjectTest.write, HandoffInjectTest.last_acted
 
     def stop(self, root, sid="s1"):
@@ -1207,13 +1205,13 @@ class HandoffDueTest(unittest.TestCase):
     def test_request_goes_after_the_full_handoff_within_the_limit(self):
         hook = HookOutputBudgetTest.load(self)
         with tempfile.TemporaryDirectory() as root:
-            self.stop(root)  # 인계서가 없을 때 정했다 — 그 뒤 가장 큰 인계서가 생겼다(저장 검사가 못 본 쓰기라 요청은 그대로)
+            self.stop(root)  # 인계서가 없을 때 정했다 — 그 뒤 가장 큰 인계서가 생겼다
             HookOutputBudgetTest.write_handoff(self, root, hook.handoff_check.MAX_CHARS)
             ctx = self.run_hook(root, "이어서", session_id="s1").stdout
             self.assertTrue(ctx.startswith("[baton] 아래는 이 저장소 HANDOFF.md의 전문이다"), ctx[:80])
             due = ctx[ctx.index("[baton] 이 세션에서 인계서"):]
             self.assertIn("이번 턴의 최종 답을 쓰기 전에", due)
-            self.assertTrue(due.endswith("인계서를 저장하기 전까지 이 요청은 프롬프트마다 다시 나온다."), due[-80:])
+            self.assertTrue(due.endswith("이 요청은 세션에 한 번만 나온다."), due[-80:])
             self.assertLessEqual(len(ctx), hook.LIMIT_CHARS)  # 요청 몫만큼 인계서를 덜 넣는다(어차피 고치려고 연다)
             self.assertIn("줄까지만 넣었다", ctx)
             self.assertEqual(self.last_acted(root)["handoff_due"], len(due))
@@ -1223,12 +1221,15 @@ class HandoffDueTest(unittest.TestCase):
             self.stop(root)
             due = self.run_hook(root, "고마워", session_id="s1").stdout
             self.assertTrue(due.startswith("[baton] 이 세션에서 인계서"), due)
+            self.assertEqual(self.run_hook(root, "고마워", session_id="s1").stdout, "")  # 한 번 넣었다
             self.write(root, "HANDOFF.md", "# Session Handoff (작성: 2026-12-12)\n- 다음 행동\n")
-            ctx = self.run_hook(root, "고마워", session_id="s1").stdout
-            self.assertTrue(ctx.startswith("[baton] 이 저장소에 지난 세션 인계서 HANDOFF.md가 있다"), ctx)  # 안내 한 줄 뒤에
-            self.assertTrue(ctx.endswith("\n" + due), ctx)
-            off = self.run_hook(root, "고마워", session_id="s1", extra_env={"BATON_HANDOFF_INJECT": "off"}).stdout
-            self.assertEqual(off, due)  # 주입을 꺼도 요청은 간다(Stop 쪽 스위치가 정한 일)
+            self.stop(root, "s2")  # 이번에는 인계서가 있다 — 요청에 남은 자리 한 줄이 붙는다
+            pointer, req = self.run_hook(root, "고마워", session_id="s2").stdout.split("\n", 1)
+            self.assertTrue(pointer.startswith("[baton] 이 저장소에 지난 세션 인계서 HANDOFF.md가 있다"), pointer)  # 안내 한 줄 뒤에
+            self.assertTrue(req.startswith("[baton] 이 세션에서 인계서") and req.endswith("이 요청은 세션에 한 번만 나온다."), req)
+            self.stop(root, "s3")
+            off = self.run_hook(root, "고마워", session_id="s3", extra_env={"BATON_HANDOFF_INJECT": "off"}).stdout
+            self.assertEqual(off, req)  # 주입을 꺼도 요청은 간다(Stop 쪽 스위치가 정한 일)
 
 
 if __name__ == "__main__":

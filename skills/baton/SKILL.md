@@ -83,8 +83,8 @@ End with **exactly these two lines** and nothing else (no list of what you wrote
 
 ## When the Stop hook asks
 
-On Claude Code, the baton Stop hook may add a request to each prompt until the handoff is saved (after 3 or more
-file edits, or when the context has grown large; the rules are in `REFERENCE.md`). Before you answer:
+On Claude Code, the baton Stop hook may add a request to your next prompt (after 3 or more file edits, or when the
+context has grown large; the rules are in `REFERENCE.md`). Before you answer:
 
 - Do step 2 without the commit: update `HANDOFF.md` starting from the current file. If the
   save-time check says the check passed, do not run the checker; if it says part of the check couldn't run, run the

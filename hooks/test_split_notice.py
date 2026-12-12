@@ -287,7 +287,7 @@ class AutoSplitTest(unittest.TestCase):
         self.assertIn("/compact는 권하지 않는다.", reason)
         self.assertIn('그다음 이 메시지에 답하고, 답 맨 끝에 이 한 줄을 그대로 붙인다: "대화가 25만 토큰을 넘어서 인계서를 남겨 뒀어요. '
                       '만든 사람의 기록으로 계산하면, 이 크기부터는 새 대화에서 "이어서"라고 하는 쪽이 대개 더 싸요. ' + DRAFT_KO + '"', reason)
-        self.assertTrue(reason.endswith("인계서를 저장하기 전까지 이 요청은 프롬프트마다 다시 나온다."), reason)
+        self.assertTrue(reason.endswith("이 요청은 맥락 문턱마다 한 번만 나온다."), reason)
         self.assertNotIn("아낄", reason)
         self.assertIsNone(self.run_auto())  # 같은 문턱은 다시 안 묻는다
         self.write([call(76000), WORK, call(260000), call(460000)])
@@ -473,7 +473,7 @@ class AutoSplitTest(unittest.TestCase):
                       '"The conversation passed 250K tokens, so I '
                       'saved a handoff. By a recount of the author\'s sessions, from this size on, starting a new conversation and saying '
                       '"where were we" is usually cheaper. ' + DRAFT_EN + '"', reason)
-        self.assertTrue(reason.endswith("baton repeats this request on each prompt until the handoff is saved."), reason)
+        self.assertTrue(reason.endswith("baton asks for this once per context threshold."), reason)
 
     def test_never_blocks_while_stop_hook_active_and_retries_later(self):
         self.write([call(40000), WORK, call(260000)])

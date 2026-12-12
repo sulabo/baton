@@ -26,10 +26,11 @@
 #   모듈을 불러오지 않는 빠른 길로 끝난다(other_read). Codex에는 Read 도구가 없어 돌지 않는다(hooks/concept-caution.py 머리 주석과 같다).
 # Stop: 이 세션이 마지막으로 인계서(HANDOFF.md 또는 HANDOFF_*.md)를 쓴 뒤 다른 파일을 N개(기본 3) 이상 고쳤으면, 세션에 한 번
 #   모델에게 인계서를 쓰라고 한다(BATON_HANDOFF_AUTO, 기본 켬 — 소유자 결정 2026-11-23). 1.6.0부터(소유자 결정 12-12 "답 전에 고치게")
-#   Stop은 막지 않고 아무것도 내지 않는다 — 요청을 세션의 "인계서 갱신 대기"(lib/handoff_due.py)로 남기면 다음 프롬프트에 주입 훅
-#   (hooks/handoff-inject.py)이 "이번 턴의 답을 쓰기 전에 인계서부터"로 넣는다. 예전 decision "block"은 답을 다 쓴 뒤 인계서 편집을
-#   이어 붙여 답이 화면 밖으로 밀렸다(소유자 지적 12-11·12-12). 대기는 그 대화 몫이고(기록 모양·끝나는 때는 lib/handoff_due.py),
-#   저장 검사가 바로 그 인계서의 저장을 볼 때까지(check_handoff) 프롬프트마다 다시 나간다. stop_hook_active가 참이면 예전처럼 대기도 상태도 남기지 않는다.
+#   Stop은 막지 않고 아무것도 내지 않는다 — 요청 글을 그 대화 몫 <캐시>/baton/handoff-seen/<sid>/due(due_file)에 남기면 그 대화의
+#   다음 프롬프트에 주입 훅(hooks/handoff-inject.py take_due)이 "이번 턴의 답을 쓰기 전에 인계서부터"로 한 번 넣고 지운다. 예전
+#   decision "block"은 답을 다 쓴 뒤 인계서 편집을 이어 붙여 답이 화면 밖으로 밀렸다(소유자 지적 12-11·12-12). 묻는 횟수는 예전 block과
+#   같이 한 번이다 — 바뀐 것은 때(답 뒤 → 다음 답 전)뿐. 저장을 기다리거나 다른 대화로 넘기지 않는다(그 전제로 만든 판은 리뷰 세 번에
+#   새 구멍이 났다 — 12-12). stop_hook_active가 참이면 예전처럼 요청도 상태도 남기지 않는다.
 #   BATON_HANDOFF_AUTO=off면 예전처럼 사용자에게 한 번 제안만 한다(systemMessage, 쓰기는 사람이 정한다).
 #   저장소 루트의 HANDOFF.md가 baton 형식이 아니면(handoff_check.looks_ours) 자동 쓰기 대신 제안만 한다 — 남의 형식 파일을
 #   모델이 우리 템플릿으로 다시 쓰게 하지 않으려고(리뷰 11-23). HANDOFF.md가 없거나 baton 형식이면 자동 쓰기.
@@ -50,18 +51,6 @@
 #
 #   자동 쓰기 뒤 사용자에게 쓸 한 줄은 그것이 커밋하지 않은 초안이고, HANDOFF.md를 고치거나 지운 뒤 "인계서 확정"이라고 하면 그대로
 #   커밋한다고 말한다(BATON_HANDOFF_DRAFT, 기본 켬 — 소유자 결정 12-01, user_line). 확정 경로는 스킬이 맡는다(다시 쓰지 않고 검사 관문으로 커밋만).
-# SessionEnd: 대화가 끝날 때 안 끝난 대기가 있으면 그 저장소의 "고아"로 옮긴다(session_end → handoff_due.end) — 그 저장소의 다음
-#   대화가 가져간다(hooks/handoff-inject.py due_text). 아무것도 내지 않고, 무슨 일이 있어도 0으로 끝난다. 무거운 모듈을 불러오지 않는다.
-#   문서 https://code.claude.com/docs/en/hooks(2026-12-12 확인) SessionEnd 절: "Runs when a Claude Code session ends." · reason은
-#   "`clear` | Session cleared with `/clear` command", "`resume` | Session switched via interactive `/resume`", "`logout`",
-#   "`prompt_input_exit`", "`other`" · 입력은 공통 필드(session_id·transcript_path·cwd·hook_event_name)에 reason ·
-#   "SessionEnd hooks have no decision control. They can't block session termination but can perform cleanup tasks." ·
-#   "SessionEnd hooks have a default timeout of 1.5 seconds. It applies when you exit, run `/clear`, or switch sessions with
-#   interactive `/resume`." · "Timeouts set on plugin-provided hooks don't raise the budget." — 그래서 기록 파일 하나만 옮긴다.
-#   Codex(https://developers.openai.com/codex/hooks, 2026-12-12 확인)에도 있다: "It runs for the main thread when you archive or delete
-#   a conversation that's still open, when Codex closes normally, or after a conversation has been idle and isn't open in any
-#   connected client for 30 minutes." · "For now, reason is always `other`." · "SessionEnd and Interrupt use 1 second by default
-#   and support up to 3 seconds."
 # 끄기: BATON_HANDOFF_CHECK=off(검사·읽을 때 남은 자리 한 줄) · BATON_HANDOFF_NUDGE=off(파일 수 까닭의 제안·자동 쓰기 — 맥락 까닭은 BATON_SPLIT_NOTICE) · BATON_HANDOFF_AUTO=off(자동 쓰기 대신 제안)
 #   · BATON_HANDOFF_DRAFT=off(자동 쓰기 뒤 한 줄과 주입 머리말의 초안 안내를 빼고 예전 문장 그대로)
 #   문턱: BATON_HANDOFF_NUDGE_FILES=3. 환경변수 또는 설정 파일(lib/config.py, /baton-setup이 사용자 세션 분포로 문턱을 제안해 쓴다)에서 읽는다.
@@ -104,7 +93,19 @@ def text_sha(text):
     return hashlib.sha1(text.encode("utf-8", "surrogatepass")).hexdigest()[:16]
 
 
-write_state = runlog.write_state  # 상태 파일 하나를 임시 파일에 쓴 뒤 바꿔치기(lib/runlog.py — 인계서 갱신 대기도 같이 쓴다)
+def write_state(p, body):
+    """상태 파일 하나를 임시 파일에 쓴 뒤 바꿔치기한다(폴더 700·파일 600). 썼으면 True."""
+    if not p:
+        return False
+    try:
+        os.makedirs(os.path.dirname(p), mode=0o700, exist_ok=True)
+        tmp = f"{p}.{os.getpid()}.tmp"
+        with os.fdopen(os.open(tmp, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+            f.write(body)
+        os.replace(tmp, p)
+        return True
+    except OSError:
+        return False
 
 
 def remember(sid, path, text):
@@ -162,25 +163,16 @@ def other_read(data):
     return data.get("tool_name") == "Read" and not is_handoff(tool_path(data))
 
 
-def session_end(data):
-    """SessionEnd 빠른 길 — 맡았으면 True. 안 끝난 인계서 갱신 대기를 그 저장소의 고아로 옮긴다(lib/handoff_due.py end). 출력 없음."""
-    if data.get("hook_event_name") != "SessionEnd":
-        return False
-    import handoff_due
-    handoff_due.end(data.get("session_id"), data.get("reason"))
-    return True
-
-
 # 훅으로 돌 때는 stdin을 먼저 읽고, Bash·Read 빠른 길이면 아래 무거운 import 없이 끝낸다(main은 DATA를 받는다)
 if __name__ == "__main__":
     try:
         DATA = json.load(sys.stdin)
-        if not isinstance(DATA, dict) or quiet_bash(DATA) or other_read(DATA) or session_end(DATA):
+        if not isinstance(DATA, dict) or quiet_bash(DATA) or other_read(DATA):
             sys.exit(0)
     except Exception:
         sys.exit(0)
 
-import config, handoff_check, handoff_due, i18n, rules
+import config, handoff_check, i18n, rules
 
 LIST_MAX = 10  # 자동 쓰기 요청에 이름을 적는 파일 수. 나머지는 개수만
 OUT_MAX = 9600  # 검사 결과(reason·additionalContext)의 상한 — 주입 훅과 같은 여유
@@ -232,19 +224,23 @@ def blocked_file(sid):
     return os.path.join(d, "blocked") if d else None
 
 
+def due_file(sid):
+    """인계서 갱신 요청 <캐시>/baton/handoff-seen/<sid>/due — 요청 글(auto_reason)만 담는다. 그 대화의 다음 프롬프트가 쓰고 지운다
+    (hooks/handoff-inject.py take_due). sid가 이상하면 None."""
+    d = runlog.session_dir("handoff-seen", sid)
+    return os.path.join(d, "due") if d else None
+
+
 def prune_seen(sid, days=30):
     """days일 넘게 안 건드린 대화의 상태를 지운다 — 저장 검사 기억 폴더(handoff-seen/<sid>)와 맥락 문턱 상태(split/<sid>.json,
-    hooks/split-notice.py state_path), 상태 줄 게이지의 첫 호출 맥락(gauge/<sid>, lib/gauge.py), 정찰 알림 표지(scout/<sid>, hooks/scout-hint.py),
-    끝난 대화가 남긴 인계서 갱신 대기(고아, handoff-due/<저장소 해시>.json, lib/handoff_due.py)는 handoff_due.ORPHAN_DAYS일 — 이름이 해시라
-    아래 "부른 대화" 예외에 걸리지 않는다. 대화마다 하나씩 남는다(리뷰 11-26, drift 캐시가 오래된 파일을 지우는 것과 같은 방식).
+    hooks/split-notice.py state_path), 상태 줄 게이지의 첫 호출 맥락(gauge/<sid>, lib/gauge.py), 정찰 알림 표지(scout/<sid>, hooks/scout-hint.py). 대화마다 하나씩 남는다(리뷰 11-26, drift 캐시가 오래된 파일을 지우는 것과 같은 방식).
     부른 대화(sid)의 것은 지우지 않고 수정 시각을 지금으로 당긴다 — 30일 넘게 열어 둔 창이 자기 Stop이나 다른 창의 Stop에 기억을 잃지
     않게(1.0.2는 인계서를 안 쓴 채 30일 넘게 열어 둔 창의 기억도 지웠다). Stop마다 돈다(폴더 목록 두 번). 실패는 넘긴다.
     ponytail: 턴을 한 번도 끝내지 않고(Stop 없이) 30일 넘게 둔 창은 다른 창의 Stop이 지운다 — 그 창은 인계서를 처음 보는 것처럼 다시
     보고(기억만 하거나 검사), 알린 맥락 문턱을 한 번 더 물을 수 있다."""
     import shutil  # Stop에서만 — Bash 빠른 길이 불러오지 않게
-    now = time.time()
-    for kind, ext, keep in (("handoff-seen", "", days), ("split", ".json", days), ("gauge", "", days), ("scout", "", days),
-                            ("handoff-due", ".json", handoff_due.ORPHAN_DAYS)):
+    cut = time.time() - days * 86400
+    for kind, ext in (("handoff-seen", ""), ("split", ".json"), ("gauge", ""), ("scout", "")):
         try:
             entries = list(os.scandir(os.path.join(runlog.cache_dir(), kind)))
         except OSError:
@@ -257,7 +253,7 @@ def prune_seen(sid, days=30):
                     continue
                 if name == sid:
                     os.utime(e.path)
-                elif e.stat(follow_symlinks=False).st_mtime < now - keep * 86400:
+                elif e.stat(follow_symlinks=False).st_mtime < cut:
                     if ext:
                         os.remove(e.path)
                     else:
@@ -407,10 +403,7 @@ def check_handoff(path, data, t0, text=None, bash=False):
     """HANDOFF.md 하나를 검사해 모델에게 돌려준다(막기·경고·통과 한 줄). 편집 도구(on_edit)와 Bash(on_bash)가 같이 쓴다.
     검사한 내용은 이 대화·이 파일의 기억에 남긴다(remember). bash면 쓰기를 본 것이 아니라 호출 뒤에 바뀐 것을 본 것이라 그대로 말하고
     (리뷰 11-26), 그 시각을 <해시>.bash_ts로 남긴다(Stop이 인계서 쓰기로 센다). 그 기억을 못 남기면 아무 말도 하지 않는다 — 한 번만이라는
-    약속을 못 지키면 말하지 않는다(split.mark·version_notice와 같은 규칙).
-    AI가 인계서를 썼으니 바로 이 파일을 요청한 인계서 갱신 대기(lib/handoff_due.py)는 여기서 끝낸다 — 검사를 꺼도. 여기 오지 않는
-    쓰기(이름을 말하지 않은 Bash, 편집기, git checkout·pull, 다른 창)는 대기를 끝내지 않는다 — 한 번 더 묻는다."""
-    handoff_due.clear_saved(data.get("session_id"), path)
+    약속을 못 지키면 말하지 않는다(split.mark·version_notice와 같은 규칙)."""
     repo = repo_of(os.path.dirname(path) or None)
     if off("BATON_HANDOFF_CHECK", repo):  # 검사는 꺼도 AI 판은 남긴다 — Stop 없이 끝난 턴에서 AI가 지운 줄이 사람 몫이 되지 않게(1.0.4)
         try:
@@ -869,7 +862,7 @@ def user_line(lang, grown=None, draft=True):
 
 
 def auto_reason(files, cwd, lang, grown=None, draft=True):
-    """다음 프롬프트에 모델에게 넣을 자동 쓰기 요청(인계서 갱신 대기 기록의 text, lib/handoff_due.py). files: 인계서 뒤에 고친 파일(없으면 빈 목록),
+    """다음 프롬프트에 모델에게 한 번 넣을 자동 쓰기 요청(due_file에 남긴다). files: 인계서 뒤에 고친 파일(없으면 빈 목록),
     grown: 맥락이 넘은 문턱 (문턱, 첫, 마지막 — split.crossed_band) 또는 None.
     draft: 사용자에게 쓸 한 줄에 초안 안내를 붙이나(user_line, BATON_HANDOFF_DRAFT).
     두 까닭이 겹치면 한 요청에 같이 적는다. 스킬 경로는 플러그인 위치로 적는다.
@@ -900,7 +893,7 @@ def auto_reason(files, cwd, lang, grown=None, draft=True):
                 f"{room} 저장하면 저장 검사가 문제와 마지막 커밋판에서 빠진 줄을 알려 준다. "
                 f"승격 검토는 건너뛰고 커밋하지 않는다. " + ("/compact는 권하지 않는다. " if grown else "")
                 + f"그다음 이 메시지에 답하고, 답 맨 끝에 이 한 줄을 그대로 붙인다: \"{line}\" "
-                + "인계서를 저장하기 전까지 이 요청은 프롬프트마다 다시 나온다.")
+                + ("이 요청은 맥락 문턱마다 한 번만 나온다." if grown else "이 요청은 세션에 한 번만 나온다."))
     if files:
         why.append(f"You edited {len(files)} files in this session since the handoff (HANDOFF.md or HANDOFF_*.md) was last "
                    f"written: {file_list(files, cwd, lang)}.")
@@ -917,7 +910,7 @@ def auto_reason(files, cwd, lang, grown=None, draft=True):
             f"and lines dropped since the last committed version. "
             f"Skip the promotion review and do not commit. " + ("Do not suggest /compact. " if grown else "")
             + f"Then answer this message, and end your answer with exactly this one line to the user: \"{line}\" "
-            + "baton repeats this request on each prompt until the handoff is saved.")
+            + ("baton asks for this once per context threshold." if grown else "baton asks for this once per session."))
 
 
 def nudge_message(n, lang):
@@ -949,8 +942,8 @@ def turn_end(data):
 
 def on_stop(data):
     """Stop 결정 한 곳 — 까닭 둘(파일 고침 F·맥락 문턱 S)을 함께 보고 한 Stop에 많아야 한 번 묻는다.
-    물을 수 있으면(BATON_HANDOFF_AUTO 켬, HANDOFF.md가 없거나 baton 형식) 요청 하나에 두 까닭을 같이 적어 인계서 갱신 대기(lib/handoff_due.py)로
-    남기고 아무것도 내지 않는다 — 막지 않는다(소유자 결정 12-12). 못 물으면 사용자에게 systemMessage 하나로 알린다. 다른 Stop 훅이 턴을 잇는 중(stop_hook_active)이면 묻지도 알리지도 않고 상태도 남기지 않는다 — 다음 턴 끝에 다시 본다. 상태는 까닭마다 따로
+    물을 수 있으면(BATON_HANDOFF_AUTO 켬, HANDOFF.md가 없거나 baton 형식) 요청 하나에 두 까닭을 같이 적어 그 대화의 다음
+    프롬프트 몫(due_file)으로 남기고 아무것도 내지 않는다 — 막지 않는다(소유자 결정 12-12). 못 물으면 사용자에게 systemMessage 하나로 알린다. 다른 Stop 훅이 턴을 잇는 중(stop_hook_active)이면 묻지도 알리지도 않고 상태도 남기지 않는다 — 다음 턴 끝에 다시 본다. 상태는 까닭마다 따로
     (F: 세션에 한 번 handoff-nudge/<sid>, S: 문턱마다 한 번 split/<sid>.json). S는 이번 턴에, 마지막 인계서 뒤에 넘길 일이 있을 때만 본다.
     크기 막기 표지(block_once)는 여기서 지운다 — 크기로 막는 것은 턴에 한 번."""
     p = blocked_file(data.get("session_id"))
@@ -1018,9 +1011,8 @@ def on_stop(data):
     foreign = auto and not ours_or_absent(cwd)
     ask = auto and not foreign  # active는 위에서 돌아갔다(auto일 때)
     ts = time.strftime("%Y-%m-%dT%H:%M:%S%z")
-    if ask:  # 막지 않는다 — 다음 프롬프트에 주입 훅이 넣는다(이미 대기가 있으면 새 요청으로 덮는다). 이 대화 몫만(lib/handoff_due.py)
-        body = auto_reason(files, cwd, lang, grown, draft=not off("BATON_HANDOFF_DRAFT", repo))
-        write_state(handoff_due.session_path(sid), handoff_due.dump(sid, rules.repo_root(cwd), body))
+    if ask:  # 막지 않는다 — 이 대화의 다음 프롬프트에 주입 훅이 한 번 넣는다(남은 요청이 있으면 새 요청으로 덮는다)
+        write_state(due_file(sid), auto_reason(files, cwd, lang, grown, draft=not off("BATON_HANDOFF_DRAFT", repo)))
     else:
         msgs = ([split.notice(lang, *grown)] if grown else []) \
             + ([nudge_message(len(files), lang)] if files else [])

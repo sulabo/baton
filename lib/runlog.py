@@ -22,21 +22,6 @@ def session_dir(kind, sid):
     return os.path.join(cache_dir(), kind, sid) if isinstance(sid, str) and SID.fullmatch(sid) else None
 
 
-
-def write_state(p, body):
-    """상태 파일 하나를 임시 파일에 쓴 뒤 바꿔치기한다(폴더 700·파일 600) — 읽는 쪽이 반쯤 쓴 파일을 보지 않는다. 썼으면 True."""
-    if not p:
-        return False
-    try:
-        os.makedirs(os.path.dirname(p), mode=0o700, exist_ok=True)
-        tmp = f"{p}.{os.getpid()}.tmp"
-        with os.fdopen(os.open(tmp, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
-            f.write(body)
-        os.replace(tmp, p)
-        return True
-    except OSError:
-        return False
-
 def append(rec):
     try:
         import config  # 여기서만 부른다 — Bash 뒤마다 도는 훅의 빠른 길(hooks/handoff-check.py)이 설정 모듈을 불러오지 않게
