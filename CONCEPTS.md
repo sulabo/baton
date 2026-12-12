@@ -64,7 +64,7 @@
   - 둘째 조건은 2026-11-23부터 출력의 구조로 본다(`7c534c1`, 두 언어 출력 모두). ① 못 셈 신호(`메타 줄 0개`·"0건이 아니라 못 셌"·`metadata lines: 0`·`not 0`)는 언제나 울린다(`hooks/zero-guard.sh:100`, `hooks/zero-guard.sh:118`). ② 머리 결과 줄(`fresh.sh` 요약의 `재확인 N`, `check.sh`의 `지적 총 N건`, 영어 `Summary: re-check N`·`Total findings: N`)이 있으면 그것만 본다 — 0이면 울리고, 모두 0이 아니면 나머지 줄의 0은 세부라 울리지 않는다(`hooks/zero-guard.sh:101`, `hooks/zero-guard.sh:120`). ③ 머리 결과 줄이 없으면(`promote.sh` 등) 줄마다 보되, ` · `로 나눈 여러 수 요약 줄에서 0이 아닌 수가 옆에 있는 0은 세지 않는다(`hooks/zero-guard.sh:115`, `hooks/zero-guard.sh:123`). 11-25부터 같은 칸에서 0이 아닌 수 뒤에 오는 맨 "없음"("지적 1건: 정본 없음")도 0으로 세지 않고(`hooks/zero-guard.sh:111` `zero_field`, `39ce79e`), `git log --oneline` 꼴 줄(짧은 해시 + 제목)은 보지 않는다(`hooks/zero-guard.sh:109` — 스킬이 `promote.sh --brief`와 git 상태를 한 호출로 부른다). 알림 문장은 출력 언어를 따른다(`hooks/zero-guard.sh:126`). 2026-11-24(`386d152`)부터 사용자에게 보이는 줄(`systemMessage`)과 모델이 읽는 지시(`additionalContext`)를 나눈다 — 사용자 줄은 해요체로 무슨 일인지만 말하고("결과가 0이에요. 정말 없는 건지, 형식이 달라 못 센 건지 AI가 확인하게 했어요.", `hooks/zero-guard.sh:139`), 모델 지시("0건이 나왔다. … 구분해서 보고한다")는 그대로다(`hooks/zero-guard.sh:138`, `hooks/zero-guard.sh:144`). 전에는 같은 지시문을 둘 다에 넣었다.
   - 2026-11-23 실행: 이 지도로 돌린 실제 `fresh.sh` 출력(재확인 15건, `결정·지침 변동: … 커밋 0건` 줄 포함)을 작업 사본의 훅에 넣으면 조용하고, 재확인 0인 요약 줄(`요약: 재확인 0 · 신선 15 · …`)을 넣으면 울린다. 같은 세션에서 설치돼 있던 이전 사본은 그 재확인 15건 출력에 울렸다 — 고치기 전 동작이다.
   - 테스트 `hooks/test_zero_guard.py` 25개 통과(2026-12-03 실행. 2026-11-23에는 21개, 그 전 14개). 후속 PR에서 `. lib/fresh.sh`·`source lib/fresh.sh`와 xargs 세 형태를 더했다. xargs는 이미 잡히고 있었고 `.`·`source`는 그 전 코드에서 실패했다. 처음 고칠 때 넣은 넷(읽기 호출·출력에만 이름·명령 문장에만 "0건")은 그 전 코드에서 실패했다. PR #11 리뷰가 그 수정이 감싸개 실행을 놓친다는 회귀를 잡았고, 그 때문에 더한 셋(감싸개 8가지·감싼 읽기 명령·`재확인 0`)도 리뷰 전 코드에서 실패했다. 리뷰 전 코드는 `bash -c "grep -n x lib/check.sh"`에도 울렸다.
-- **설명된 곳**: 훅 머리말 `hooks/zero-guard.sh:2` "검사 스크립트가 0건을 냈을 때 … 상기시킨다". 가이드의 끄는 변수 줄 끝이 "zero-count reminder"·"0건 구분 가드"라는 이름, 끄는 변수가 없다는 것, 언제 울리는지(baton의 검사 스크립트가 0을 냈을 때, 진짜 없는 것인지 못 센 것인지 가려 말하라고 알린다)를 적는다(`docs/GUIDE.md:453`, `docs/GUIDE.ko.md:411`) — 코드와 일치(구조 판단도 "0을 냈을 때"에 들어간다). README는 지금 이 가드를 적지 않는다(2026-12-03 grep 0건 — 같은 grep이 가이드에서는 찾는다).
+- **설명된 곳**: 훅 머리말 `hooks/zero-guard.sh:2` "검사 스크립트가 0건을 냈을 때 … 상기시킨다". 가이드의 끄는 변수 줄 끝이 "zero-count reminder"·"0건 구분 가드"라는 이름, 끄는 변수가 없다는 것, 언제 울리는지(baton의 검사 스크립트가 0을 냈을 때, 진짜 없는 것인지 못 센 것인지 가려 말하라고 알린다)를 적는다(`docs/GUIDE.md:456`, `docs/GUIDE.ko.md:414`) — 코드와 일치(구조 판단도 "0을 냈을 때"에 들어간다). README는 지금 이 가드를 적지 않는다(2026-12-03 grep 0건 — 같은 grep이 가이드에서는 찾는다).
 - **어긋남**: 해소됨(2026-11-21, `6b51162`). 전에는 입력 문자열 어디든 스크립트 이름과 "없음"이 같이 있으면 울렸다. 그래서 `{"tool_input":{"command":"cat lib/fresh.sh"},"tool_response":{"stdout":"없음"}}`에도 알림이 났고, 이 지도를 만드는 세션의 읽기 호출 대부분에서 울렸다(거짓 양성). 소유자가 머리말의 뜻대로 코드를 좁히기로 정했다.
   - 해소됨(2026-11-23, `7c534c1`) — 그 뒤에도 출력 어디든 0 낱말이 있으면 울려서, 재확인 14건인 `fresh.sh` 출력에서 울렸다(개념 이름 "0건과 못 셈의 구분"이 든 표 줄과 `결정·지침 변동: … 커밋 0건` 줄에 걸렸다, `hooks/zero-guard.sh:91`). 머리말("검사 스크립트가 0건을 냈을 때")과 어긋나는 거짓 양성이었다. 위 구조 판단으로 고쳤다.
 
@@ -80,7 +80,7 @@
   - 사람이 친 프롬프트가 아닌 것(`<agent-message>`·`<cross-session-message>`·`<task-notification>`으로 시작)은 `MACHINE`(`lib/rules.py:45`)이 가린다. 그런 프롬프트는 판단에서도 개념·작업 종류를 세지 않고 `MACHINE` 상태로 남긴다(0이 아니라 안 셈 — 긴 서브에이전트 보고가 후보를 수십 개씩 만들었다). `explain`(`lib/rules.py:212`)은 훅과 같은 순서(끄기 → 트리거 → 파일 → 기계 프롬프트 → 확정 요청)로 넣지 않는 까닭을 보여 주고, 넣을 때만 훅과 같은 신선도 한 줄을 붙인다(개념 7). 기계 프롬프트의 작업 종류는 "없음"이 아니라 "세지 않았다"로 적는다.
   - 2026-11-23(beta.4): `explain`은 출력 언어(`BATON_LANG`·로캘 — 설정 파일과 우선순위 절)를 따라 한국어 또는 영어로 낸다 — 한국어 문장은 그대로 두고 영어를 옆에 둔다. 판정 이름(MATCHED 등)과 로그 필드는 언어와 상관없이 같다. 명령 문서 `commands/baton-explain.md`는 영어로 바뀌었다.
   - 테스트: `lib/test_rules.py` 40개 통과(2026-12-05 실행. 12-03에는 35개, 11-23에는 34개).
-- **설명된 곳**: `docs/GUIDE.md:447`, `docs/GUIDE.ko.md:405` — 코드와 일치. `docs/NORTH_STAR.md:70`·`docs/NORTH_STAR.md:71`(2절 표).
+- **설명된 곳**: `docs/GUIDE.md:450`, `docs/GUIDE.ko.md:408` — 코드와 일치. `docs/NORTH_STAR.md:70`·`docs/NORTH_STAR.md:71`(2절 표).
 - **어긋남**: 해소됨(2026-11-21, `6b51162` — 두 칸을 코드대로 고쳤다). 고치기 전 기록: 북극성 2절 표는 Decision Layer 칸에 "인터페이스·**3상태 판정**·Jev·Judge 없음", V0 Observe 칸에 "**없음**. 사후 집계기만"이라 적는다. 같은 문서 3절 단계 1과 코드는 둘 다 있다고 말한다. 2절 표가 10-01 구현을 반영하지 않은 것이다 — **낡은 문서**(코드가 앞서 있다). 같은 표의 다른 칸도 같은 원인으로 낡았다(Fallback 칸은 인계서 주입 절, 개념 지도 점검 칸은 '관련' 가리킴 절에 따로 적었다). 이 표 하나가 여러 개념에서 동시에 낡은 것은 개별 실수가 아니라 **갱신 경로의 구멍**이다 — 구현 커밋이 북극성 2절 표를 갱신 대상에 넣지 않았다.
 
 ## 4. 인계서 검사와 제안
@@ -210,7 +210,7 @@
 
 - **정해진 것**: `DECISIONS.md` 10-01 "북극성 정본 원문과 사례 모음은 공개 저장소에 올리지 않는다" · 10-01 "개인 자료가 섞인 공개 이력을 새 이력 하나로 바꾼다"(공개 전 검사는 실명·프롬프트 원문·다른 저장소 내용·절대경로·커밋 이력까지 본다). 둘 다 소유자.
 - **실제 동작**: `.gitignore`가 `docs/north-star/`와 `observer/research/cases.json`을 뺀다(`.gitignore:7`, `.gitignore:8`). 2026-12-04(`5d0465e`)부터 옵시디언 화면 설정 `concepts/.obsidian/`도 뺀다(`.gitignore:10` — 사람마다 다르다). 인계서 검사기는 홈 절대경로와 사용자가 고른 개인 자료 단어를 막고, 찾은 값 자체는 출력하지 않는다(`lib/handoff_check.py:52`, `lib/handoff_check.py:113`). 관찰 로그는 프롬프트 원문을 남기지 않는다(`hooks/handoff-inject.py:477`). 같은 패턴을 짧은 글에 쓰는 `leaks`(`lib/handoff_check.py:121`)로 별칭 승격도 거른다(개념 15). 2026-11-23(beta.4)의 빠진 줄 경고도 옛 줄이 유출 검사(비밀값·홈 경로·개인 자료 단어)에 걸리면 그 내용을 경고에 적지 않는다(`lib/handoff_check.py:676`). 1.0.4의 사람이 고친 인계서 기억은 판·항목의 해시만 캐시에 남기고 인계서 글은 남기지 않는다(`lib/person.py` 머리말). 공개 저장소에 남아 있던 10-01자 `HANDOFF.md`는 지웠다(`82a7a07`).
-- **설명된 곳**: `docs/NORTH_STAR.md` 0절(정본 경로는 소유자 로컬 기준이라고 밝힘), `docs/GUIDE.md:447`, `docs/GUIDE.ko.md:168`·`docs/GUIDE.ko.md:405`.
+- **설명된 곳**: `docs/NORTH_STAR.md` 0절(정본 경로는 소유자 로컬 기준이라고 밝힘), `docs/GUIDE.md:450`, `docs/GUIDE.ko.md:168`·`docs/GUIDE.ko.md:408`.
 - **어긋남**: 없음. `docs/NORTH_STAR.md`의 정본 경로 표는 공개판에 없는 파일을 가리키지만, 바로 아래에 "공개 저장소에는 없다"고 밝혀 두었다 — 끊어진 참조가 아니라 의도된 것.
 
 ## 12. 결정 기록은 사람이 쓴다
@@ -250,7 +250,7 @@
   - 캐시는 저장소 밖 `~/.cache/baton/compile/`. 상대 경로 `XDG_CACHE_HOME`은 무시하고, 절대 경로를 못 정하면 캐시를 만들지 않는다(`lib/compiler.py:206`).
   - 지금 도는 길은 `python3 lib/compiler.py explain "<프롬프트>"` 하나다. `hooks/handoff-inject.py`는 조립기를 부르지 않고(2026-12-05 grep 0건 — 같은 grep이 `lib/rules.py`에서는 2건을 찾는다), `BATON_COMPILER`는 설정 키에도 없다. 2026-12-03 정리 때 소유자가 `lib/compiler.py`를 그대로 두기로 했다(옵시디언 방향이 정해지지 않았다).
   - 테스트 `lib/test_compiler.py` 25개 통과(2026-12-05 실행, Python 3.14·3.9 둘 다 — 12-03에도 25개). 1.3.0(`872acb6`)부터 그래프의 파일 목록·별칭은 색인·`fresh.sh`와 같은 `concepts.meta_files`·`concepts.meta_aliases`로 읽고, 별칭 적중은 `concepts.alias_in`(영숫자 별칭은 낱말 경계)이다 — 조립기만 쓰던 `split_list`는 `lib/concepts.py`로 옮겼다. 이 저장소 지도로 `explain "인계서 상한 바꾸기"`를 돌리면 AMBIGUOUS로 4·7·9번 개념 등을 고른다(2026-12-05 다시 돌림).
-- **설명된 곳**: `docs/research/ONTOLOGY_DESIGN.md` 7절과 머리말, `docs/GUIDE.md:423`, `docs/GUIDE.ko.md:381`.
+- **설명된 곳**: `docs/research/ONTOLOGY_DESIGN.md` 7절과 머리말, `docs/GUIDE.md:426`, `docs/GUIDE.ko.md:384`.
 - **어긋남**: **미구현**(낮음, 미룬 순서). 10-07 결정은 훅에 그림자 모드로 붙이는 것까지인데 main에는 조립기 코드만 있다. 인계서 주입 훅을 다시 쓰는 PR #16·신선도 브랜치 뒤에 붙이기로 했다(`DECISIONS.md` 10-07의 "main 반영" 줄). 그림자 기록을 채점하는 `observer/research/compile_eval.py`(설계안 7절)는 기록이 없으면 늘 "못 셌다"만 내고 Python 3.9에서 시각 오프셋을 못 읽어 이 PR에서 뺐다 — **훅 연결 PR과 함께 돌아온다**(`compiler-shadow`에 있다). 조립 글 머리에서도 아직 없는 스위치(`BATON_COMPILER`) 이름을 뺐다.
 
 ## 15. 개념 후보 루프 — 별칭과 새 개념
