@@ -189,7 +189,10 @@ class DecideTest(unittest.TestCase):
                   "[Orca: your other chats active in the last 48 h, newest first.]\n<<<\nchat:1 \"Home\" 9h ago\n>>>\n\n"
                   "Tidy-up: tidy your memory using your chats since.\n<<<\nOwner: 이어서 해줘\n>>>",
                   "[Orca rules update: your name and the Tools and Rules below replace the earlier ones.]\n\n"
-                  "Your name is New bot. If SOUL.md names you differently, use New bot.\n\n## Tools\nContinue where you left off."]:
+                  "Your name is New bot. If SOUL.md names you differently, use New bot.\n\n## Tools\nContinue where you left off.",
+                  # 규칙 갱신은 머리말만으로 기계다 — 본문 첫 줄이 바뀌어도(리뷰 LOW, d64bf8c 대비 후퇴였다)
+                  "[Orca rules update: your Tools and Rules below replace the earlier ones.]\n\n## Tools\n- 이어서 해줘",
+                  "[Orca: your live work now, as data.]\n[Orca rules update: x]\n\nYou are Bot."]:
             self.assertTrue(rules.machine_prompt(p), p)
         for p in [asked + "\n\n콤포지오는 내가 안써봤는데?", asked + "\n\n핸드오프 읽고 이어서",
                   "[Orca: your live work now, as data.]\n<<<\n#1 needs you: \"x\"\n>>>\n\n이어서 해줘",
