@@ -1183,5 +1183,52 @@ class HandoffPointerTest(unittest.TestCase):
         self.assertRegex(r.stdout, rf"This repo has a session handoff, HANDOFF\.md \(written {day}, \d+ days ago\)\. If this message continues")
 
 
+
+class HandoffDueTest(unittest.TestCase):
+    """Stop 훅이 인계서를 쓰게 하기로 정하면 막지 않고(hooks/handoff-check.py), 다음 프롬프트에 이 훅이 "이번 턴의 답을 쓰기 전에 인계서부터"를
+    맥락 끝에 넣는다(소유자 결정 12-12). 인계서 전문을 넣는 프롬프트에서도 함께 가고, 합쳐서 출력 상한 안이다."""
+    run_hook, write, last_acted = HandoffInjectTest.run_hook, HandoffInjectTest.write, HandoffInjectTest.last_acted
+
+    def stop(self, root, sid="s1"):
+        """root에서 파일 3개를 고친 대화의 Stop — 아무것도 내지 않아야 한다(막지 않는다)."""
+        tr = os.path.join(root, "s.jsonl")
+        with open(tr, "w", encoding="utf-8") as f:
+            f.write("\n".join(json.dumps({"type": "assistant", "message": {"content": [
+                {"type": "tool_use", "name": "Edit", "input": {"file_path": os.path.join(root, n)}}]}}) for n in ("a.py", "b.py", "c.py")))
+        env = dict(os.environ, CLAUDE_PROJECT_DIR=root, XDG_CACHE_HOME=os.path.join(root, ".cache"),
+                   BATON_LOG=os.path.join(root, ".test-runs.jsonl"), CLAUDE_CONFIG_DIR=os.path.join(root, "claude"))
+        for k in ("BATON_HANDOFF_AUTO", "BATON_HANDOFF_NUDGE", "BATON_HANDOFF_NUDGE_FILES", "BATON_SPLIT_NOTICE"):
+            env.pop(k, None)
+        r = subprocess.run([sys.executable, os.path.join(HERE, "handoff-check.py")], text=True, capture_output=True, env=env,
+                           input=json.dumps({"hook_event_name": "Stop", "transcript_path": tr, "session_id": sid, "cwd": root}))
+        self.assertEqual((r.returncode, r.stdout), (0, ""), r.stderr)
+
+    def test_request_goes_after_the_full_handoff_within_the_limit(self):
+        hook = HookOutputBudgetTest.load(self)
+        with tempfile.TemporaryDirectory() as root:
+            self.stop(root)  # 인계서가 없을 때 정했다 — 그 뒤 가장 큰 인계서가 생겼다
+            HookOutputBudgetTest.write_handoff(self, root, hook.handoff_check.MAX_CHARS)
+            ctx = self.run_hook(root, "이어서", session_id="s1").stdout
+            self.assertTrue(ctx.startswith("[baton] 아래는 이 저장소 HANDOFF.md의 전문이다"), ctx[:80])
+            due = ctx[ctx.index("[baton] 이 세션에서 인계서"):]
+            self.assertIn("이번 턴의 최종 답을 쓰기 전에", due)
+            self.assertTrue(due.endswith("인계서를 저장하기 전까지 이 요청은 프롬프트마다 다시 나온다."), due[-80:])
+            self.assertLessEqual(len(ctx), hook.LIMIT_CHARS)  # 요청 몫만큼 인계서를 덜 넣는다(어차피 고치려고 연다)
+            self.assertIn("줄까지만 넣었다", ctx)
+            self.assertEqual(self.last_acted(root)["handoff_due"], len(due))
+
+    def test_request_goes_in_without_a_trigger(self):
+        with tempfile.TemporaryDirectory() as root:
+            self.stop(root)
+            due = self.run_hook(root, "고마워", session_id="s1").stdout
+            self.assertTrue(due.startswith("[baton] 이 세션에서 인계서"), due)
+            self.write(root, "HANDOFF.md", "# Session Handoff (작성: 2026-12-12)\n- 다음 행동\n")
+            ctx = self.run_hook(root, "고마워", session_id="s1").stdout
+            self.assertTrue(ctx.startswith("[baton] 이 저장소에 지난 세션 인계서 HANDOFF.md가 있다"), ctx)  # 안내 한 줄 뒤에
+            self.assertTrue(ctx.endswith("\n" + due), ctx)
+            off = self.run_hook(root, "고마워", session_id="s1", extra_env={"BATON_HANDOFF_INJECT": "off"}).stdout
+            self.assertEqual(off, due)  # 주입을 꺼도 요청은 간다(Stop 쪽 스위치가 정한 일)
+
+
 if __name__ == "__main__":
     unittest.main()

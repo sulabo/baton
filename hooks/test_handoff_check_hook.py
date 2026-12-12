@@ -46,7 +46,7 @@ class HandoffCheckHookTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def run_hook(self, payload, extra_env=None, raw=None):
+    def hook_env(self, extra_env=None):
         env = os.environ.copy()
         env["XDG_CACHE_HOME"] = os.path.join(self.root, "cache")  # 실제 캐시에 쓰지 않는다
         env["BATON_LOG"] = self.log
@@ -55,8 +55,11 @@ class HandoffCheckHookTest(unittest.TestCase):
         for k in ("BATON_HANDOFF_CHECK", "BATON_HANDOFF_NUDGE", "BATON_HANDOFF_NUDGE_FILES", "BATON_HANDOFF_AUTO", "BATON_HANDOFF_DRAFT"):
             env.pop(k, None)
         env.update(extra_env or {})
+        return env
+
+    def run_hook(self, payload, extra_env=None, raw=None):
         r = subprocess.run([sys.executable, HOOK], input=raw if raw is not None else json.dumps(payload),
-                           text=True, capture_output=True, env=env, check=False)
+                           text=True, capture_output=True, env=self.hook_env(extra_env), check=False)
         self.assertEqual(r.returncode, 0, r.stderr)
         return json.loads(r.stdout) if r.stdout.strip() else None
 
@@ -225,9 +228,10 @@ class HandoffCheckHookTest(unittest.TestCase):
         return out["systemMessage"] if out else None
 
     def auto(self, sid="s1", extra_env=None, **payload):
-        """자동 쓰기 켬(기본)의 Stop 출력 dict 또는 None."""
-        return self.run_hook(dict({"hook_event_name": "Stop", "transcript_path": self.transcript, "session_id": sid,
-                                   "cwd": "/r"}, **payload), extra_env=extra_env)
+        """자동 쓰기 켬(기본)의 Stop 한 바퀴(after_stop): Stop이 낸 dict(제안), 아니면 다음 프롬프트에 AI가 받는 요청 {"reason": …}, 또는 None."""
+        out = self.run_hook(dict({"hook_event_name": "Stop", "transcript_path": self.transcript, "session_id": sid,
+                                  "cwd": "/r"}, **payload), extra_env=extra_env)
+        return after_stop(self.hook_env(extra_env), sid, self.root, out)
 
     def events(self):
         if not os.path.exists(self.log):
@@ -238,11 +242,10 @@ class HandoffCheckHookTest(unittest.TestCase):
     def test_auto_write_blocks_once_with_reason_for_the_model(self):
         self.write([edit("/r/a.py"), edit("/r/b.py"), edit("/r/sub/c.py", "Write")])
         out = self.auto()
-        self.assertEqual(set(out), {"decision", "reason"})  # Stop 훅 형식: decision "block" + reason(모델이 받는다)
-        self.assertEqual(out["decision"], "block")
+        self.assertEqual(set(out), {"reason"})  # Stop은 막지 않고 아무것도 내지 않는다 — 요청은 다음 프롬프트에 AI가 받는다(12-12)
         reason = out["reason"]
         self.assertIn("파일 3개를 고쳤다: a.py, b.py, sub/c.py.", reason)  # cwd(/r) 기준 상대 경로
-        self.assertIn('그다음 사용자에게 이 한 줄만 쓰고 턴을 끝낸다: "인계서를 고쳐 뒀어요. 아직 커밋하지 않은 초안이에요. '
+        self.assertIn('그다음 이 메시지에 답하고, 답 맨 끝에 이 한 줄을 그대로 붙인다: "인계서를 고쳐 뒀어요. 아직 커밋하지 않은 초안이에요. '
                       'HANDOFF.md를 열어 줄을 고치거나 지운 뒤 "인계서 확정"이라고 하면 그대로 커밋해요. 인계서 자동 갱신을 끄려면 '
                       'BATON_HANDOFF_AUTO=off로 설정하세요."', reason)  # 사용자가 보는 한 줄도 해요체. 초안·확정 안내(BATON_HANDOFF_DRAFT)
         # 끄는 것은 확정이 아니라 자동 갱신이다 — 초안 안내 뒤의 "이 기능"은 확정으로 읽혔다(PR #71 검토)
@@ -255,7 +258,37 @@ class HandoffCheckHookTest(unittest.TestCase):
         self.assertEqual([(e["event"], e["files"]) for e in self.events()], [("handoff_auto", 3)])
         self.assertIsNone(self.auto())  # 세션에 한 번
         self.assertIsNone(self.stop())  # 자동 쓰기를 했으면 같은 세션에 제안도 없다
-        self.assertEqual(self.auto(sid="s2")["decision"], "block")
+        self.assertIn("reason", self.auto(sid="s2"))
+
+    def test_stop_never_blocks_and_the_next_prompts_get_the_request(self):
+        # 소유자 12-11·12-12: Stop의 block은 답을 다 쓴 뒤 인계서 편집을 이어 붙여 답을 화면 밖으로 밀었다 — 답 전에 고치게 한다
+        self.write([edit("/r/a.py"), edit("/r/b.py"), edit("/r/c.py")])
+        stop = {"hook_event_name": "Stop", "transcript_path": self.transcript, "session_id": "s1", "cwd": "/r"}
+        self.assertIsNone(self.run_hook(stop))  # 막지도 알리지도 않는다
+        env = self.hook_env()
+        first = next_prompt(env, "s1")
+        self.assertTrue(first.startswith("[baton] 이 세션에서 인계서(HANDOFF.md·HANDOFF_*.md)를 마지막으로 쓴 뒤 파일 3개를 고쳤다: "
+                                         "a.py, b.py, c.py. 이번 턴의 최종 답을 쓰기 전에 baton 인계서 스킬("), first)
+        self.assertIn("그다음 이 메시지에 답하고, 답 맨 끝에 이 한 줄을 그대로 붙인다:", first)
+        self.assertEqual(next_prompt(env, "s1", "다른 질문"), first)  # 쓰기 전까지 프롬프트마다 다시
+        self.assertEqual(next_prompt(env, "s1", "<task-notification>\n끝났다"), first)  # 기계가 연 턴도 답을 쓴다
+        self.assertIsNone(next_prompt(env, "s1", "인계서 확정"))  # 다시 쓰지 않고 커밋만 하는 길과 부딪히지 않게
+        self.assertIsNone(next_prompt(env, "s2"))  # 대화마다
+        self.assertTrue(next_prompt(env, "s1", only_due=False).endswith(first))  # 다른 주입이 켜져 있어도 끝에 같이 간다
+        handoff_saved(env, "s1", self.root)  # AI가 HANDOFF.md를 썼다 — 저장 훅이 요청을 지운다
+        self.assertIsNone(next_prompt(env, "s1"))
+        self.assertIsNone(self.run_hook(stop))
+        self.assertIsNone(next_prompt(env, "s1"))  # 파일 수 까닭은 세션에 한 번 그대로
+        self.assertEqual([(e["event"], e["files"]) for e in self.events() if e["event"] != "prompt"], [("handoff_auto", 3)])
+
+    def test_auto_off_suggests_as_before_and_leaves_no_request(self):
+        self.write([edit("/r/a.py"), edit("/r/b.py"), edit("/r/c.py")])
+        self.assertIn("파일을 3개 고쳤는데", self.stop())  # 사용자에게 제안(systemMessage) 그대로
+        self.assertIsNone(next_prompt(self.hook_env(), "s1"))
+        self.handoff("# Project notes\n## Goal\n- ship\n")  # 남의 형식 인계서도 제안만, 요청 없음
+        self.assertEqual(set(self.run_hook({"hook_event_name": "Stop", "transcript_path": self.transcript, "session_id": "f",
+                                            "cwd": "/r"})), {"systemMessage"})
+        self.assertIsNone(next_prompt(self.hook_env(), "f"))
 
     def test_auto_write_reason_gives_the_room_left(self):
         # "짧게 쓴다"만으로는 얼마나인지 몰라 넘친 뒤 여러 번 깎았다(126개 세션 실측 12-11) — 지금 파일의 남은 자리를 적는다
@@ -277,9 +310,9 @@ class HandoffCheckHookTest(unittest.TestCase):
     def test_auto_write_only_for_absent_or_baton_handoff(self):
         # 리뷰(11-23): 저장소 루트의 HANDOFF.md가 남의 형식이면 모델에게 다시 쓰라고 하지 않는다 — 사용자에게 제안만
         self.write([edit("/r/a.py"), edit("/r/b.py"), edit("/r/c.py")])
-        self.assertEqual(self.auto(sid="none")["decision"], "block")  # 인계서 없음 → 자동 쓰기
+        self.assertIn("reason", self.auto(sid="none"))  # 인계서 없음 → 자동 쓰기
         self.handoff(GOOD_EN)
-        self.assertEqual(self.auto(sid="ours")["decision"], "block")  # baton 형식 → 자동 쓰기
+        self.assertIn("reason", self.auto(sid="ours"))  # baton 형식 → 자동 쓰기
         self.handoff("# Project notes\n## Goal\n- ship\n## Next steps\n- review\n")
         out = self.auto(sid="foreign")
         self.assertEqual(set(out), {"systemMessage"})
@@ -292,7 +325,7 @@ class HandoffCheckHookTest(unittest.TestCase):
         self.write([edit("/r/a.py"), edit("/r/b.py"), edit("/r/c.py")])
         self.assertIsNone(self.auto(stop_hook_active=True))
         self.assertEqual(self.events(), [])
-        self.assertEqual(self.auto()["decision"], "block")  # 상태를 남기지 않았다 — 다음 턴 끝에 다시 본다
+        self.assertIn("reason", self.auto())  # 상태를 남기지 않았다 — 다음 턴 끝에 다시 본다
         self.assertIsNotNone(self.stop(sid="s2", raw=json.dumps({"hook_event_name": "Stop", "transcript_path": self.transcript,
                                                                   "session_id": "s2", "stop_hook_active": True})))  # 제안은 예전 그대로
 
@@ -344,7 +377,8 @@ class HandoffCheckHookTest(unittest.TestCase):
         self.write([edit("/r/a.py"), edit("/r/b.py"), edit("/r/c.py")])
         reason = self.auto(extra_env=en)["reason"]
         self.assertTrue(reason.startswith("[baton] You edited 3 files in this session since the handoff (HANDOFF.md or "
-                                          "HANDOFF_*.md) was last written: a.py, b.py, c.py. Write or update HANDOFF.md"), reason)
+                                          "HANDOFF_*.md) was last written: a.py, b.py, c.py. Before you write the final answer "
+                                          "of this turn, write or update HANDOFF.md"), reason)
         self.assertIn("section 'When the Stop hook asks'", reason)
         self.assertIn("Skip the promotion review and do not commit.", reason)
         self.assertIn("Start from the current HANDOFF.md and carry forward every line that is still true; do not rewrite it "
@@ -352,7 +386,8 @@ class HandoffCheckHookTest(unittest.TestCase):
         self.assertIn("When you save it, the save-time check reports problems and lines dropped since the last committed "
                       "version.", reason)
         self.assertNotIn("python3", reason)
-        self.assertIn('Then end your turn with exactly this one line to the user: "I updated the handoff. It\'s a draft, saved '
+        self.assertIn('Then answer this message, and end your answer with exactly this one line to the user: "I updated the '
+                      'handoff. It\'s a draft, saved '
                       'but not committed: open HANDOFF.md to edit or delete lines, then say "confirm the handoff" to commit it '
                       'as it is. To turn off automatic handoff updates, set BATON_HANDOFF_AUTO=off."', reason)
         msg = self.stop(sid="s2", extra_env=en)
@@ -808,6 +843,40 @@ def prompt(text):
 PY_WRITE = "python3 - <<'EOF'\nopen('HANDOFF.md', 'w').write(text)\nEOF"  # 11-25 실사용의 모양 — 셸 해석으로는 안 보이는 쓰기
 
 
+INJECT = os.path.join(HERE, "handoff-inject.py")
+# 다음 프롬프트에서 인계서 갱신 요청만 보이게 — 인계서·색인 주입, 사람 판 알림(검사 끔), 관찰 로그를 끈다(요청은 이 스위치들과 상관없이 나간다)
+ONLY_DUE = {"BATON_HANDOFF_INJECT": "off", "BATON_CONCEPT_INDEX": "off", "BATON_HANDOFF_CHECK": "off", "BATON_OBSERVE": "off"}
+
+
+def next_prompt(env, sid, prompt="다음 일 하자", only_due=True):
+    """다음 프롬프트에 주입 훅(UserPromptSubmit)이 AI에게 넣는 맥락, 없으면 None."""
+    r = subprocess.run([sys.executable, INJECT], input=json.dumps({"prompt": prompt, "session_id": sid}), text=True,
+                       capture_output=True, env=dict(env, **ONLY_DUE) if only_due else env, check=False)
+    assert r.returncode == 0, r.stderr
+    return json.loads(r.stdout)["hookSpecificOutput"]["additionalContext"] if r.stdout.strip() else None
+
+
+def handoff_saved(env, sid, root):
+    """AI가 HANDOFF.md를 썼다(저장 훅 PostToolUse Write). 없는 하위 폴더의 파일이라 검사·로그는 남지 않는다."""
+    r = subprocess.run([sys.executable, HOOK], input=json.dumps({"hook_event_name": "PostToolUse", "tool_name": "Write", "session_id": sid,
+                                                                "tool_input": {"file_path": os.path.join(root, "saved", "HANDOFF.md")}}),
+                       text=True, capture_output=True, env=dict(env, **ONLY_DUE), check=False)
+    assert (r.returncode, r.stdout) == (0, ""), r.stderr
+
+
+def after_stop(env, sid, root, out):
+    """Stop 출력 out 뒤의 한 바퀴. Stop은 막지 않는다(decision이 없다). Stop이 무언가 냈으면(제안·알림) 그것, 아니면 다음 프롬프트에
+    AI가 받는 인계서 갱신 요청 {"reason": …}, 둘 다 없으면 None. 요청을 받았으면 AI가 인계서를 쓴 것으로 친다 — 다음 Stop은 새로 정한 것만 보인다."""
+    assert out is None or "decision" not in out, out
+    if out is not None:
+        return out
+    ctx = next_prompt(env, sid)
+    if ctx is None:
+        return None
+    handoff_saved(env, sid, root)
+    return {"reason": ctx}
+
+
 def load_hook():
     """훅 모듈을 프로세스 안에서 불러온다(이름이 __main__이 아니라 stdin 빠른 길은 돌지 않는다)."""
     import importlib.util
@@ -827,6 +896,7 @@ class BashHandoffCheckTest(unittest.TestCase):
     setUp, tearDown, run_hook, handoff, post, passed, events = (
         HandoffCheckHookTest.setUp, HandoffCheckHookTest.tearDown, HandoffCheckHookTest.run_hook, HandoffCheckHookTest.handoff,
         HandoffCheckHookTest.post, HandoffCheckHookTest.passed, HandoffCheckHookTest.events)
+    hook_env = HandoffCheckHookTest.hook_env
 
     def session(self, start=1000.0):
         """시작 시각(초)이 적힌 세션 기록."""
@@ -1163,7 +1233,7 @@ class StopSeesBashHandoffTest(unittest.TestCase):
     setUp, tearDown, run_hook, handoff, events = (HandoffCheckHookTest.setUp, HandoffCheckHookTest.tearDown,
                                                   HandoffCheckHookTest.run_hook, HandoffCheckHookTest.handoff,
                                                   HandoffCheckHookTest.events)
-    bash = BashHandoffCheckTest.bash
+    bash, hook_env = BashHandoffCheckTest.bash, HandoffCheckHookTest.hook_env
 
     def turn(self, *lines, ctx=50000, base=100):
         """시각 base초부터 10초 간격으로 붙인 기록. 둘째 줄은 사람 프롬프트, 마지막은 맥락 ctx 토큰의 호출."""
@@ -1174,8 +1244,9 @@ class StopSeesBashHandoffTest(unittest.TestCase):
             f.write("\n".join(stamp(r, base + 10 * i) for i, r in enumerate(rows)) + "\n")
 
     def stop(self, sid="s1", **env):
-        return self.run_hook({"hook_event_name": "Stop", "transcript_path": self.transcript, "session_id": sid, "cwd": self.root},
-                             extra_env=env)
+        out = self.run_hook({"hook_event_name": "Stop", "transcript_path": self.transcript, "session_id": sid, "cwd": self.root},
+                            extra_env=env)
+        return after_stop(self.hook_env(env), sid, self.root, out)
 
     def mark(self, t, sid="s1"):
         """sid 대화가 t초에 Bash로 쓴 인계서를 검사했다고 남긴다(check_handoff가 쓰는 그 파일로)."""
@@ -1303,13 +1374,15 @@ class BashWritesTest(unittest.TestCase):
             buf = io.StringIO()
             with mock.patch.dict(os.environ, env), mock.patch.object(self.hook, "WORK_BUDGET", -1), contextlib.redirect_stdout(buf):
                 self.hook.on_stop({"transcript_path": tr, "session_id": "s1", "hook_event_name": "Stop", "cwd": d})
-            self.assertIn("25만 토큰을 넘었다", json.loads(buf.getvalue())["reason"])  # 시한을 넘겨도 편집 도구 세기로 묻는다
+            self.assertEqual(buf.getvalue(), "")  # 막지 않는다 — 다음 프롬프트에 묻는다
+            self.assertIn("25만 토큰을 넘었다", next_prompt(dict(os.environ, **env), "s1"))  # 시한을 넘겨도 편집 도구 세기로 묻는다
             with open(tr, "w", encoding="utf-8") as f:  # 그 세기도 이번 턴에 한 일만 센다(1.0.2)
                 f.write("\n".join([usage(40000), edit("/r/a.py"), prompt("질문만"), usage(260000)]) + "\n")
             buf = io.StringIO()
             with mock.patch.dict(os.environ, env), mock.patch.object(self.hook, "WORK_BUDGET", -1), contextlib.redirect_stdout(buf):
                 self.hook.on_stop({"transcript_path": tr, "session_id": "s2", "hook_event_name": "Stop", "cwd": d})
             self.assertEqual(buf.getvalue(), "")
+            self.assertIsNone(next_prompt(dict(os.environ, **env), "s2"))
 
 
 if __name__ == "__main__":

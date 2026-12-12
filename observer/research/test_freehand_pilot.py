@@ -192,8 +192,7 @@ class NoticeTest(unittest.TestCase):
     def test_fixed_fires_auto_and_compact_do_not(self):
         with tempfile.TemporaryDirectory() as root:
             out, stream, cache = self.hook("FIXED", root)
-            self.assertIn('"decision": "block"', out)
-            self.assertTrue(fp.notice_fired(stream, "nosuch", cache=cache))  # from the hook output
+            self.assertEqual(out, "")  # the Stop hook no longer blocks (12-12): the request waits for the next prompt
             self.assertTrue(fp.notice_fired(write_jsonl([]), "s1", None, cache=cache))  # from the state file it wrote
             self.assertFalse(fp.notice_fired(write_jsonl([]), "s1", fp.split_state("s1", cache), cache=cache))  # unchanged: no new firing
         for arm in ("AUTO", "COMPACT"):

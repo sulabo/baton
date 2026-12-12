@@ -49,6 +49,12 @@
 # 에이전트가 인계서를 따라가지 않았다. git을 부르지 않는다(첫 3줄 작성일만). 압축 뒤에는 다시 넣는다. 끄기: BATON_HANDOFF_POINTER=off.
 # 실험: BATON_CONCEPT_INJECT=on 이면 프롬프트가 개념 제목을 가리킬 때 CONCEPTS.md의 해당 절만 넣는다.
 #
+# 인계서 갱신 대기(1.6.0, 소유자 결정 12-12 "답 전에 고치게"): Stop 훅이 인계서를 쓰게 하기로 정했으면 막지 않고 요청을
+# <캐시>/baton/handoff-seen/<sid>/due에 남긴다(hooks/handoff-check.py due_file). 이 훅은 그 요청을 프롬프트마다 맥락 끝에 넣는다 —
+# 인계서 전문을 넣든 안 넣든, 사람이 쳤든 기계가 보냈든. "인계서 확정" 프롬프트에는 넣지 않는다(다시 쓰지 않고 커밋만 하는 길이라 부딪힌다).
+# 저장 검사가 HANDOFF.md 쓰기를 보면 지워진다. 자리: 요청 몫을 먼저 빼고 나머지(LIMIT_CHARS − 요청)로 인계서·색인을 맞춘다 — 그때는
+# 검사기를 통과한 인계서도 잘릴 수 있다(어차피 AI가 고치려고 파일을 연다). BATON_HANDOFF_INJECT를 꺼도 넣는다(Stop 쪽 스위치가 정한 일).
+#
 # 옛 판 창 알림(1.0.2): 플러그인은 Claude Code를 시작할 때만 읽혀, 오래 열어 둔 창은 업데이트 뒤에도 옛 판 훅을 돌린다(11-25 실사용:
 # 한 폴더 대화 30개 중 29개가 11-05부터 열린 창의 beta.1). 이 훅의 판이 설치 기록의 판과 다르면 대화에 한 번 사용자에게 알린다(version_notice).
 #
@@ -372,8 +378,21 @@ def draft_line(repo, fresh, lang, deadline):
     return DRAFT_LINE[0 if lang == "ko" else 1] if dirty else ""
 
 
-def inject_handoff(repo, prompt, data, machine=False, hook_deadline=None, reserve=0):
+def due_text(data, prompt):
+    """이 대화의 인계서 갱신 대기(hooks/handoff-check.py due_file) — AI에게 넣을 요청 전문, 없거나 확정 프롬프트면 ""."""
+    d = runlog.session_dir("handoff-seen", data.get("session_id"))
+    if not d or rules.confirm_prompt(prompt):
+        return ""
+    try:
+        with open(os.path.join(d, "due"), encoding="utf-8") as f:
+            return f.read().strip()
+    except (OSError, ValueError):
+        return ""
+
+
+def inject_handoff(repo, prompt, data, machine=False, hook_deadline=None, reserve=0, limit=LIMIT_CHARS):
     """(넣을 텍스트, 넣은 것 dict, 건너뛴 이유). 조건이 안 맞으면 ("", None, None).
+    limit은 이 출력이 쓸 수 있는 글자 수 — 인계서 갱신 대기가 있으면 그 몫을 뺀 값(main).
     넣을 조건인데 건너뛰면 이유를 남긴다: machine(사람이 친 프롬프트가 아님) · already(이 세션에 같은 내용을 이미 넣음) ·
     confirm(인계서 확정 요청 — rules.CONFIRM) · unreadable(파일을 못 읽음).
     reserve는 같은 출력에 뒤따를 개념 색인 몫 — 본문 예산을 그만큼 줄이되 HANDOFF_KEEP 밑으로는 줄이지 않는다.
@@ -400,7 +419,7 @@ def inject_handoff(repo, prompt, data, machine=False, hook_deadline=None, reserv
     lines = text.splitlines()
     lang = i18n.lang(repo)
     try:
-        delta = handoff_delta(data, text, lang, LIMIT_CHARS - reserve)
+        delta = handoff_delta(data, text, lang, limit - reserve)
     except Exception:
         delta = None  # 바뀐 줄 계산이 깨지면 전문을 넣는다 — 예전 동작
     if delta and not delta[1]:
@@ -426,7 +445,7 @@ def inject_handoff(repo, prompt, data, machine=False, hook_deadline=None, reserv
         must = ""  # 필독 줄이 깨져도 인계서는 그대로 넣는다
     if must:
         head += "\n" + must
-    full = LIMIT_CHARS - len(head) - TAIL_RESERVE  # 신선도 한 줄을 먼저 만들고 실제 길이를 뺀다
+    full = limit - len(head) - TAIL_RESERVE  # 신선도 한 줄을 먼저 만들고 실제 길이를 뺀다
 
     def cut(budget):
         keep, used = 0, 0
@@ -469,7 +488,7 @@ def concept_index(repo, data, machine):
     return concepts.read_text(path), rel, None
 
 
-def observe(repo, prompt, data, handoff, concept, skip=None, index_chars=None, index_skip=None, pointer=None):
+def observe(repo, prompt, data, handoff, concept, skip=None, index_chars=None, index_skip=None, pointer=None, due=None):
     h = handoff or {}
     try:
         runlog.append({
@@ -480,7 +499,7 @@ def observe(repo, prompt, data, handoff, concept, skip=None, index_chars=None, i
                       "handoff_days": h.get("days"), "handoff_commits_after": h.get("commits_after"),
                       "handoff_skip": skip, "handoff_delta": h.get("delta"), "concept": concept,
                       "concept_index": index_chars, "concept_index_skip": index_skip,
-                      "handoff_pointer": pointer},
+                      "handoff_pointer": pointer, "handoff_due": due},
         })
     except Exception:
         pass  # 관찰이 실패해도 주입과 프롬프트는 그대로 간다
@@ -579,6 +598,11 @@ def main():
             os.remove(os.path.join(d, "blocked"))
     except OSError:
         pass
+    try:  # 인계서 갱신 대기 — 그 몫을 먼저 뺀다. 무엇이 터져도 이 요청만 빠진다
+        due = due_text(data, prompt)
+    except Exception:
+        due = ""
+    limit = LIMIT_CHARS - (len(due) + 1 if due else 0)
     # 개념 색인 몫을 먼저 잡는다 — 무엇이 터져도 색인만 빠지고 인계서는 그대로 간다
     itext, iskip = "", None
     try:
@@ -594,7 +618,7 @@ def main():
     except Exception:
         pnote, pbase = "", ""
     htext, handoff, skip = inject_handoff(repo, prompt, data, machine, t0 + HOOK_DEADLINE,
-                                          (len(itext) + 1 if itext else 0) + (len(pnote) + 1 if pnote else 0))
+                                          (len(itext) + 1 if itext else 0) + (len(pnote) + 1 if pnote else 0), limit)
     unreserved = handoff.pop("unreserved", None) if handoff else None
     ptext = ""
     if not htext and handoff is None and skip is None:  # 트리거가 안 걸렸다 — 인계서가 있다는 한 줄만(세션에 한 번)
@@ -607,7 +631,7 @@ def main():
     if itext:
         try:  # 인계서·개념 절 뒤에 남은 자리만 쓴다. 안 맞으면 색인을 줄이고, 그래도 안 되면 뺀다
             sep = 1 if htext else 0
-            room = (LIMIT_CHARS - len(htext) - len(ctext) - sep - (1 if ctext else 0) - (len(pnote) + 1 if htext and pnote else 0)
+            room = (limit - len(htext) - len(ctext) - sep - (1 if ctext else 0) - (len(pnote) + 1 if htext and pnote else 0)
                     - (len(ptext) + 1 if ptext else 0))
             if len(itext) > room:
                 itext = concepts.index(mtext, room, rel, lang=i18n.lang(repo)) if room > 0 else ""
@@ -617,10 +641,10 @@ def main():
     if unreserved and not itext and not pnote:  # 색인이 빠졌다 — 색인 몫 때문에 더 자른 인계서를 되돌린다(사람 판 알림이 있으면 그 몫으로 둔다)
         htext, handoff["lines"] = unreserved
     rest = len(htext) + 1 + (len(itext) + 1 if itext else 0) + (len(ctext) + 1 if ctext else 0)
-    pline = next((x for x in (pnote, pbase) if x and rest + len(x) <= LIMIT_CHARS), "") if htext else ""
+    pline = next((x for x in (pnote, pbase) if x and rest + len(x) <= limit), "") if htext else ""
     if htext and dline and not pline and (pnote or pbase):  # 사람 판 알림(지운 줄을 되살리지 말 것)이 초안 줄보다 먼저다 — 초안 줄을 빼서 자리를 만든다
         bare = htext.replace("\n" + dline, "", 1)
-        pline = next((x for x in (pnote, pbase) if x and rest - (len(htext) - len(bare)) + len(x) <= LIMIT_CHARS), "")
+        pline = next((x for x in (pnote, pbase) if x and rest - (len(htext) - len(bare)) + len(x) <= limit), "")
         htext = bare if pline else htext
     if pline:  # 자리가 모자라면 문제 목록을 떼고 기본 문장만(리뷰 11-28: 영어에서 통째로 빠지던 것), 그래도 안 되면 뺀다
         htext = pline + "\n" + htext  # 인계서를 넣을 때만, 맨 앞에. 몫은 위(reserve·색인 room)에서 잡았다
@@ -628,14 +652,15 @@ def main():
         note = "" if machine else version_notice(data, i18n.lang(repo))
     except Exception:
         note = ""
-    if htext or ptext or itext or ctext or note:
+    if htext or ptext or itext or ctext or due or note:
         # 일반 stdout은 Claude Code만 맥락에 넣는다. Codex는 additionalContext만 받는다(10-01 실제 Codex 세션 확인) — 둘 다 받는 JSON으로 낸다
-        ctx = "\n".join(x for x in (htext, ptext, itext, ctext) if x)
+        ctx = "\n".join(x for x in (htext, ptext, itext, ctext, due) if x)
         out = {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": ctx}} if ctx else {}
         out.update({"systemMessage": note} if note else {})  # 사용자에게만 보이는 줄
         sys.stdout.write(json.dumps(out, ensure_ascii=False))
         sys.stdout.flush()
-    observe(repo, prompt, data, handoff, concept, skip, len(itext) if itext else None, iskip, len(ptext) if ptext else None)
+    observe(repo, prompt, data, handoff, concept, skip, len(itext) if itext else None, iskip, len(ptext) if ptext else None,
+            len(due) if due else None)
     if handoff or itext or ptext:
         # 맨 끝에 기억한다 — 출력 뒤에 훅이 죽으면 출력이 버려질 수 있다. 그때 기억이 없어야 다음에 다시 넣는다
         whole = handoff and (handoff.get("delta") or handoff["lines"] == handoff["total"])  # 잘려 들어간 글은 기억하지 않는다

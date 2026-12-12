@@ -215,15 +215,21 @@ next version cannot see this one, and the promotion review does not work. The co
 
 ## Stop hook
 
-When 3 or more files (`BATON_HANDOFF_NUDGE_FILES`) were edited since the last handoff, the baton Stop hook keeps your
-turn going once per session and asks you to write the handoff (`BATON_HANDOFF_AUTO`, on by default; not on Codex).
+When 3 or more files (`BATON_HANDOFF_NUDGE_FILES`) were edited since the last handoff, the baton Stop hook asks you,
+once per session, to write the handoff (`BATON_HANDOFF_AUTO`, on by default; not on Codex). Since 1.6.0 it does not
+stop the turn and prints nothing (owner decision 2026-12-12: the handoff edits used to land under the answer). It
+records the request for the session instead, and the injection hook adds it to the next prompt and to every prompt
+after it, except "confirm the handoff", until the save-time check sees `HANDOFF.md` written. So you update the
+handoff before you answer that prompt. A session closed right after the Stop leaves the update for its next prompt. A
+Bash write that does not name the handoff file, or any Bash write while `BATON_HANDOFF_CHECK=off`, does not clear the
+request; saving with Write or Edit does. The request's room comes out of the injection's output cap first.
 This request only comes on Claude Code, where the save-time check runs by itself. There is no step 1 call on this
 path: the user did not ask for a promotion review or a commit. Keep the update short: the changes made and the next
 actions matter most.
 
 The same hook also asks once when the context of a model call passes 250K tokens and again at 450K
 (`BATON_SPLIT_TOKENS`, `BATON_SPLIT_NOTICE`), but only at the end of a turn that did work after the handoff was last
-written (a turn that only asked or read is not stopped; the threshold waits for the next turn that does work): a file
+written (a turn that only asked or read is not asked about; the threshold waits for the next turn that does work): a file
 edited with `Write`/`Edit`, an `Agent`/`Task` call whose subagent edited or wrote files (read-only kinds such as
 Explore don't count when its record can't be found), or a Bash command that clearly writes a file (`sed -i`, a
 `>`/`>>` redirect to a path outside temp folders, `tee`, `mv`, `cp`, `git mv`). A Bash command that writes
