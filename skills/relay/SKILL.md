@@ -20,6 +20,9 @@ Split the task into chunks that each:
   `git diff --stat` for pure moves). A chunk with no check you can run is not ready: split it or name its check.
 - touch a handful of files, so one fresh worker finishes it well inside its context.
 - do not depend on something a later chunk builds.
+- can pass **inside that chunk's own scope and commit setting**. A check that needs a file the chunk is told not to
+  touch, or a commit the chunk is told not to make (some checks refuse uncommitted changes), fails however well the
+  worker does. Before sending each brief, read its "done when" against its "out of scope" and "commit" lines.
 
 Show the plan to the user in at most 8 lines (numbered chunks, each with its "done when") and **start without asking**.
 Ask first only for a chunk that pushes, publishes, deletes, sends or spends money; send that chunk only after a yes.
