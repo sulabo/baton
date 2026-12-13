@@ -29,6 +29,9 @@ MAX_BYTES = 1024 * 1024
 # 정찰 알림(hooks/scout-hint.py): 끄기 스위치와 두 문턱
 SCALAR_KEYS += ("BATON_SCOUT_HINT", "BATON_SCOUT_TOKENS", "BATON_SCOUT_STREAK")
 SWITCH_KEYS += ("BATON_SCOUT_HINT",)
+# 낡은 테스트 통과 알림(hooks/stale-test.py)의 끄기
+SCALAR_KEYS += ("BATON_STALE_TEST",)
+SWITCH_KEYS += ("BATON_STALE_TEST",)
 # 상태 줄 맥락 게이지(lib/gauge.py)의 끄기. 상태 줄은 git을 부르지 않으려고(저장소 절 키가 git을 부른다) 전역 절만 읽는다
 SCALAR_KEYS += ("BATON_GAUGE",)
 SWITCH_KEYS += ("BATON_GAUGE",)
