@@ -270,6 +270,15 @@ When the agent gets a test to pass and then edits more code, that pass is from b
 - **How often**: once per pass. After the next pass, the next edit gets a note again. Subagents are counted apart from the main conversation. How often it actually stops a premature "done" has not been measured.
 - **Turn off**: `BATON_STALE_TEST=off`. Codex edits files with `apply_patch`, which the hook can't see, so this runs in Claude Code only.
 
+### Goal change note
+
+During a conversation, another window, a relay worker or a person can change the goal or next actions in `HANDOFF.md`. The conversation still holds the old goal it was given, so the agent can keep following it. So when those two sections change in a conversation that received the handoff, the next prompt tells the agent only the changed lines, once. You don't see it on screen.
+
+- **When**: after this conversation received the full handoff, the "Goal and done criteria" or "Risks and next actions" section changed. Changes to other sections alone don't trigger it. If the prompt calls for the handoff ("continue" and the like), the changed lines of every section go in as before.
+- **When not**: if the agent opened or edited that file itself in this conversation, there is no note, because Claude Code already reports changed files. This check reads Claude Code's session log only. There is also no note after the conversation is compacted, or for messages a person didn't send.
+- **How often**: once per version of the file. If many lines changed, it sends one line asking the agent to reopen those two sections instead. How often it actually keeps the agent off an old goal has not been measured.
+- **Turn off**: `BATON_GOAL_SHIFT=off`. `BATON_HANDOFF_INJECT=off` turns it off too.
+
 ## Quick start
 
 1. Install, inside Claude Code:
@@ -483,7 +492,7 @@ All numbers come from one person's use (the author), on their own repositories. 
 - The scout hint reads only the end of the session log and marks each run it told about with an empty file under `~/.cache/baton/scout/` (the Stop hook deletes those untouched for 30 days).
 - The stale test pass note keeps the first line (up to 80 characters) of the last passing test command and its time under `~/.cache/baton/stale-test/` (the Stop hook deletes those untouched for 30 days).
 - `/baton-setup` reads more than the hooks do (other projects' folder names, your git author, untracked files), and its scan output can end up in the session log. See [Tune it to your history](#tune-it-to-your-history-optional-once) for what it reads and how to keep private words out of the session.
-- The handoff, concept-index and context-growth hooks have off switches (`BATON_HANDOFF_INJECT=off`, `BATON_HANDOFF_POINTER=off` for the one-line note that a handoff exists, `BATON_CONCEPT_INDEX=off`, `BATON_CONCEPT_CAUTION=off` for the one-line note when you open a file of a flagged concept, `BATON_HANDOFF_CHECK=off`, `BATON_HANDOFF_NUDGE=off`, `BATON_SPLIT_NOTICE=off`, `BATON_DRIFT_NOTICE=off` for the concept-map notice at session start, `BATON_CONCEPT_BUILD=off` for rebuilding `CONCEPTS.md` after the agent edits a concept note, `BATON_STALE_TEST=off` for the one-line note when a file changes after a test passed, `BATON_HANDOFF_AUTO=off`, which turns the auto-write back into a suggestion, and `BATON_HANDOFF_DRAFT=off`, which drops the draft note and the unconfirmed-draft line), set as an environment variable or in the config file that `/baton-setup` writes. The zero-count reminder has none, so disable the plugin to stop it (it is a note that appears when one of baton's check scripts prints a zero, asking the agent to tell "really zero" from "couldn't count").
+- The handoff, concept-index and context-growth hooks have off switches (`BATON_HANDOFF_INJECT=off`, `BATON_HANDOFF_POINTER=off` for the one-line note that a handoff exists, `BATON_CONCEPT_INDEX=off`, `BATON_CONCEPT_CAUTION=off` for the one-line note when you open a file of a flagged concept, `BATON_HANDOFF_CHECK=off`, `BATON_HANDOFF_NUDGE=off`, `BATON_SPLIT_NOTICE=off`, `BATON_DRIFT_NOTICE=off` for the concept-map notice at session start, `BATON_CONCEPT_BUILD=off` for rebuilding `CONCEPTS.md` after the agent edits a concept note, `BATON_STALE_TEST=off` for the one-line note when a file changes after a test passed, `BATON_GOAL_SHIFT=off` for the note that the handoff's goal or next actions changed, `BATON_HANDOFF_AUTO=off`, which turns the auto-write back into a suggestion, and `BATON_HANDOFF_DRAFT=off`, which drops the draft note and the unconfirmed-draft line), set as an environment variable or in the config file that `/baton-setup` writes. The zero-count reminder has none, so disable the plugin to stop it (it is a note that appears when one of baton's check scripts prints a zero, asking the agent to tell "really zero" from "couldn't count").
 
 ## FAQ
 

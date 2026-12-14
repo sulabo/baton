@@ -1281,5 +1281,117 @@ class HandoffDueTest(unittest.TestCase):
                 self.assertEqual(f.read(), "")
 
 
+class GoalShiftTest(unittest.TestCase):
+    """앞서 넣은 인계서의 목표·다음 행동이 이 대화 밖에서 바뀌면, 트리거 말이 없는 사람 프롬프트에도 그 두 절의 바뀐 줄만 한 번 넣는다."""
+    run_hook, write, session, last_acted = (HandoffInjectTest.run_hook, HandoffInjectTest.write, HandoffInjectTest.session,
+                                            HandoffInjectTest.last_acted)
+    BASE = ("# 인계서\n\n## 목표와 완료 조건\n- 로그인 고치기\n\n## 확인된 사실과 결정\n- 사실 하나\n\n"
+            "## 남은 리스크와 다음 행동\n- 테스트 돌리기\n")
+    NEW_GOAL = BASE.replace("- 로그인 고치기\n", "- 결제 고치기\n").replace("- 사실 하나\n", "- 사실 둘\n")
+
+    def start(self, root):
+        d = self.session(root)
+        self.write(root, "HANDOFF.md", self.BASE)
+        self.assertIn("HANDOFF.md의 전문", self.run_hook(root, "이어서", **d).stdout)
+        return d
+
+    def append(self, d, *recs):
+        with open(d["transcript_path"], "a", encoding="utf-8") as f:
+            for r in recs:
+                f.write(json.dumps(r, separators=(",", ":")) + "\n")  # 실제 기록처럼 공백 없이 — 압축 표지를 그 모양으로 찾는다
+
+    def bash(self, d, cmd, result_ts):
+        self.append(d, {"type": "assistant", "message": {"content": [
+                        {"type": "tool_use", "id": "toolu_b1", "name": "Bash", "input": {"command": cmd}}]}},
+                    {"type": "user", "timestamp": result_ts, "message": {"content": [
+                        {"type": "tool_result", "tool_use_id": "toolu_b1", "content": "ok"}]}})
+
+    def test_goal_change_outside_goes_in_once_without_trigger(self):
+        with tempfile.TemporaryDirectory() as root:
+            d = self.start(root)
+            self.write(root, "HANDOFF.md", self.NEW_GOAL)
+            out = self.run_hook(root, "로그 화면 봐 줘", **d).stdout
+            self.assertIn("목표·다음 행동이", out)
+            self.assertEqual(out.split("\n\n", 1)[1], "## 목표와 완료 조건\n- - 로그인 고치기\n+ - 결제 고치기\n")  # 다른 절 변경은 안 넣는다
+            self.assertEqual(self.last_acted(root)["goal_shift"], len(out))
+            self.assertEqual(self.run_hook(root, "계속", **d).stdout, "")  # 같은 판은 한 번만
+            self.assertIsNone(self.last_acted(root).get("goal_shift"))
+            # 트리거가 걸리면 기존 주입이 앞서 넣은 전문과 견줘 다른 절 변경까지 전한다(이 작은 글은 바뀐 줄이 절반을 넘어 전문)
+            self.assertIn("- 사실 둘", self.run_hook(root, "이어서", **d).stdout)
+
+    def test_other_sections_only_inject_nothing(self):
+        with tempfile.TemporaryDirectory() as root:
+            d = self.start(root)
+            self.write(root, "HANDOFF.md", self.BASE.replace("- 사실 하나\n", "- 사실 둘\n"))
+            self.assertEqual(self.run_hook(root, "로그 화면 봐 줘", **d).stdout, "")
+
+    def test_next_action_change_goes_in(self):
+        with tempfile.TemporaryDirectory() as root:
+            d = self.start(root)
+            self.write(root, "HANDOFF.md", self.BASE.replace("- 테스트 돌리기\n", "- 출시\n"))
+            out = self.run_hook(root, "로그 화면 봐 줘", **d).stdout
+            self.assertEqual(out.split("\n\n", 1)[1], "## 남은 리스크와 다음 행동\n- - 테스트 돌리기\n+ - 출시\n")
+
+    def test_no_note_when_this_conversation_touched_the_file(self):
+        with tempfile.TemporaryDirectory() as root:  # Read·Edit·Write로 만졌다 — Claude Code가 바뀐 것을 스스로 알린다
+            d = self.start(root)
+            self.append(d, {"type": "assistant", "message": {"content": [
+                {"type": "tool_use", "id": "toolu_r1", "name": "Read", "input": {"file_path": os.path.join(root, "HANDOFF.md")}}]}})
+            self.write(root, "HANDOFF.md", self.NEW_GOAL)
+            self.assertEqual(self.run_hook(root, "로그 화면 봐 줘", **d).stdout, "")
+            self.assertEqual(self.last_acted(root)["goal_shift_skip"], "seen")
+        with tempfile.TemporaryDirectory() as root:  # Bash로 쓴 결과가 파일 수정 뒤 — 이 대화가 지금 판을 안다
+            d = self.start(root)
+            self.write(root, "HANDOFF.md", self.NEW_GOAL)
+            self.bash(d, "python3 fix.py HANDOFF.md", "2099-01-01T00:00:00.000Z")
+            self.assertEqual(self.run_hook(root, "로그 화면 봐 줘", **d).stdout, "")
+        with tempfile.TemporaryDirectory() as root:  # Bash로 읽은 것이 바뀌기 전 — 알린다
+            d = self.start(root)
+            self.bash(d, "cat HANDOFF.md", "2000-01-01T00:00:00.000Z")
+            self.write(root, "HANDOFF.md", self.NEW_GOAL)
+            self.assertIn("목표·다음 행동이", self.run_hook(root, "로그 화면 봐 줘", **d).stdout)
+        with tempfile.TemporaryDirectory() as root:  # 서브에이전트(사이드체인)가 읽은 것은 본선이 안 본 것이다
+            d = self.start(root)
+            self.append(d, {"type": "assistant", "isSidechain": True, "message": {"content": [
+                {"type": "tool_use", "id": "toolu_r2", "name": "Read", "input": {"file_path": os.path.join(root, "HANDOFF.md")}}]}})
+            self.write(root, "HANDOFF.md", self.NEW_GOAL)
+            self.assertIn("목표·다음 행동이", self.run_hook(root, "로그 화면 봐 줘", **d).stdout)
+
+    def test_no_note_for_machine_off_compacted_or_never_injected(self):
+        with tempfile.TemporaryDirectory() as root:
+            d = self.start(root)
+            self.write(root, "HANDOFF.md", self.NEW_GOAL)
+            self.assertEqual(self.run_hook(root, "<task-notification>\n<status>completed</status>\n</task-notification>", **d).stdout, "")
+            self.assertEqual(self.run_hook(root, "로그 화면 봐 줘", {"BATON_GOAL_SHIFT": "off"}, **d).stdout, "")
+            self.append(d, {"type": "system", "subtype": "compact_boundary", "content": "Conversation compacted"})
+            self.assertNotIn("목표·다음 행동이", self.run_hook(root, "로그 화면 봐 줘", **d).stdout)  # 압축 뒤엔 안내 한 줄만 다시 간다
+        with tempfile.TemporaryDirectory() as root:  # 전문을 넣은 적 없는 대화(안내 한 줄만) — 앞서 넣은 목표가 없다
+            d = self.session(root)
+            self.write(root, "HANDOFF.md", self.BASE)
+            self.assertIn("인계서 HANDOFF.md가 있다", self.run_hook(root, "로그 화면 봐 줘", **d).stdout)
+            self.write(root, "HANDOFF.md", self.NEW_GOAL)
+            self.assertEqual(self.run_hook(root, "계속", **d).stdout, "")
+
+    def test_english(self):
+        with tempfile.TemporaryDirectory() as root:
+            d, env = self.session(root), {"BATON_LANG": "en"}
+            base = "# Handoff\n\n## Goal and done criteria\n- fix login\n\n## Risks and next actions\n- run tests\n"
+            self.write(root, "HANDOFF.md", base)
+            self.run_hook(root, "continue from the handoff", env, **d)
+            self.write(root, "HANDOFF.md", base.replace("- run tests\n", "- ship it\n"))
+            out = self.run_hook(root, "look at the log screen", env, **d).stdout
+            self.assertIn("have since changed outside", out)
+            self.assertEqual(out.split("\n\n", 1)[1], "## Risks and next actions\n- - run tests\n+ - ship it\n")
+
+    def test_big_change_says_open_the_file(self):
+        with tempfile.TemporaryDirectory() as root:
+            d = self.start(root)
+            many = "".join(f"- 새 목표 {i}번은 이렇게 길게 적은 줄이다\n" for i in range(80))
+            self.write(root, "HANDOFF.md", self.BASE.replace("- 로그인 고치기\n", many))
+            out = self.run_hook(root, "로그 화면 봐 줘", **d).stdout
+            self.assertIn("두 절을 연다", out)
+            self.assertNotIn("새 목표 3번", out)
+
+
 if __name__ == "__main__":
     unittest.main()
