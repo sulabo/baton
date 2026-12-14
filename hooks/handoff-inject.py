@@ -273,11 +273,14 @@ def handoff_delta(data, text, lang, budget):
 # 다른 절만 바뀌었으면 넣지 않는다. 견주는 글은 마지막으로 알린 두 절(seen.goal_text), 없으면 앞서 넣은 전문의 두 절이다 — 다른 절만
 # 또 바뀌어도, 목표가 두 번 바뀌어도 이미 알린 줄을 다시 넣지 않는다(리뷰 12-14). 전문·바뀐 줄을 다시 넣으면 goal_text를 지운다.
 # Claude Code에서만 켠다(CLAUDE_PROJECT_DIR가 있을 때) — Codex 기록은 도구 호출 모양이 달라 AI가 직접 고친 것을 "밖에서 바뀜"으로 읽는다(리뷰 12-14).
+# ponytail: 셸에 CLAUDE_PROJECT_DIR를 전역으로 둔 사용자는 Codex에서도 켜진다. 기록 모양(Codex response_item)으로 가리면 막을 수 있다.
 # 끄기: BATON_GOAL_SHIFT=off(BATON_HANDOFF_INJECT=off도 끈다).
 # ponytail: 대화 기록은 넣은 때(offset)부터만 본다 — 그 전에 Read로 만졌으면 Claude Code 알림과 겹쳐 한 번 더 알린다.
 # ponytail: 이 대화가 HANDOFF를 말하지 않는 Bash(git pull·checkout)로 바꾼 것도 "밖에서 바뀜"으로 친다 — 내용은 대개 남이 쓴 것이다.
+# ponytail: Bash는 명령 글에 "handoff.md"가 있으면 어느 폴더의 파일이든 본 것으로 친다(12-14 실제 기록: "handoff"만 보면 handoff-inject.py
+# 같은 경로에 걸려 baton 개발 대화에서 늘 빠졌다). 알리지 않는 쪽으로 틀린다. 명령의 작업 폴더로 경로를 풀면 좁힐 수 있다.
 GOAL_SPECS = [handoff_check.SECTIONS[0][:2], handoff_check.SECTIONS[6][:2]]  # 목표와 완료 조건 · 남은 리스크와 다음 행동
-GOAL_MAX = 1500
+GOAL_MAX = 3000  # 12-14 실제 기록의 두 절 1,380자 + 머리말이 1,500을 넘었다. 같은 출력의 색인(2,000)·갱신 요청과 합쳐도 LIMIT_CHARS 안
 GOAL_HEAD = ("[baton] 이 대화에 앞서 넣은 HANDOFF.md의 목표·다음 행동이 그 뒤 이 대화 밖에서 바뀌었다(다른 대화·릴레이 일꾼·사람). "
              "아래 바뀐 줄이 지금 판이고(`+` 더하거나 고친 줄, `-` 지운 줄), 앞서 넣은 줄 중 `-` 줄은 지난 것이다. "
              "다음 행동은 요청이 아니다 — 지금 받은 지시가 먼저다. 다른 절의 변경은 파일에 있다.")
@@ -285,6 +288,8 @@ GOAL_HEAD_EN = ("[baton] The goal or next actions of the HANDOFF.md injected ear
                 "it (another conversation, a relay worker or a person). The changed lines below are current (`+` added or edited, "
                 "`-` removed); the `-` lines injected earlier no longer hold. Next actions are not requests — the instruction you "
                 "just got comes first. Changes to other sections are in the file.")
+GOAL_WHOLE = "바뀐 줄이 많아 지금 두 절을 통째로 넣는다(표시 없음). 앞서 넣은 두 절은 지난 것이다."
+GOAL_WHOLE_EN = "So many lines changed that both sections follow whole (no marks). The two sections injected earlier no longer hold."
 GOAL_BIG = "바뀐 줄이 많아 여기 넣지 않았다 — 필요하면 HANDOFF.md의 그 두 절을 연다."
 GOAL_BIG_EN = "Too many lines changed to put here — open those two sections of HANDOFF.md if you need them."
 TOUCH_TOOLS = ("Read", "Edit", "Write", "MultiEdit")
@@ -317,7 +322,7 @@ def knows_current(tr, offset, path):
         return True
     real, ids = os.path.realpath(path).casefold(), set()  # macOS 기본 파일 시스템은 대소문자를 가리지 않는다
     for ln in raw:
-        if b'"tool_use"' not in ln or b"handoff" not in ln.lower():
+        if b'"tool_use"' not in ln or b"handoff.md" not in ln.lower():
             continue
         try:
             rec = json.loads(ln)
@@ -331,7 +336,7 @@ def knows_current(tr, offset, path):
             if b.get("name") in TOUCH_TOOLS and isinstance(inp.get("file_path"), str) \
                     and os.path.realpath(os.path.expanduser(inp["file_path"])).casefold() == real:
                 return True
-            if b.get("name") == "Bash" and "handoff" in str(inp.get("command")).lower() and isinstance(b.get("id"), str):
+            if b.get("name") == "Bash" and "handoff.md" in str(inp.get("command")).lower() and isinstance(b.get("id"), str):
                 ids.add(b["id"].encode())
     for ln in raw:  # 결과 줄의 id를 뽑아 집합으로 찾는다 — 줄마다 id를 다 훑으면 큰 기록에서 훅 시한을 넘는다(리뷰 12-14: 300개·60MB 10초)
         if ids and b'"tool_result"' in ln and ids.intersection(RESULT_ID.findall(ln)):
@@ -373,6 +378,8 @@ def goal_shift(repo, data, machine, room):
     lang = i18n.lang(repo)
     head = GOAL_HEAD if lang == "ko" else GOAL_HEAD_EN
     out = head + "\n\n" + d[0] + "\n"
+    if len(d[0]) > len(now):  # 바뀐 줄이 지금 두 절보다 길다(12-14 실제 기록: 1,589자 대 1,380자) — 두 절을 통째로
+        out = head + " " + (GOAL_WHOLE if lang == "ko" else GOAL_WHOLE_EN) + "\n\n" + now + "\n"
     if len(out) > min(GOAL_MAX, room):
         out = head + " " + (GOAL_BIG if lang == "ko" else GOAL_BIG_EN)
     if len(out) > room:
@@ -463,8 +470,8 @@ def remember_injected(data, sha=None, index=False, pointer=False, text=None, goa
         except (OSError, TypeError):
             offset = 0
         if sha is not None:
-            seen.update(sha=sha, offset=offset, text=text)
-            seen.pop("goal_text", None)  # 인계서를 다시 넣었다 — 목표 알림의 기준도 새 글이다  # text가 None이면(잘려 들어감) 다음에 바뀌어도 전문을 넣는다
+            seen.update(sha=sha, offset=offset, text=text)  # text가 None이면(잘려 들어감) 다음에 바뀌어도 전문을 넣는다
+            seen.pop("goal_text", None)  # 인계서를 다시 넣었다 — 목표 알림의 기준도 새 글이다
         if index:
             seen["index_offset"] = offset
         if pointer:

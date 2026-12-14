@@ -1418,10 +1418,18 @@ class GoalShiftTest(unittest.TestCase):
                 # 전문을 넣은 적 없는 대화에는 까닭도 남기지 않는다(리뷰 LOW, 로그 잡음)
                 self.assertEqual(hook.goal_shift(root, self.session(root, "s9"), True, 9000), ("", None, None))
 
+    def test_rewrite_sends_sections_whole_when_shorter_than_changed_lines(self):
+        with tempfile.TemporaryDirectory() as root:
+            d = self.start(root)
+            self.write(root, "HANDOFF.md", self.BASE.replace("- 로그인 고치기\n", "- 결제\n").replace("- 테스트 돌리기\n", "- 출시\n"))
+            out = self.run_hook(root, "로그 화면 봐 줘", **d).stdout
+            self.assertIn("통째로", out)
+            self.assertEqual(out.split("\n\n", 1)[1], "## 목표와 완료 조건\n- 결제\n\n## 남은 리스크와 다음 행동\n- 출시\n")
+
     def test_big_change_says_open_the_file(self):
         with tempfile.TemporaryDirectory() as root:
             d = self.start(root)
-            many = "".join(f"- 새 목표 {i}번은 이렇게 길게 적은 줄이다\n" for i in range(80))
+            many = "".join(f"- 새 목표 {i}번은 이렇게 길게 적은 줄이다\n" for i in range(200))
             self.write(root, "HANDOFF.md", self.BASE.replace("- 로그인 고치기\n", many))
             out = self.run_hook(root, "로그 화면 봐 줘", **d).stdout
             self.assertIn("두 절을 연다", out)
