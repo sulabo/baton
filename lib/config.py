@@ -32,6 +32,9 @@ SWITCH_KEYS += ("BATON_SCOUT_HINT",)
 # 낡은 테스트 통과 알림(hooks/stale-test.py)의 끄기
 SCALAR_KEYS += ("BATON_STALE_TEST",)
 SWITCH_KEYS += ("BATON_STALE_TEST",)
+# 앞서 넣은 인계서의 목표·다음 행동이 밖에서 바뀌었다는 알림(hooks/handoff-inject.py goal_shift)의 끄기
+SCALAR_KEYS += ("BATON_GOAL_SHIFT",)
+SWITCH_KEYS += ("BATON_GOAL_SHIFT",)
 # 상태 줄 맥락 게이지(lib/gauge.py)의 끄기. 상태 줄은 git을 부르지 않으려고(저장소 절 키가 git을 부른다) 전역 절만 읽는다
 SCALAR_KEYS += ("BATON_GAUGE",)
 SWITCH_KEYS += ("BATON_GAUGE",)
