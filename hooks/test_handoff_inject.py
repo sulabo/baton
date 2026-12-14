@@ -1383,6 +1383,41 @@ class GoalShiftTest(unittest.TestCase):
             self.assertIn("have since changed outside", out)
             self.assertEqual(out.split("\n\n", 1)[1], "## Risks and next actions\n- - run tests\n+ - ship it\n")
 
+    def test_no_repeat_when_only_other_sections_change_again(self):
+        # 리뷰 12-14 MEDIUM: 알린 뒤 다른 절만 또 바뀌면 같은 알림이 매번 다시 들어갔다(파일 전체 해시로 기억해서)
+        with tempfile.TemporaryDirectory() as root:
+            d = self.start(root)
+            self.write(root, "HANDOFF.md", self.NEW_GOAL)
+            self.assertIn("목표·다음 행동이", self.run_hook(root, "로그 화면 봐 줘", **d).stdout)
+            self.write(root, "HANDOFF.md", self.NEW_GOAL.replace("- 사실 둘\n", "- 사실 셋\n"))
+            self.assertEqual(self.run_hook(root, "계속", **d).stdout, "")
+            # 목표가 또 바뀌면 이미 알린 판과 견준다 — 첫 변경을 다시 넣지 않는다
+            self.write(root, "HANDOFF.md", self.NEW_GOAL.replace("- 결제 고치기\n", "- 환불 고치기\n"))
+            out = self.run_hook(root, "계속", **d).stdout
+            self.assertEqual(out.split("\n\n", 1)[1], "## 목표와 완료 조건\n- - 결제 고치기\n+ - 환불 고치기\n")
+
+    def test_read_with_other_letter_case_counts_as_touched(self):
+        with tempfile.TemporaryDirectory() as root:
+            d = self.start(root)
+            self.append(d, {"type": "assistant", "message": {"content": [
+                {"type": "tool_use", "id": "toolu_r3", "name": "Read", "input": {"file_path": os.path.join(root, "handoff.md")}}]}})
+            self.write(root, "HANDOFF.md", self.NEW_GOAL)
+            self.assertEqual(self.run_hook(root, "로그 화면 봐 줘", **d).stdout, "")
+
+    def test_off_outside_claude_code_and_quiet_log_without_injection(self):
+        # 리뷰 12-14 MEDIUM: Codex 기록은 도구 호출 모양이 달라 AI가 직접 고친 것을 "밖에서 바뀜"으로 읽었다 — Claude Code에서만 켠다
+        with tempfile.TemporaryDirectory() as root:
+            d = self.start(root)
+            self.write(root, "HANDOFF.md", self.NEW_GOAL)
+            hook = HookOutputBudgetTest.load(self)
+            with mock.patch.dict(os.environ, {"XDG_CACHE_HOME": os.path.join(root, ".cache")}):
+                os.environ.pop("CLAUDE_PROJECT_DIR", None)
+                self.assertEqual(hook.goal_shift(root, d, False, 9000), ("", "off", None))
+                os.environ["CLAUDE_PROJECT_DIR"] = root
+                self.assertIn("목표·다음 행동이", hook.goal_shift(root, d, False, 9000)[0])
+                # 전문을 넣은 적 없는 대화에는 까닭도 남기지 않는다(리뷰 LOW, 로그 잡음)
+                self.assertEqual(hook.goal_shift(root, self.session(root, "s9"), True, 9000), ("", None, None))
+
     def test_big_change_says_open_the_file(self):
         with tempfile.TemporaryDirectory() as root:
             d = self.start(root)

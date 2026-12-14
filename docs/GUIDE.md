@@ -275,9 +275,9 @@ When the agent gets a test to pass and then edits more code, that pass is from b
 During a conversation, another window, a relay worker or a person can change the goal or next actions in `HANDOFF.md`. The conversation still holds the old goal it was given, so the agent can keep following it. So when those two sections change in a conversation that received the handoff, the next prompt tells the agent only the changed lines, once. You don't see it on screen.
 
 - **When**: after this conversation received the full handoff, the "Goal and done criteria" or "Risks and next actions" section changed. Changes to other sections alone don't trigger it. If the prompt calls for the handoff ("continue" and the like), the changed lines of every section go in as before.
-- **When not**: if the agent opened or edited that file itself in this conversation, there is no note, because Claude Code already reports changed files. This check reads Claude Code's session log only. There is also no note after the conversation is compacted, or for messages a person didn't send.
-- **How often**: once per version of the file. If many lines changed, it sends one line asking the agent to reopen those two sections instead. How often it actually keeps the agent off an old goal has not been measured.
-- **Turn off**: `BATON_GOAL_SHIFT=off`. `BATON_HANDOFF_INJECT=off` turns it off too.
+- **When not**: if the agent opened or edited that file itself in this conversation, there is no note, because Claude Code already reports changed files. There is also no note after the conversation is compacted, or for messages a person didn't send.
+- **How often**: each change is reported once. Later changes to other sections alone don't repeat it. If many lines changed, it sends one line asking the agent to reopen those two sections instead. How often it actually keeps the agent off an old goal has not been measured.
+- **Turn off**: `BATON_GOAL_SHIFT=off`. `BATON_HANDOFF_INJECT=off` turns it off too. Codex session logs don't show whether the agent edited the file itself, so this runs in Claude Code only.
 
 ## Quick start
 

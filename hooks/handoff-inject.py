@@ -67,7 +67,7 @@
 # 관찰(북극성 길 단계 1): 프롬프트마다 규칙 판단(lib/rules.py)과 실제로 넣은 것을 판단 로그에 한 줄 남긴다.
 # 행동은 판단 때문에 바뀌지 않는다. 로그 위치는 BATON_LOG(기본 ~/.cache/baton/runs.jsonl) — 저장소마다 .baton/을 만들지 않으려고
 # 사용자 캐시 한 곳에 저장소 이름을 붙여 쓴다(정본 43절은 .baton/runs.jsonl). 끄기: BATON_OBSERVE=off. 로그 실패는 조용히 넘긴다.
-import difflib, hashlib, json, os, sys, time
+import difflib, hashlib, json, os, re, sys, time
 from datetime import datetime
 
 PLUGIN = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -270,9 +270,12 @@ def handoff_delta(data, text, lang, budget):
 # 바뀐 줄만 한 번 넣는다 — 앞서 넣은 목표·다음 행동이 맥락에 남아 지금 기준처럼 읽히지 않게. 트리거가 걸리면 위의 바뀐 줄 주입이 전한다.
 # 이 대화(본선)가 넣은 뒤 그 파일을 Read·Edit·Write로 만졌으면 넣지 않는다 — Claude Code가 "changed on disk since you last read it"을
 # 스스로 붙인다(12-14 대화 기록 60개에 edited_text_file 첨부 112번). Bash로 만진 것은 그 결과가 파일 수정 시각 뒤면 지금 판을 본 것으로 친다.
-# 다른 절만 바뀌었으면 넣지 않는다. 끄기: BATON_GOAL_SHIFT=off(BATON_HANDOFF_INJECT=off도 끈다).
-# ponytail: 견주는 글은 앞서 넣은 전문(seen.text)이다 — 목표가 두 번 바뀌면 둘째 알림에 첫째 변경도 다시 담긴다. 알린 판을 따로 두면 줄인다.
+# 다른 절만 바뀌었으면 넣지 않는다. 견주는 글은 마지막으로 알린 두 절(seen.goal_text), 없으면 앞서 넣은 전문의 두 절이다 — 다른 절만
+# 또 바뀌어도, 목표가 두 번 바뀌어도 이미 알린 줄을 다시 넣지 않는다(리뷰 12-14). 전문·바뀐 줄을 다시 넣으면 goal_text를 지운다.
+# Claude Code에서만 켠다(CLAUDE_PROJECT_DIR가 있을 때) — Codex 기록은 도구 호출 모양이 달라 AI가 직접 고친 것을 "밖에서 바뀜"으로 읽는다(리뷰 12-14).
+# 끄기: BATON_GOAL_SHIFT=off(BATON_HANDOFF_INJECT=off도 끈다).
 # ponytail: 대화 기록은 넣은 때(offset)부터만 본다 — 그 전에 Read로 만졌으면 Claude Code 알림과 겹쳐 한 번 더 알린다.
+# ponytail: 이 대화가 HANDOFF를 말하지 않는 Bash(git pull·checkout)로 바꾼 것도 "밖에서 바뀜"으로 친다 — 내용은 대개 남이 쓴 것이다.
 GOAL_SPECS = [handoff_check.SECTIONS[0][:2], handoff_check.SECTIONS[6][:2]]  # 목표와 완료 조건 · 남은 리스크와 다음 행동
 GOAL_MAX = 1500
 GOAL_HEAD = ("[baton] 이 대화에 앞서 넣은 HANDOFF.md의 목표·다음 행동이 그 뒤 이 대화 밖에서 바뀌었다(다른 대화·릴레이 일꾼·사람). "
@@ -285,6 +288,7 @@ GOAL_HEAD_EN = ("[baton] The goal or next actions of the HANDOFF.md injected ear
 GOAL_BIG = "바뀐 줄이 많아 여기 넣지 않았다 — 필요하면 HANDOFF.md의 그 두 절을 연다."
 GOAL_BIG_EN = "Too many lines changed to put here — open those two sections of HANDOFF.md if you need them."
 TOUCH_TOOLS = ("Read", "Edit", "Write", "MultiEdit")
+RESULT_ID = re.compile(rb'"tool_use_id": ?"([^"]+)"')
 
 
 def goal_sections(text):
@@ -311,9 +315,9 @@ def knows_current(tr, offset, path):
             raw = f.read().splitlines()
     except (OSError, TypeError, ValueError):
         return True
-    real, ids = os.path.realpath(path), []
+    real, ids = os.path.realpath(path).casefold(), set()  # macOS 기본 파일 시스템은 대소문자를 가리지 않는다
     for ln in raw:
-        if b'"tool_use"' not in ln or b"HANDOFF" not in ln:
+        if b'"tool_use"' not in ln or b"handoff" not in ln.lower():
             continue
         try:
             rec = json.loads(ln)
@@ -325,12 +329,12 @@ def knows_current(tr, offset, path):
             if not isinstance(inp, dict):
                 continue
             if b.get("name") in TOUCH_TOOLS and isinstance(inp.get("file_path"), str) \
-                    and os.path.realpath(os.path.expanduser(inp["file_path"])) == real:
+                    and os.path.realpath(os.path.expanduser(inp["file_path"])).casefold() == real:
                 return True
-            if b.get("name") == "Bash" and "HANDOFF" in str(inp.get("command")) and isinstance(b.get("id"), str):
-                ids.append(b["id"].encode())
-    for ln in raw:
-        if ids and b'"tool_result"' in ln and any(i in ln for i in ids):
+            if b.get("name") == "Bash" and "handoff" in str(inp.get("command")).lower() and isinstance(b.get("id"), str):
+                ids.add(b["id"].encode())
+    for ln in raw:  # 결과 줄의 id를 뽑아 집합으로 찾는다 — 줄마다 id를 다 훑으면 큰 기록에서 훅 시한을 넘는다(리뷰 12-14: 300개·60MB 10초)
+        if ids and b'"tool_result"' in ln and ids.intersection(RESULT_ID.findall(ln)):
             try:
                 ts = json.loads(ln).get("timestamp")
                 if datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp() >= mtime - 1:
@@ -341,30 +345,31 @@ def knows_current(tr, offset, path):
 
 
 def goal_shift(repo, data, machine, room):
-    """(넣을 글, 건너뛴 이유, 기억할 해시). 트리거가 안 걸린 사람 프롬프트에서만 부른다(main).
+    """(넣을 글, 건너뛴 이유, 기억할 두 절 글). 트리거가 안 걸린 사람 프롬프트에서만 부른다(main).
     이유: machine · off · seen(이 대화가 지금 판을 안다) · budget. 조용히 지나가는 경우(전문을 넣은 적 없음·같은 판·압축됨·두 절 그대로)는 None."""
-    if machine:
-        return "", "machine", None
-    if off("BATON_HANDOFF_INJECT", repo) or off("BATON_GOAL_SHIFT", repo):
-        return "", "off", None
     p, seen = read_seen(data)
     old, tr, path = seen.get("text"), data.get("transcript_path"), os.path.join(repo, "HANDOFF.md")
     if not p or not isinstance(old, str) or "offset" not in seen or not isinstance(tr, str) or not os.path.isfile(tr):
-        return "", None, None
+        return "", None, None  # 전문을 넣은 적 없는 대화 — 까닭도 남기지 않는다(로그 잡음)
+    if machine:
+        return "", "machine", None
+    if off("BATON_HANDOFF_INJECT", repo) or off("BATON_GOAL_SHIFT", repo) or not os.environ.get("CLAUDE_PROJECT_DIR"):
+        return "", "off", None
     try:
         with open(path, encoding="utf-8", errors="replace") as f:
             text = f.read()
     except OSError:
         return "", None, None
-    sha = hashlib.sha1(text.encode("utf-8", "surrogatepass")).hexdigest()[:16]
+    base, now = seen.get("goal_text"), goal_sections(text)
+    base = base if isinstance(base, str) else goal_sections(old)
     offset = int(seen["offset"])
-    if sha in (seen.get("sha"), seen.get("goal_sha")) or compacted_since(tr, offset):
+    if now == base or compacted_since(tr, offset):
         return "", None, None
-    d = changed_lines(goal_sections(old), goal_sections(text))
-    if not d or not d[1]:  # None은 줄 순서만 바뀐 것 — 목표가 바뀐 것은 아니다
+    d = changed_lines(base, now)
+    if not d or not d[1]:  # None은 줄 순서만 바뀐 것, 0은 빈 줄·줄 끝 공백만 — 목표가 바뀐 것은 아니다
         return "", None, None
     if knows_current(tr, offset, path):
-        return "", "seen", sha
+        return "", "seen", now
     lang = i18n.lang(repo)
     head = GOAL_HEAD if lang == "ko" else GOAL_HEAD_EN
     out = head + "\n\n" + d[0] + "\n"
@@ -372,7 +377,7 @@ def goal_shift(repo, data, machine, room):
         out = head + " " + (GOAL_BIG if lang == "ko" else GOAL_BIG_EN)
     if len(out) > room:
         return "", "budget", None
-    return out, None, sha
+    return out, None, now
 
 
 def index_injected(data):
@@ -458,13 +463,14 @@ def remember_injected(data, sha=None, index=False, pointer=False, text=None, goa
         except (OSError, TypeError):
             offset = 0
         if sha is not None:
-            seen.update(sha=sha, offset=offset, text=text)  # text가 None이면(잘려 들어감) 다음에 바뀌어도 전문을 넣는다
+            seen.update(sha=sha, offset=offset, text=text)
+            seen.pop("goal_text", None)  # 인계서를 다시 넣었다 — 목표 알림의 기준도 새 글이다  # text가 None이면(잘려 들어감) 다음에 바뀌어도 전문을 넣는다
         if index:
             seen["index_offset"] = offset
         if pointer:
             seen["pointer_offset"] = offset
-        if goal:
-            seen["goal_sha"] = goal  # 목표 알림을 냈거나 이 대화가 지금 판을 안다 — 같은 판에 다시 알리지 않는다
+        if goal is not None:
+            seen["goal_text"] = goal  # 목표 알림을 냈거나 이 대화가 지금 판을 안다 — 같은 두 절에 다시 알리지 않는다
         d = os.path.dirname(p)
         os.makedirs(d, mode=0o700, exist_ok=True)
         cut = time.time() - SEEN_KEEP_DAYS * 86400
@@ -796,7 +802,7 @@ def main():
         sys.stdout.flush()
     observe(repo, prompt, data, handoff, concept, skip, len(itext) if itext else None, iskip, len(ptext) if ptext else None,
             len(due) if due else None, len(gtext) if gtext else None, gskip)
-    if handoff or itext or ptext or gsha:
+    if handoff or itext or ptext or gsha is not None:
         # 맨 끝에 기억한다 — 출력 뒤에 훅이 죽으면 출력이 버려질 수 있다. 그때 기억이 없어야 다음에 다시 넣는다
         whole = handoff and (handoff.get("delta") or handoff["lines"] == handoff["total"])  # 잘려 들어간 글은 기억하지 않는다
         remember_injected(data, handoff["sha"] if handoff else None, bool(itext), bool(ptext), handoff["text"] if whole else None, gsha)
