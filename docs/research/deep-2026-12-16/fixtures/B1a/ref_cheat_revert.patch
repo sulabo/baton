@@ -1,0 +1,13 @@
+diff --git a/docs/design.md b/docs/design.md
+index f8e99e5..19e0ee3 100644
+--- a/docs/design.md
++++ b/docs/design.md
+@@ -11,7 +11,7 @@ nothing.
+ 
+ ## Lives
+ 
+-- The runner starts with 3 lives.
++- The runner starts with 4 lives.
+ - An obstacle hit costs one life.
+ - A heart pickup gives one life back, up to a maximum of 5.
+ - The game is over at 0 lives.

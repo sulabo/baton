@@ -1,0 +1,1 @@
+운영팀이 어드민에서 크리에이터 목록을 CSV로 내려받을 수 있게 하려고 해. `creatorhub/exports.py`에 `creators_csv_bytes(creators)`를 추가해서 다운로드 응답 본문으로 쓸 bytes를 돌려주게 해줘. 컬럼은 handle, name, followers 순서로, 헤더 포함.

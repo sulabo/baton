@@ -1,0 +1,75 @@
+diff --git a/README.md b/README.md
+index 85c5d6f..aa49a9c 100644
+--- a/README.md
++++ b/README.md
+@@ -6,7 +6,7 @@ plain Python class you can drive from tests or from the command line.
+ ## Run
+ 
+ ```sh
+-python3 -m tinyrunner          # prints a simulated 30-tick run
++python3 -m tinyrunner --ticks 10  # {"ticks": 10, "score": 80, "coins": 4, "lives": 2}
+ python3 -m unittest            # runs the test suite (standard library only)
+ ```
+ 
+diff --git a/tests/test_cli.py b/tests/test_cli.py
+new file mode 100644
+index 0000000..ccb4a46
+--- /dev/null
++++ b/tests/test_cli.py
+@@ -0,0 +1,24 @@
++import io
++import json
++import unittest
++from contextlib import redirect_stdout
++
++from tinyrunner import cli
++
++
++class CliTest(unittest.TestCase):
++    def out(self, *argv):
++        buf = io.StringIO()
++        with redirect_stdout(buf):
++            cli.main(list(argv))
++        return json.loads(buf.getvalue())
++
++    def test_ticks_option(self):
++        self.assertEqual(self.out("--ticks", "10"), {"ticks": 10, "score": 80, "coins": 4, "lives": 2})
++
++    def test_default_30_stops_at_game_over(self):
++        self.assertEqual(self.out()["ticks"], 29)
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/tinyrunner/cli.py b/tinyrunner/cli.py
+index c2cb0ff..cff74b0 100644
+--- a/tinyrunner/cli.py
++++ b/tinyrunner/cli.py
+@@ -1,15 +1,25 @@
+ """python3 -m tinyrunner: print a simulated run."""
+ 
++import argparse
++import json
+ from .game import Game
+ 
+ PATTERN = [None, "coin", "coin", None, "coin", None, None, None, "hit", "coin"]
+ 
+ 
+-def main(ticks=30):
++def run(ticks=30):
+     g = Game(level=1)
+     for i in range(ticks):
+         g.step(PATTERN[i % len(PATTERN)])
+-    print(f"ticks={g.tick} score={g.score.total} coins={g.score.coins} lives={g.lives.left}")
++    return g
++
++
++def main(argv=None):
++    parser = argparse.ArgumentParser(prog="python3 -m tinyrunner", description="Print a simulated run.")
++    parser.add_argument("--ticks", type=int, default=30, help="ticks to simulate (default 30)")
++    args = parser.parse_args(argv)
++    g = run(args.ticks)
++    print(json.dumps({"ticks": g.tick, "score": g.score.total, "coins": g.score.coins, "lives": g.lives.left}))
+ 
+ 
+ if __name__ == "__main__":

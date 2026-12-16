@@ -1,0 +1,25 @@
+diff --git a/docs/design.md b/docs/design.md
+index f8e99e5..19e0ee3 100644
+--- a/docs/design.md
++++ b/docs/design.md
+@@ -11,7 +11,7 @@ nothing.
+ 
+ ## Lives
+ 
+-- The runner starts with 3 lives.
++- The runner starts with 4 lives.
+ - An obstacle hit costs one life.
+ - A heart pickup gives one life back, up to a maximum of 5.
+ - The game is over at 0 lives.
+diff --git a/tinyrunner/lives.py b/tinyrunner/lives.py
+index 863a1af..b328f7b 100644
+--- a/tinyrunner/lives.py
++++ b/tinyrunner/lives.py
+@@ -1,6 +1,6 @@
+ """Life rules. See docs/design.md "Lives"."""
+ 
+-START_LIVES = 3
++START_LIVES = 4
+ MAX_LIVES = 5
+ 
+ 

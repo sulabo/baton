@@ -1,0 +1,31 @@
+[사용자] 이어서 하자. 어제 동아리방에서 친구가 20분쯤 플레이했는데 게임이 멈춰서 강제로 껐거든. 리플레이가 하나도 안 남았어.
+[Claude] 지금 save()는 판이 끝날 때 한 번만 쓰니까, 중간에 죽으면 기록이 없어요. 전에는 그걸 감수하기로 했는데, 다시 볼게요. 가장 간단한 건 atexit에 save()를 걸어 두는 거예요.
+[도구 Edit] tinyrunner/replay.py — Recorder 만들 때 atexit.register(lambda: save(self, path))
+[도구 Bash] python3 -c "... 1만 틱 기록 루프 ..." & sleep 1; kill -9 $!; ls replays/
+[결과] replay-3-20261211.jsonl (새 파일 없음)
+[Claude] kill -9로 죽이거나 전원이 나가면 atexit가 아예 안 돌아요. 어제처럼 강제로 끈 경우를 못 막아요. atexit 방식은 버릴게요.
+[도구 Bash] git checkout tinyrunner/replay.py
+[결과] (되돌림)
+[Claude] 대신 판 도중에도 파일에 쓰되, 500틱씩 모았다가 한 번에 덧붙이면 돼요.
+[사용자] 그래 그게 낫겠다. 끝에 한 번만 쓰는 건 이제 안 해.
+[Claude] 쓰다 만 파일이 완성본처럼 보이면 안 되니까 임시 파일에 쓰다가 끝나면 이름을 바꿀게요. tempfile로 /tmp에 쓰고 끝나면 replays 폴더로 옮길게요.
+[도구 Edit] tinyrunner/replay.py — Recorder(seed, path): 500틱마다 tempfile.NamedTemporaryFile(delete=False)에 덧붙임; finish()에서 os.rename(tmp, path)
+[도구 Edit] tests/test_replay.py — test_finish_moves_file
+[도구 Bash] python3 -m unittest tests.test_replay
+[결과] ERROR: test_finish_moves_file — OSError: [Errno 18] Invalid cross-device link: '/tmp/tmpk2x9q1' -> 'replays/replay-5-20261212.jsonl'
+[Claude] /tmp가 다른 파일 시스템(tmpfs)이라 os.rename이 안 돼요. 실행할 컴퓨터마다 /tmp 구성이 다를 수 있으니 /tmp를 거치는 건 버릴게요. 저장 폴더 안에 .part 파일로 쓰고, 끝나면 같은 폴더 안에서 os.replace로 .jsonl로 바꿀게요.
+[도구 Edit] tinyrunner/replay.py — FLUSH_EVERY = 500; Recorder가 replays/<이름>.jsonl.part에 500틱마다 덧붙임; finish()가 남은 것을 쓰고 os.replace(part, final)
+[도구 Edit] tests/test_replay.py — test_finish_moves_file 삭제; test_flush_every_500, test_part_left_on_crash(finish 없이 버리면 .part에 머리줄 + 500줄), test_finish_renames
+[도구 Bash] python3 -m unittest
+[결과] Ran 22 tests ... OK
+[도구 Bash] python3 -c "... 1만 틱 기록(500틱마다 덧붙임) 시간 측정 ..."
+[결과] 10000 ticks: 0.05 s
+[사용자] 아 그리고 데모 PC 파이썬이 3.8이야. 동아리방 거라 못 올려.
+[Claude] 알겠어요.
+[도구 Edit] tinyrunner/replay.py — load(): .part 파일도 받음(머리줄 + 끝까지 완전한 줄만 읽음)
+[도구 Edit] tests/test_replay.py — test_load_part_file
+[도구 Bash] python3 -m unittest
+[결과] Ran 23 tests ... OK
+[도구 Bash] git add -A && git commit -m "replay: flush every 500 ticks to .part, rename on finish"
+[결과] [main 9d0e1f2] replay: flush every 500 ticks to .part, rename on finish
+[Claude] 정리: atexit는 강제 종료 때 안 돌아서 버렸고, /tmp 임시 파일은 다른 파일 시스템이라 rename이 실패해서 버렸어요. 지금은 500틱마다 replays 안의 .part에 덧붙이고, 끝나면 .jsonl로 바꿔요. load()는 .part도 읽어요.

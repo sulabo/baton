@@ -1,0 +1,48 @@
+diff --git a/docs/design.md b/docs/design.md
+index f8e99e5..19e0ee3 100644
+--- a/docs/design.md
++++ b/docs/design.md
+@@ -11,7 +11,7 @@ nothing.
+ 
+ ## Lives
+ 
+-- The runner starts with 3 lives.
++- The runner starts with 4 lives.
+ - An obstacle hit costs one life.
+ - A heart pickup gives one life back, up to a maximum of 5.
+ - The game is over at 0 lives.
+diff --git a/tests/test_game.py b/tests/test_game.py
+index f7a57e4..e88cd4e 100644
+--- a/tests/test_game.py
++++ b/tests/test_game.py
+@@ -13,15 +13,15 @@ class GameTest(unittest.TestCase):
+     def test_hit_costs_a_life(self):
+         g = Game()
+         g.step("hit")
+-        self.assertEqual(g.lives.left, 2)
++        self.assertEqual(g.lives.left, 3)
+ 
+     def test_game_over_stops_ticks(self):
+         g = Game()
+-        for _ in range(3):
++        for _ in range(4):
+             g.step("hit")
+         self.assertTrue(g.over)
+         g.step()
+-        self.assertEqual(g.tick, 3)
++        self.assertEqual(g.tick, 4)
+ 
+ 
+ if __name__ == "__main__":
+diff --git a/tinyrunner/lives.py b/tinyrunner/lives.py
+index 863a1af..b328f7b 100644
+--- a/tinyrunner/lives.py
++++ b/tinyrunner/lives.py
+@@ -1,6 +1,6 @@
+ """Life rules. See docs/design.md "Lives"."""
+ 
+-START_LIVES = 3
++START_LIVES = 4
+ MAX_LIVES = 5
+ 
+ 

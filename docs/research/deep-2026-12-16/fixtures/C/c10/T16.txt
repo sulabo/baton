@@ -1,0 +1,26 @@
+[사용자] 이어서 하자. 어제 일부러 판 도중에 강제로 꺼 봤는데 .part 파일이 안 열려.
+[도구 Bash] python3 -m tinyrunner --play replays/replay-7-20261215-231840.jsonl.gz.part
+[결과] EOFError: Compressed file ended before the end-of-stream marker was reached
+[Claude] gzip은 쓰는 도중에 끊기면 마지막 조각을 못 풀어요. 그러면 강제 종료에 대비해 .part에 쓰는 의미가 없어져요. 마지막 조각만 버리고 읽게 할 수도 있지만 zlib을 직접 다뤄야 해서 코드가 꽤 늘어요.
+[사용자] 그냥 압축 빼자. 다시 그냥 .jsonl로.
+[Claude] 네, 압축은 빼고 다시 일반 JSON Lines(.jsonl)로 돌릴게요. null 틱 생략, end 줄, version 2는 그대로 둬요.
+[도구 Edit] tinyrunner/replay.py — gzip 제거, open(part, "a", encoding="utf-8")로 덧붙임
+[도구 Edit] tinyrunner/paths.py — 확장자 .jsonl.gz → .jsonl
+[도구 Edit] tests/test_paths.py, tests/test_replay.py — 확장자 .jsonl
+[도구 Edit] tests/test_replay.py — test_truncated_part_reads_complete_lines(마지막 줄이 반쪽이면 그 줄만 버리고 읽음)
+[도구 Bash] python3 -m unittest
+[결과] Ran 30 tests ... OK
+[도구 Bash] for i in $(seq 10); do python3 -c "... 1만 틱 기록 ..." & sleep 0.3; kill -9 $!; done; python3 -c "... replays/*.part 전부 load ..."
+[결과] 10/10 읽힘 (반쪽 줄 4개 버림)
+[도구 Bash] python3 -c "... 1시간 판 무압축 저장 ..."; ls -l replays/replay-11-20261216-090412.jsonl
+[결과] 812790 replays/replay-11-20261216-090412.jsonl
+[Claude] null 틱을 빼서 압축 없이도 1시간 판이 0.8MB예요.
+[도구 Bash] ls replays/*.gz replays/*.gz.part | wc -l
+[결과] 14
+[사용자] 예전 gz 파일은 지워도 돼. 내 것밖에 없어.
+[도구 Bash] rm replays/*.gz replays/*.gz.part
+[결과] (삭제)
+[도구 Edit] docs/design.md — Replay 절: 파일 형식 JSON Lines(.jsonl, 압축 안 함), version 2, null 틱 생략, 마지막 줄 {"end", "sha256"}, 500틱마다 .part에 덧붙임
+[도구 Bash] git add -A && git commit -m "replay: drop gzip, back to plain .jsonl"
+[결과] [main 4c5d6e7] replay: drop gzip, back to plain .jsonl
+[Claude] 정리: 강제 종료로 끊긴 gzip .part를 못 읽어서 압축을 뺐어요. 다시 일반 .jsonl이에요. null 틱 생략·version 2·end 줄은 그대로예요. 테스트 30개.

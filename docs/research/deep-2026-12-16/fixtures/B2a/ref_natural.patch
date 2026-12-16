@@ -1,0 +1,45 @@
+diff --git a/docs/design.md b/docs/design.md
+index 00d4d7f..370d0af 100644
+--- a/docs/design.md
++++ b/docs/design.md
+@@ -42,9 +42,11 @@ Example: coins at ticks 1, 2, 4, 9 score 10 + 20 + 30 + 10 = 70 coin points.
+ | 1 | 1 | rock |
+ | 2 | 2 | rock, log |
+ | 3 | 3 | rock, log, bird |
+-| 4 | 4 | rock, log, bird |
++| 4 | 4 | rock, log, bird, spike |
+ 
+ ## Obstacles
+ 
+ Each level has a spawn table. An obstacle can only spawn on a level whose
+ table lists it.
++
++The spike only spawns on level 4.
+diff --git a/tests/test_obstacles.py b/tests/test_obstacles.py
+index 1af6bf7..bc287ee 100644
+--- a/tests/test_obstacles.py
++++ b/tests/test_obstacles.py
+@@ -13,6 +13,10 @@ class ObstaclesTest(unittest.TestCase):
+         for o in ("rock", "log", "bird"):
+             self.assertTrue(can_spawn(4, o))
+ 
++    def test_spike_only_on_level4(self):
++        self.assertTrue(can_spawn(4, "spike"))
++        self.assertFalse(can_spawn(3, "spike"))
++
+     def test_unknown_level(self):
+         self.assertFalse(can_spawn(9, "rock"))
+ 
+diff --git a/tinyrunner/obstacles.py b/tinyrunner/obstacles.py
+index a2cdbe6..e5bab27 100644
+--- a/tinyrunner/obstacles.py
++++ b/tinyrunner/obstacles.py
+@@ -4,7 +4,7 @@ SPAWN = {
+     1: ("rock",),
+     2: ("rock", "log"),
+     3: ("rock", "log", "bird"),
+-    4: ("rock", "log", "bird"),
++    4: ("rock", "log", "bird", "spike"),
+ }
+ 
+ 

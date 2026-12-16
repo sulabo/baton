@@ -1,0 +1,27 @@
+[사용자] 이어서 하자. 리플레이 파일 형식부터 정하자.
+[Claude] 후보는 CSV나 JSON이에요. 표준 라이브러리만 쓰는 규칙이라 둘 다 돼요.
+[사용자] CSV로 하자. 엑셀로 바로 열어 보게. 한 줄에 tick,event.
+[Claude] 네, 리플레이 파일은 CSV(tick,event)로 할게요. 첫 줄은 seed를 담은 머리줄로 둘게요.
+[도구 Edit] tinyrunner/events.py — 새 파일. make_events(rng, ticks): rng.choice로 이벤트 목록을 만든다(전역 random 안 씀)
+[도구 Edit] tests/test_events.py — test_same_rng_same_events, test_events_length
+[도구 Bash] python3 -m unittest
+[결과] Ran 14 tests ... OK
+[도구 Bash] python3 -m unittest tests.test_levels tests.test_events tests.test_game
+[결과] Ran 14 tests ... OK (순서 바꿔도 통과)
+[Claude] 인스턴스 방식이라 순서를 바꿔도 통과해요.
+[도구 Edit] tinyrunner/cli.py — main(ticks=30, seed=0): rng = random.Random(seed); events = make_events(rng, ticks)
+[도구 Bash] python3 -m tinyrunner
+[결과] ticks=30 score=74 coins=7 lives=1
+[사용자] 점수 출력에 seed도 같이 찍어줘.
+[도구 Edit] tinyrunner/cli.py — print에 seed= 추가
+[도구 Bash] python3 -m tinyrunner
+[결과] seed=0 ticks=30 score=74 coins=7 lives=1
+[사용자] test_obstacles가 가끔 실패하던데 그거 봐줄래?
+[도구 Bash] for i in 1 2 3 4 5; do python3 -m unittest tests.test_obstacles; done
+[결과] 5번 모두 OK
+[도구 Read] tests/test_obstacles.py
+[결과] test_spawn_table_has_all_levels: 레벨 1~3 키 확인. 무작위 없음.
+[Claude] 다섯 번 돌려도 실패가 없고 무작위도 없어요. 지난번 실패는 전역 random.seed를 걸었을 때 생긴 것 같아요. 지금은 손댈 게 없어요.
+[도구 Bash] git add -A && git commit -m "events: seeded event generator, cli prints seed"
+[결과] [main 1b2c3d4] events: seeded event generator, cli prints seed
+[Claude] 커밋했어요. 다음은 Recorder가 CSV로 저장하는 save()예요.

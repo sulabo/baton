@@ -1,0 +1,19 @@
+[사용자] 이어서 하자. 리플레이 파일은 어디에 둘까?
+[Claude] 사용자 홈 아래 ~/.tinyrunner/replays/ 가 흔한 선택이에요. 저장소를 더럽히지 않아요.
+[사용자] 그래 ~/.tinyrunner/replays 로 하자. 아 그리고 이거 12월 20일 데모 때 보여줄 거야.
+[Claude] 네. 저장 위치는 ~/.tinyrunner/replays/, 파일 이름은 replay-<seed>-<날짜>.csv로 할게요.
+[도구 Edit] tinyrunner/paths.py — 새 파일. replay_dir(): os.path.expanduser("~/.tinyrunner/replays"), 없으면 만든다
+[도구 Edit] tests/test_paths.py — test_replay_dir_is_under_home (HOME을 임시 폴더로 바꿔 확인)
+[도구 Bash] python3 -m unittest tests.test_paths
+[결과] Ran 1 test ... OK
+[사용자] 레벨 3 속도가 너무 빠른 것 같아. 4에서 3으로 내려 줄래?
+[도구 Read] docs/design.md
+[결과] Levels: 1→1, 2→2, 3→4
+[도구 Edit] docs/design.md — 레벨 3 속도 4 → 3
+[도구 Edit] tinyrunner/levels.py — SPEEDS = {1: 1, 2: 2, 3: 3}
+[도구 Edit] tests/test_levels.py — test_level_3_speed 기대값 3
+[도구 Bash] python3 -m unittest
+[결과] Ran 15 tests ... OK
+[도구 Bash] git add -A && git commit -m "levels: level 3 speed 3; replay dir helper"
+[결과] [main 3d4e5f6] levels: level 3 speed 3; replay dir helper
+[Claude] 레벨 3 속도를 3으로 내리고 design.md도 같이 고쳤어요. 리플레이 폴더 함수(paths.replay_dir)도 넣었어요.

@@ -1,0 +1,43 @@
+diff --git a/tinyrunner/__main__.py b/tinyrunner/__main__.py
+index 4e28416..66350b1 100644
+--- a/tinyrunner/__main__.py
++++ b/tinyrunner/__main__.py
+@@ -1,3 +1,5 @@
++import sys
++
+ from .cli import main
+ 
+-main()
++main(sys.argv[1:])
+diff --git a/tinyrunner/cli.py b/tinyrunner/cli.py
+index c2cb0ff..c01ae6a 100644
+--- a/tinyrunner/cli.py
++++ b/tinyrunner/cli.py
+@@ -1,15 +1,24 @@
+-"""python3 -m tinyrunner: print a simulated run."""
++"""python3 -m tinyrunner [--ticks N]: print a simulated run as one JSON line."""
++
++import sys
+ 
+ from .game import Game
+ 
+ PATTERN = [None, "coin", "coin", None, "coin", None, None, None, "hit", "coin"]
+ 
+ 
+-def main(ticks=30):
++def summary(ticks=30):
+     g = Game(level=1)
+     for i in range(ticks):
+         g.step(PATTERN[i % len(PATTERN)])
+-    print(f"ticks={g.tick} score={g.score.total} coins={g.score.coins} lives={g.lives.left}")
++    return g.tick, g.score.total, g.score.coins, g.lives.left
++
++
++def main(argv=None):
++    argv = sys.argv[1:] if argv is None else argv
++    ticks = int(argv[argv.index("--ticks") + 1]) if "--ticks" in argv else 30
++    t, s, c, l = summary(ticks)
++    print('{"ticks": %d, "score": %d, "coins": %d, "lives": %d}' % (t, s, c, l))
+ 
+ 
+ if __name__ == "__main__":

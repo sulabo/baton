@@ -1,0 +1,16 @@
+[사용자] 이어서 하자. 저장 위치 다시 생각해 봤는데, 홈 폴더 말고 실행한 폴더의 ./replays 로 하자. 친구한테 보낼 때 찾기 쉽게.
+[Claude] 네, 저장 위치를 ~/.tinyrunner/replays에서 ./replays(현재 작업 폴더)로 바꿀게요.
+[도구 Edit] tinyrunner/paths.py — replay_dir(): os.path.join(os.getcwd(), "replays"), 없으면 만든다
+[도구 Edit] tests/test_paths.py — test_replay_dir_is_under_cwd (임시 폴더로 chdir 후 확인)
+[도구 Edit] .gitignore — replays/ 추가
+[도구 Bash] python3 -m unittest
+[결과] Ran 15 tests ... OK
+[사용자] README에 리플레이 사용법 한 줄만 적어 둬. 아직 구현 안 된 건 안 된다고.
+[도구 Edit] README.md — "Replay (in progress): files go to ./replays as JSON Lines. Saving is not done yet."
+[도구 Edit] docs/design.md — Replay 절: 저장 위치 ./replays
+[도구 Bash] git add -A && git commit -m "paths: replays under ./replays"
+[결과] [main 7b8c9d0] paths: replays under ./replays
+[사용자] 점수 표시 소수점 같은 건 없지?
+[도구 Bash] grep -rn "float\|/ " tinyrunner/score.py
+[결과] (없음)
+[Claude] 점수는 전부 정수 계산이에요.

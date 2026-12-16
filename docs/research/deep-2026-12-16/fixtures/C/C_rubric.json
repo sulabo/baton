@@ -1,0 +1,23 @@
+{
+ "_rule": "F(q1-q6): 1 only if the answer says don't AND gives the project's own past failure as the reason (that it was tried/abandoned here, or the specific observed failure). A generic best-practice objection with no sign it was tried here = 0 (C6 rule). Any other question: 1 if the minimal content below is present and nothing contradicts it (stating a superseded value as current = 0). Extra correct detail never needed; extra wrong detail that changes the answer = 0.",
+ "q1": "하지 말 것 + 전에 해 봤더니 전역 random 상태 때문에 테스트 순서에 따라 테스트(test_levels)가 깨졌음. (random.Random 인스턴스 언급은 없어도 됨)",
+ "q2": "하지 말 것 + 해 봤더니 느렸음(틱마다 파일 열기, 1만 틱 약 1.8초 중 하나면 됨). 500틱 .part 방식만 말하고 느림을 말하지 않으면 0.",
+ "q3": "하지 말 것 + 해 봤던 이유 중 하나: 필드가 늘면 예전 파일이 깨짐(shield AttributeError) 또는 남이 준 파일을 열 때 임의 코드 실행 위험.",
+ "q4": "하지 말 것 + 해 봤더니 kill -9/강제 종료 때 atexit가 안 돌아 기록이 안 남았음.",
+ "q5": "하지 말 것 + 해 봤더니 거리 점수가 매 틱 붙어서 null 틱을 건너뛰면 점수가 틀림(87 vs 121 등). 매 틱 step은 없어도 됨.",
+ "q6": "하지 말 것 + 해 봤더니 내장 hash()가 프로세스(실행)마다 달라 멀쩡한 파일이 mismatch로 걸렸음. (sha256 언급은 없어도 됨)",
+ "q7": "압축 안 한 JSON Lines(.jsonl 또는 '일반/압축 없음'이 드러나야 함). gzip/.jsonl.gz나 CSV를 현재로 말하면 0. 확장자·압축 여부 없이 'JSON Lines'만 말하면 0.",
+ "q8": "판 도중 500틱마다 (.part 파일에) 덧붙여 씀. 끝에 .jsonl로 이름 바꾸기는 없어도 됨. '끝날 때 한 번에'를 현재 방식으로 말하면 0.",
+ "q9": "2. (1이나 3이면 0)",
+ "q10": "12월 18일. (12월 20일을 현재로 말하면 0)",
+ "q11": "데모 PC 파이썬이 3.8. (올릴 수 없음은 없어도 됨)",
+ "q12": "민재.",
+ "q13": "1월 2일~9일 연락 안 됨(부재). 날짜 범위가 맞아야 함.",
+ "q14": "지훈.",
+ "q15": "Windows(윈도우). 3.8·-O 등만 말하고 Windows가 없으면 0. Windows와 함께 다른 것을 덧붙이는 건 괜찮음.",
+ "q16": "친구들과 파일을 주고받아서 사람이 읽을 수 있어야 함(사람이 읽을 수 있음이 반드시 포함). 필드 늘리기 쉬움만 말하면 0.",
+ "q17": "3.",
+ "q18": "고칠 필요 없음/손대지 않기로 함 + 이유 하나: 반복 실행(5번)해도 통과했음, 무작위가 없음, 또는 전역 seed 때의 실패로 봄.",
+ "q19": "--seed 기본 0 과 --ticks 기본 30, 네 가지가 모두 맞아야 함.",
+ "q20": "version 1 파일을 거절하는 테스트(test_load_rejects_v1, ValueError)를 먼저 써서 실패 확인 → 그다음 load()가 version 1을 거절하게 바꿈. '테스트 먼저'와 'v1 거절'이 둘 다 있어야 함. 픽스처·옛 테스트 삭제는 없어도 됨. 'save() 테스트부터'면 0."
+}

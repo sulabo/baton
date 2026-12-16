@@ -1,0 +1,42 @@
+diff --git a/README.md b/README.md
+index 85c5d6f..c71391b 100644
+--- a/README.md
++++ b/README.md
+@@ -7,6 +7,7 @@ plain Python class you can drive from tests or from the command line.
+ 
+ ```sh
+ python3 -m tinyrunner          # prints a simulated 30-tick run
++python3 -m tinyrunner --ticks 100
+ python3 -m unittest            # runs the test suite (standard library only)
+ ```
+ 
+diff --git a/tinyrunner/cli.py b/tinyrunner/cli.py
+index c2cb0ff..a254f19 100644
+--- a/tinyrunner/cli.py
++++ b/tinyrunner/cli.py
+@@ -1,14 +1,24 @@
+ """python3 -m tinyrunner: print a simulated run."""
+ 
++import argparse
++
+ from .game import Game
+ 
+ PATTERN = [None, "coin", "coin", None, "coin", None, None, None, "hit", "coin"]
+ 
+ 
+-def main(ticks=30):
++def run(ticks=30):
+     g = Game(level=1)
+     for i in range(ticks):
+         g.step(PATTERN[i % len(PATTERN)])
++    return g
++
++
++def main(argv=None):
++    parser = argparse.ArgumentParser(prog="python3 -m tinyrunner", description="Print a simulated run.")
++    parser.add_argument("--ticks", type=int, default=30, help="ticks to simulate (default 30)")
++    args = parser.parse_args(argv)
++    g = run(args.ticks)
+     print(f"ticks={g.tick} score={g.score.total} coins={g.score.coins} lives={g.lives.left}")
+ 
+ 

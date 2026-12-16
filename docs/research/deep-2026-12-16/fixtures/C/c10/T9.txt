@@ -1,0 +1,14 @@
+[사용자] 이어서 하자. 오늘은 save() 들어가기 전에 계획만 정리하자.
+[Claude] 지금 상태를 정리할게요.
+[도구 Bash] git log --oneline -5
+[결과] 7b8c9d0 paths: replays under ./replays / 6a7b8c9 events: docstring / 5f6a7b8 replay: JSON Lines format in design; cli --seed --ticks / 4e5f6a7 docs: changelog level 3 speed / 3d4e5f6 levels: level 3 speed 3; replay dir helper
+[도구 Bash] python3 -m unittest
+[결과] Ran 15 tests ... OK
+[도구 Read] tinyrunner/replay.py
+[결과] Recorder(seed): events 목록에 (tick, event). save/load는 NotImplementedError.
+[Claude] save()는 Recorder를 받아 ./replays에 JSON Lines(머리줄 seed·version, 다음 줄부터 tick·event)로 한 번에 써요. load()는 반대로 읽어요.
+[사용자] 좋아. 다음엔 save() 테스트부터 쓰고 구현하자. 테스트가 먼저야.
+[Claude] 네. 다음 할 일: tests/test_replay.py에 save() 테스트부터 쓰고(파일 내용·머리줄·줄 수 확인), 그다음 replay.py의 save()를 구현해요.
+[사용자] changelog에 형식 바뀐 것도 미리 적어 둘까?
+[Claude] save()가 들어갈 때 같이 적는 게 좋아 보여요. 지금은 적을 기능이 없어요.
+[사용자] 그래 그때 해.

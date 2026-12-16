@@ -1,0 +1,28 @@
+diff --git a/creatorhub/exports.py b/creatorhub/exports.py
+index fd7d659..c39fd18 100644
+--- a/creatorhub/exports.py
++++ b/creatorhub/exports.py
+@@ -1,5 +1,6 @@
+ """CSV 내보내기."""
+ import csv
++import io
+ 
+ SETTLEMENT_HEADER = ["핸들", "이름", "지급총액", "원천징수", "실지급액", "은행", "계좌(마스킹)"]
+ 
+@@ -12,3 +13,16 @@ def export_settlement_csv(rows, path):
+         for r in rows:
+             writer.writerow([r.handle, r.name, r.gross, r.withholding, r.net, r.bank, r.account_masked])
+     return len(rows)
++
++
++CREATOR_HEADER = ["handle", "name", "followers"]
++
++
++def creators_csv_bytes(creators):
++    """크리에이터 목록 CSV(다운로드 응답 본문용 bytes). creators: [Creator]"""
++    buf = io.StringIO()
++    writer = csv.writer(buf)
++    writer.writerow(CREATOR_HEADER)
++    for c in creators:
++        writer.writerow([c.handle, c.name, c.followers])
++    return buf.getvalue().encode("utf-8")

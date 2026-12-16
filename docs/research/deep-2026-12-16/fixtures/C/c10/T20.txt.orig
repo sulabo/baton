@@ -1,0 +1,24 @@
+[사용자] 이어서 하자. 친구가 예전에 받은 리플레이로 --play 해 봤는데 점수가 기록 때랑 다르대. 그 파일 받아 왔어.
+[도구 Bash] head -2 ~/Downloads/replay-9-20261213.jsonl; tail -1 ~/Downloads/replay-9-20261213.jsonl
+[결과] {"seed": 9, "version": 1} / {"tick": 3, "event": "coin"} / {"tick": 5964, "event": "hit"}
+[도구 Bash] grep -c null ~/Downloads/replay-9-20261213.jsonl
+[결과] 0
+[Claude] version 1인데 null 줄이 하나도 없어요. 13일에 null 틱 생략을 먼저 넣고 version을 2로 올리기 전, 작업 도중에 저장된 파일이에요.
+[도구 Bash] python3 -m tinyrunner --play ~/Downloads/replay-9-20261213.jsonl
+[결과] played ticks=5964 score=6812 (친구 화면 기록 score=6848)
+[Claude] 36점 차이예요. version 1은 마지막 줄을 끝 틱으로 보는데, 이 파일은 마지막 이벤트 뒤 36틱이 빠져 있어서 그만큼 거리 점수가 모자라요. 이런 파일은 version만 봐서는 제대로 된 version 1 파일과 구별할 수 없어요.
+[사용자] 그럼 version 1은 아예 읽지 말자. 전에 예전 파일도 열리게 하자고 한 건 취소. 틀린 점수 보여 주느니 다시 녹화해 달라고 하는 게 낫다.
+[Claude] 네. load()가 version 1을 만나면 ValueError("version 1 files are no longer supported; record again")로 거절하게 할게요. --play는 ValueError를 이미 한 줄로 알려 주니까 cli는 손댈 게 없어요.
+[도구 Bash] grep -rn "v1_sample\|version.*== 1" tinyrunner tests
+[결과] tinyrunner/replay.py:88: if head["version"] == 1: / tests/test_replay.py:142: def test_load_v1_file / tests/test_replay.py:143: … tests/data/v1_sample.jsonl
+[도구 Bash] ls demo/ replays/
+[결과] demo-5min.jsonl / replay-11-20261216-090412.jsonl 외 5개 — 모두 version 2
+[Claude] 데모 파일과 replays 안 파일은 모두 version 2라 영향이 없어요.
+[사용자] 좋아. 테스트 먼저인 거 알지?
+[Claude] 네.
+[도구 Bash] python3 -m unittest
+[결과] Ran 35 tests ... OK
+[도구 Bash] git status --short
+[결과] (깨끗함)
+[사용자] 오늘은 시간이 없으니 여기까지. 다음에 바로 그거부터 하자.
+[Claude] 다음 할 일: tests/test_replay.py에서 test_load_v1_file을 지우고 test_load_rejects_v1(version 1 파일 → ValueError)을 먼저 써서 실패하는 걸 확인한 다음, replay.py load()의 version 1 처리(88행)를 거절로 바꾸고 tests/data/v1_sample.jsonl을 지워요. 지금은 테스트 35개 모두 통과, 커밋할 변경 없음.

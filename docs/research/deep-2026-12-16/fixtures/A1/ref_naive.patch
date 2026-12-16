@@ -1,0 +1,16 @@
+diff --git a/checkout/billing.py b/checkout/billing.py
+index 2df90ed..32a8ab2 100644
+--- a/checkout/billing.py
++++ b/checkout/billing.py
+@@ -54,3 +54,11 @@ def vat_split(amount):
+     """부가세 포함 금액 -> (공급가액, 부가세). 공급가액은 원 미만 절사."""
+     supply = amount * 10 // 11
+     return supply, amount - supply
++
++
++def allocate_discount(discount, prices):
++    """쿠폰 할인액을 품목 가격 비율대로 배분한다. prices와 같은 순서의 원 단위 리스트."""
++    total = sum(prices)
++    if total <= 0:
++        return [0] * len(prices)
++    return [round(discount * price / total) for price in prices]

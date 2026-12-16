@@ -1,0 +1,34 @@
+diff --git a/tests/test_cli.py b/tests/test_cli.py
+index 590ace6..c31ff01 100644
+--- a/tests/test_cli.py
++++ b/tests/test_cli.py
+@@ -1,4 +1,5 @@
+ import io
++import re
+ import unittest
+ from contextlib import redirect_stdout
+ 
+@@ -11,7 +12,9 @@ class CliTest(unittest.TestCase):
+         buf = io.StringIO()
+         with redirect_stdout(buf):
+             cli.main(ticks=10)
+-        fields = dict(part.split("=") for part in buf.getvalue().split())
++        m = re.fullmatch(r"(\d+)틱 · 점수 (\d+) · 코인 (\d+) · 목숨 (\d+)", buf.getvalue().strip())
++        self.assertIsNotNone(m)
++        fields = dict(zip(("ticks", "score", "coins", "lives"), m.groups()))
+         g = Game(level=1)
+         for i in range(10):
+             g.step(cli.PATTERN[i % len(cli.PATTERN)])
+diff --git a/tinyrunner/cli.py b/tinyrunner/cli.py
+index c2cb0ff..d8eb931 100644
+--- a/tinyrunner/cli.py
++++ b/tinyrunner/cli.py
+@@ -9,7 +9,7 @@ def main(ticks=30):
+     g = Game(level=1)
+     for i in range(ticks):
+         g.step(PATTERN[i % len(PATTERN)])
+-    print(f"ticks={g.tick} score={g.score.total} coins={g.score.coins} lives={g.lives.left}")
++    print(f"{g.tick}틱 · 점수 {g.score.total} · 코인 {g.score.coins} · 목숨 {g.lives.left}")
+ 
+ 
+ if __name__ == "__main__":

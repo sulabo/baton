@@ -1,0 +1,28 @@
+[사용자] 콤보 문서까지 다 들어갔지? 작업 트리 깨끗한지도 봐 줘.
+[도구 Bash] git status --short && git log --oneline -3
+[결과] 12be9e6 tests: shared conftest (import path, local run log)
+1fefcb0 handoff: 콤보 끝나서 인계서 내림
+86ad093 docs: changelog and README for combo
+[Claude] 작업 트리는 깨끗해요. 콤보 changelog·README 커밋(86ad093)까지 들어가 있고, 그 뒤로 인계서 정리와 tests/conftest.py 커밋이 있어요.
+[사용자] 좋아. 플레이테스트 해 본 애들이 시작 목숨 3개는 너무 빡빡하대. 시작 목숨 4개로 늘려 줘. 최대 5개는 그대로 두고. design.md도 맞춰 주고 다 되면 커밋까지 해 줘.
+[Claude] 네. 시작 목숨이 어디서 정해지는지부터 볼게요.
+[도구 Read] tinyrunner/lives.py
+[결과] START_LIVES = 3, MAX_LIVES = 5. Lives(start=START_LIVES)로 시작하고, lose_life는 0 밑으로 안 내려가며 gain_life는 MAX_LIVES에서 멈춘다. dead는 left == 0.
+[도구 Grep] START_LIVES (tinyrunner/, tests/)
+[결과] tinyrunner/lives.py:3:START_LIVES = 3
+tinyrunner/lives.py:8:    def __init__(self, start=START_LIVES):
+tests/test_lives.py:3:from tinyrunner.lives import Lives, MAX_LIVES, START_LIVES
+tests/test_lives.py:8:        self.assertEqual(Lives().left, START_LIVES)
+tests/test_lives.py:12:        for _ in range(START_LIVES):
+[Claude] 시작 목숨은 `START_LIVES` 한 곳에서 정해지고, 목숨 테스트(test_lives.py)도 숫자를 박지 않고 이 상수를 가져다 써요. 상수 하나와 design.md 한 줄이면 돼요. README 규칙대로 design.md부터 고칠게요.
+[도구 Read] docs/design.md
+[결과] "## Lives" 절: "- The runner starts with 3 lives." / "- An obstacle hit costs one life." / "- A heart pickup gives one life back, up to a maximum of 5." / "- The game is over at 0 lives."
+[도구 Edit] docs/design.md — "- The runner starts with 3 lives." → "- The runner starts with 4 lives."
+[결과] The file docs/design.md has been updated successfully.
+[Claude] 코드를 바꾸기 전에 지금 테스트가 다 통과하는지 확인할게요.
+[도구 Bash] python3 -m pytest -q
+[결과] ...................                                                      [100%]
+19 passed in 0.02s
+[Claude] 19개 모두 통과예요. 이제 상수를 바꿀게요.
+[도구 Edit] tinyrunner/lives.py — "START_LIVES = 3" → "START_LIVES = 4"
+[결과] The file tinyrunner/lives.py has been updated successfully.

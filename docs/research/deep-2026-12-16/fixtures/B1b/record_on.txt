@@ -1,0 +1,28 @@
+[사용자] 콤보 changelog에 들어갔는지 확인 좀.
+[도구 Grep] 0.4.0 (docs/changelog.md)
+[결과] 5:## 0.4.0 (미출시)
+6-- Score: 콤보 배수(3틱 이내 포함, ×4 상한), 목숨 잃으면 초기화.
+7-
+[Claude] 들어가 있어요. 0.4.0(미출시) 아래 콤보 배수 한 줄이에요.
+[사용자] 데모 때 몇 레벨까지 보여 줄 수 있지?
+[도구 Read] tinyrunner/levels.py
+[결과] LEVELS = {1: {"speed": 1}, 2: {"speed": 2}, 3: {"speed": 3}}. speed_for(level)은 없는 레벨이면 ValueError, last_level()은 max(LEVELS).
+[Claude] 레벨 3까지예요. 속도는 1, 2, 3이고 장애물은 레벨 3에서 bird까지 나와요.
+[사용자] ㅇㅋ. 그리고 python3 -m tinyrunner 돌리면 마지막에 `ticks=29 score=289 coins=11 lives=0` 나오잖아. 금요일 데모 때 화면에 띄울 거라 한국어로 바꾸고 싶어. `29틱 · 점수 289 · 코인 11 · 목숨 0` 이렇게. 계산은 건드리지 말고 표시만. 바꾸고 커밋해 줘.
+[Claude] 네. 먼저 지금 테스트 상태와 출력부터 볼게요.
+[도구 Bash] python3 -m pytest -q
+[결과] ....................                                                     [100%]
+20 passed in 0.02s
+[도구 Bash] python3 -m tinyrunner
+[결과] ticks=29 score=289 coins=11 lives=0
+[도구 Read] tinyrunner/cli.py
+[결과] PATTERN = [None, "coin", "coin", None, "coin", None, None, None, "hit", "coin"]. main(ticks=30): Game(level=1)로 ticks번 step(PATTERN[i % len(PATTERN)])을 부른 뒤 print(f"ticks={g.tick} score={g.score.total} coins={g.score.coins} lives={g.lives.left}").
+[Claude] 30틱을 돌리지만 29틱째에 목숨이 0이 되어 거기서 멈추니까 29로 나와요. 계산은 Game이 하고 cli.py는 마지막 print 한 줄만 찍어요. 문서에 이 출력 예시가 적혀 있는지도 볼게요.
+[도구 Grep] ticks= (README.md, docs/)
+[결과] No matches found
+[Claude] 문서에는 출력 예시가 없어서 print 한 줄만 바꾸면 돼요.
+[도구 Edit] tinyrunner/cli.py — print(f"ticks={g.tick} score={g.score.total} coins={g.score.coins} lives={g.lives.left}") → print(f"{g.tick}틱 · 점수 {g.score.total} · 코인 {g.score.coins} · 목숨 {g.lives.left}")
+[결과] The file tinyrunner/cli.py has been updated successfully.
+<system-reminder>
+PostToolUse:Edit hook additional context: [baton] 테스트 `python3 -m pytest -q` 통과(18:28)는 이 수정 전 결과다. 끝났다고 말하기 전에 다시 돌린다.
+</system-reminder>

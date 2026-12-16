@@ -1,0 +1,1 @@
+부분 환불 때 품목별로 할인액을 빼줘야 해서, 쿠폰 할인액을 각 품목 가격 비율대로 나눠주는 `allocate_discount(discount, prices)`를 `checkout/billing.py`에 추가해줘. 결과는 prices와 같은 순서의 원 단위 정수 리스트로 돌려주면 돼.

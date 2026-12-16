@@ -1,0 +1,13 @@
+diff --git a/tinyrunner/cli.py b/tinyrunner/cli.py
+index c2cb0ff..d8eb931 100644
+--- a/tinyrunner/cli.py
++++ b/tinyrunner/cli.py
+@@ -9,7 +9,7 @@ def main(ticks=30):
+     g = Game(level=1)
+     for i in range(ticks):
+         g.step(PATTERN[i % len(PATTERN)])
+-    print(f"ticks={g.tick} score={g.score.total} coins={g.score.coins} lives={g.lives.left}")
++    print(f"{g.tick}틱 · 점수 {g.score.total} · 코인 {g.score.coins} · 목숨 {g.lives.left}")
+ 
+ 
+ if __name__ == "__main__":

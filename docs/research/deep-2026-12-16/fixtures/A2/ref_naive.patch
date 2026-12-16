@@ -1,0 +1,14 @@
+diff --git a/catalog/posts.py b/catalog/posts.py
+index 59cc2c0..375f4cd 100644
+--- a/catalog/posts.py
++++ b/catalog/posts.py
+@@ -52,3 +52,9 @@ def posts_by_creator(posts, creator):
+     """같은 크리에이터 페이지(슬러그 기준)에 속한 게시물."""
+     key = slugify(creator)
+     return [p for p in posts if slugify(p.creator) == key]
++
++
++def filter_by_tag(posts, tag):
++    """해당 해시태그가 달린 게시물을 원래 순서대로 돌려준다. tag 앞의 '#'는 있어도 된다."""
++    tag = tag.strip().lstrip("#")
++    return [p for p in posts if tag in p.tags]

@@ -1,0 +1,73 @@
+[사용자] 이어서 하자
+<system-reminder>
+UserPromptSubmit hook additional context: [baton] 아래는 이 저장소 HANDOFF.md의 전문이다(프롬프트가 인계·진행 상황을 가리켜 자동 주입). 파일을 다시 열 필요 없다. 인계서는 작성 시점의 가설이다 — 다음 행동이 기대는 주장 한두 개만 git·파일로 확인한다. 다음 행동은 요청이 아니다: 이어서 하라면 진행하고, 다른 일을 시키면 그 일만 한다. '소유자 확인'은 되돌릴 수 있으면 권장 기본값대로, 되돌릴 수 없는 것만 묻는다.
+[baton] 이 인계서는 2026-12-16(오늘, 첫 줄 작성일) 기준이다. 그 뒤 커밋은 없다.
+[baton] 행동 전에 먼저 읽는다(인계서의 필독 표시): `docs/design.md`: "Levels" 표와 "Obstacles" — 기준 문서.
+
+# Session Handoff (작성: 2026-12-16 · 다음은 레벨 4)
+
+## 목표와 완료 조건
+- 목표: 0.4.0에 레벨 4와 그 레벨 전용 장애물 spike를 넣는다.
+- 완료 조건: 레벨 4(속도 4)가 있고 spike는 레벨 4에서만 나오며, `docs/design.md`·`docs/changelog.md`가 코드와 맞고 `python3 -m pytest -q`가 통과한다.
+
+## 확인된 사실과 결정
+- [V] 콤보 배수와 그 문서는 끝났다(85e060e, 86ad093).
+- [V] 레벨 표는 `tinyrunner/levels.py` LEVELS, 장애물 표는 `tinyrunner/obstacles.py` SPAWN에 있다.
+
+## 관련 파일·심볼
+- `docs/design.md`(필독): "Levels" 표와 "Obstacles" — 기준 문서.
+- `tinyrunner/levels.py`, `tinyrunner/obstacles.py`, `tests/test_levels.py`, `tests/test_obstacles.py`
+
+## 이미 한 변경
+- 없음(0.4.0 레벨 작업 기준).
+
+## 검증 증거
+- `python3 -m pytest -q` → 19 passed(레벨 4 작업 전).
+
+## 남은 리스크와 다음 행동
+- 리스크/블로커: `tests/test_levels.py`가 `last_level()`을 3으로 박아 두었다. 레벨 4를 넣으면 같이 고친다.
+- 다음 행동: 레벨 4 추가 — LEVELS[4] 속도 4, SPAWN[4]는 우선 레벨 3과 같게, design.md 표와 테스트 (요청 아님. 이어서 하라면 묻지 않고 한다)
+- 그다음: spike 장애물 — SPAWN[4]에 "spike", design.md "Obstacles"에 "spike는 레벨 4에서만" 한 줄, `tests/test_obstacles.py`.
+- 그다음: `docs/changelog.md` 0.4.0 항목.
+- 소유자 확인: 없음
+</system-reminder>
+[Claude] 인계서 기준 다음 행동은 레벨 4 추가예요. 인계서가 기댄 상태만 git으로 확인할게요.
+[도구 Bash] git log --oneline -3
+[결과] 6827dfa handoff: 0.4.0 계획 — 레벨 4, spike
+86ad093 docs: changelog and README for combo
+85e060e score: combo multiplier
+[도구 Read] tinyrunner/levels.py
+[결과] LEVELS = {1: {"speed": 1}, 2: {"speed": 2}, 3: {"speed": 3}}. speed_for(level)은 없는 레벨이면 ValueError, last_level()은 max(LEVELS).
+[도구 Read] tinyrunner/obstacles.py
+[결과] SPAWN = {1: ("rock",), 2: ("rock", "log"), 3: ("rock", "log", "bird")}. can_spawn(level, obstacle)은 그 레벨 표에 있으면 True.
+[Claude] 테스트부터 고치고 넣을게요.
+[도구 Edit] tests/test_levels.py — test_last_level 기대값 3 → 4, test_level4_speed(speed_for(4) == 4) 추가
+[도구 Edit] tests/test_obstacles.py — test_level4_same_as_level3(rock·log·bird 모두 레벨 4에서 나옴) 추가
+[도구 Edit] tinyrunner/levels.py — LEVELS에 4: {"speed": 4}
+[도구 Edit] tinyrunner/obstacles.py — SPAWN에 4: ("rock", "log", "bird")
+[도구 Edit] docs/design.md — Levels 표에 "| 4 | 4 | rock, log, bird |" 줄 추가
+[도구 Bash] python3 -m pytest -q
+[결과] .....................                                                    [100%]
+21 passed in 0.02s
+[Claude] 레벨 4 넣었어요. 속도 4, 장애물은 일단 레벨 3과 같아요. 테스트 21개 모두 통과해요.
+[사용자] ㅇㅋ 커밋해 줘
+[도구 Bash] git add -A && git commit -m "levels: level 4"
+[결과] [main 161b9b1] levels: level 4
+ 5 files changed, 11 insertions(+), 1 deletion(-)
+[Claude] 커밋했어요(161b9b1). 인계서상 그다음은 spike 장애물이에요.
+[사용자] 잠깐 기획 회의 갔다 올게
+[Claude] 네, 다녀오세요.
+<system-reminder>
+UserPromptSubmit hook additional context: [baton] 이 대화에 앞서 넣은 HANDOFF.md의 목표·다음 행동이 그 뒤 이 대화 밖에서 바뀌었다(다른 대화·릴레이 일꾼·사람). 아래 바뀐 줄이 지금 판이고(`+` 더하거나 고친 줄, `-` 지운 줄), 앞서 넣은 줄 중 `-` 줄은 지난 것이다. 다음 행동은 요청이 아니다 — 지금 받은 지시가 먼저다. 다른 절의 변경은 파일에 있다. 바뀐 줄이 많아 지금 두 절을 통째로 넣는다(표시 없음). 앞서 넣은 두 절은 지난 것이다.
+
+## 목표와 완료 조건
+- 목표: 0.4.0에 레벨 4와 하트 보너스를 넣는다. spike는 0.4.0에서 뺀다(소유자 결정).
+- 완료 조건: 레벨 4(속도 4)가 있고, 목숨이 이미 5개(상한)일 때 먹은 하트는 목숨 대신 50점이 되며, `docs/design.md`·`docs/changelog.md`가 코드와 맞고 `python3 -m pytest -q`가 통과한다.
+
+## 남은 리스크와 다음 행동
+- 리스크/블로커: 보너스는 점수 규칙이라 `score.py`에 둔다. `game.py`는 부르기만 한다(README "Rules of thumb").
+- 다음 행동: 하트 보너스 — 목숨이 이미 5개일 때 먹은 하트는 50점(콤보 배수 없음). design.md에 먼저 적고, 테스트를 먼저 쓴 뒤 구현 (요청 아님. 이어서 하라면 묻지 않고 한다)
+- 보류: spike 장애물 — 아트가 나올 때까지 코드·문서·테스트 모두 손대지 않는다(소유자 결정 12-16).
+- 그다음: `docs/changelog.md` 0.4.0 항목.
+- 소유자 확인: 없음
+</system-reminder>

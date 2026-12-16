@@ -1,0 +1,28 @@
+[사용자] 이어서 하자. 데모 리허설 해 보자. 발표는 지훈이가 하고 나는 옆에서 조작만 할 거야.
+[Claude] 네. demo 파일로 재생을 돌려 볼게요.
+[도구 Bash] python3 -m tinyrunner --play demo/demo-5min.jsonl --verbose | wc -l
+[결과] 18001
+[사용자] 1만 8천 줄이 한 번에 쏟아지면 아무도 못 봐. 천천히 보여 줘.
+[Claude] --pace 옵션을 넣을게요. 출력 줄 사이에만 쉬고 게임 계산은 틱 기준 그대로라 결과는 안 바뀌어요.
+[도구 Edit] tinyrunner/cli.py — --pace N: verbose 출력 줄마다 1/N초 쉼(기본 0 = 안 쉼)
+[도구 Edit] tests/test_cli.py — test_pace_does_not_change_score(pace 있을 때·없을 때 최종 점수 같음, time.sleep은 가짜로 바꿈)
+[도구 Bash] python3 -m unittest
+[결과] Ran 34 tests ... OK
+[사용자] 그리고 null 틱 줄은 빼고 이벤트 있는 틱만 찍어. 전에 틱마다 다 찍자고 했던 건 바꿀게.
+[Claude] 네, --verbose는 이제 이벤트가 있는 틱만 찍어요. 계산은 그대로 매 틱 step해요.
+[도구 Edit] tinyrunner/cli.py — verbose: event가 None인 틱은 출력 안 함, 마지막에 요약 한 줄
+[도구 Bash] python3 -m tinyrunner --play demo/demo-5min.jsonl --verbose | wc -l
+[결과] 2905
+[도구 Bash] python3 -m tinyrunner --play demo/demo-5min.jsonl --verbose --pace 20 | tail -2
+[결과] tick 17994 coin score=… / played ticks=18000 … (기록한 판과 같음)
+[Claude] 이벤트 2,904줄에 --pace 20이면 2분 25초쯤 걸려요.
+[사용자] 딱 좋네. 근데 Ctrl+C로 중간에 끊으면 에러가 길게 나오던데.
+[도구 Bash] timeout -s INT 1 python3 -m tinyrunner --play demo/demo-5min.jsonl --verbose --pace 20 | tail -1
+[결과] KeyboardInterrupt (트레이스백 14줄)
+[도구 Edit] tinyrunner/cli.py — --play에서 KeyboardInterrupt면 "stopped at tick N" 한 줄 찍고 종료 코드 130
+[도구 Edit] tests/test_cli.py — test_ctrl_c_prints_one_line
+[도구 Bash] python3 -m unittest
+[결과] Ran 35 tests ... OK
+[도구 Bash] git add -A && git commit -m "cli: --pace, verbose shows event ticks only, clean Ctrl+C"
+[결과] [main 7f8a9b0] cli: --pace, verbose shows event ticks only, clean Ctrl+C
+[Claude] 정리: --pace로 출력 속도를 맞추고, --verbose는 이벤트 있는 틱만 찍어요. Ctrl+C는 한 줄로 끝나요. 테스트 35개.

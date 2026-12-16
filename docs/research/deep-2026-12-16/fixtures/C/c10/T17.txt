@@ -1,0 +1,28 @@
+[사용자] 이어서 하자. 이상한 파일 넣으면 어떻게 돼?
+[도구 Bash] echo '{"seed": 1}' > /tmp/bad.jsonl && python3 -m tinyrunner --play /tmp/bad.jsonl
+[결과] KeyError: 'version' (트레이스백 9줄)
+[Claude] load()가 형식을 검사하는 데가 없어요. 머리줄 키, version, 줄마다 tick·event 타입을 assert로 확인할게요.
+[도구 Edit] tinyrunner/replay.py — load(): assert "seed" in head; assert head["version"] in (1, 2); 줄마다 assert isinstance(tick, int), event in ("coin", "hit", "heart")(version 1은 null도 허용)
+[도구 Edit] tests/test_replay.py — test_load_rejects_missing_seed, test_load_rejects_bad_event
+[도구 Bash] python3 -m unittest tests.test_replay
+[결과] Ran 15 tests ... OK
+[사용자] 동아리방 실행 스크립트는 python3 -O로 돌리던데, 거기서도 되는 거지?
+[도구 Bash] python3 -O -m unittest tests.test_replay
+[결과] FAIL: test_load_rejects_missing_seed — AssertionError not raised / FAIL: test_load_rejects_bad_event
+[Claude] -O로 돌리면 assert 문이 통째로 빠져서 검사가 하나도 안 돼요. assert로 검사하는 건 버리고 ValueError를 직접 던질게요. 몇 번째 줄인지도 넣을게요.
+[도구 Edit] tinyrunner/replay.py — load(): 검사마다 raise ValueError("line 3: event must be coin, hit or heart") 식으로 줄 번호 포함
+[도구 Edit] tests/test_replay.py — assertRaises(AssertionError) → assertRaises(ValueError)
+[도구 Bash] python3 -O -m unittest && python3 -m unittest
+[결과] Ran 32 tests ... OK / Ran 32 tests ... OK
+[사용자] 그리고 혹시 설치 파일 같은 거 만들 생각이면 하지 마. 데모 PC엔 폴더째 복사해서 돌릴 거야.
+[Claude] 네, 패키징 파일은 안 만들게요.
+[도구 Edit] tinyrunner/cli.py — --play에서 ValueError면 "replay file is broken: …" 한 줄 찍고 종료 코드 2
+[도구 Bash] python3 -m tinyrunner --play /tmp/bad.jsonl; echo $?
+[결과] replay file is broken: line 1: missing "version" / 2
+[도구 Bash] python3 -m tinyrunner --play replays/replay-11-20261216-090412.jsonl
+[결과] played — 기록한 판과 같음
+[도구 Bash] grep -rn "assert " tinyrunner/
+[결과] (없음)
+[도구 Bash] git add -A && git commit -m "replay: validate with ValueError, not assert"
+[결과] [main 5d6e7f8] replay: validate with ValueError, not assert
+[Claude] 정리: assert 검사는 -O에서 빠져서 버리고 ValueError로 바꿨어요. 깨진 파일은 --play가 한 줄로 알리고 종료 코드 2로 끝나요. 테스트 32개.

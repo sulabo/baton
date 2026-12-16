@@ -1,0 +1,30 @@
+[사용자] 이어서 하자. 플레이할 때 가끔 뚝 끊기는 느낌이 있어. 500틱마다 압축하면서 쓰느라 그런가?
+[도구 Bash] python3 -c "... flush 한 번 걸리는 시간 측정(gzip, 500줄) x 200 ..."
+[결과] flush: 평균 4.1 ms, 최대 11.8 ms
+[Claude] 한 프레임(16ms) 안이긴 한데 최대가 12ms 가까워요. 쓰기를 백그라운드 스레드로 돌려 볼게요.
+[도구 Edit] tinyrunner/replay.py — threading.Thread(daemon=True) 쓰기 스레드 + queue.Queue로 500틱 조각 전달
+[도구 Bash] for i in $(seq 20); do python3 -m unittest tests.test_replay 2>&1 | tail -1; done | sort | uniq -c
+[결과] 17 OK / 3 FAILED (test_finish_renames: 마지막 조각이 파일에 없음)
+[Claude] 프로그램이 끝날 때 데몬 스레드가 큐를 다 비우기 전에 죽어서 마지막 조각이 빠져요. 20번 중 3번이에요. join으로 기다리게 하면 결국 끝에서 기다리는 거라 얻는 게 거의 없어요. 스레드로 쓰는 방식은 버릴게요.
+[사용자] 그래 버려. 12ms면 참을 만해.
+[도구 Bash] git checkout tinyrunner/replay.py
+[결과] (되돌림)
+[사용자] 그리고 같은 seed로 두 판 연달아 저장했더니 하나가 없어졌어.
+[도구 Read] tinyrunner/paths.py
+[결과] replay_path(seed): replays/replay-<seed>-<YYYYMMDD>.jsonl.gz
+[Claude] 날짜만 들어가서 같은 날 같은 seed면 덮어써요. 시각(초)까지 넣어 볼게요.
+[도구 Edit] tinyrunner/paths.py — 이름을 replay-<seed>-<YYYYMMDD-HHMMSS>.jsonl.gz로
+[도구 Edit] tests/test_paths.py — test_two_saves_do_not_collide(연달아 두 번 저장 → 파일 2개)
+[도구 Bash] python3 -m unittest tests.test_paths
+[결과] FAIL: test_two_saves_do_not_collide — 둘 다 replay-5-20261214-213005.jsonl.gz
+[Claude] 같은 초 안에 두 번 저장하면 여전히 겹쳐요. 시각만으로는 못 막아요. 같은 이름이 이미 있으면 -2, -3을 붙이게 할게요.
+[도구 Edit] tinyrunner/paths.py — replay_path(): 같은 이름(.part 포함)이 있으면 -2, -3 … 을 붙임
+[도구 Bash] python3 -m unittest
+[결과] Ran 27 tests ... OK
+[사용자] 아 민재가 이거 보더니 자기 리듬게임에도 리플레이 붙이고 싶대. 그건 신경 쓰지 마.
+[Claude] 네.
+[도구 Bash] ls replays/ | wc -l
+[결과] 9
+[도구 Bash] git add -A && git commit -m "paths: unique replay names with -N suffix"
+[결과] [main 1f2a3b4] paths: unique replay names with -N suffix
+[Claude] 정리: 백그라운드 스레드로 쓰기는 종료 때 마지막 조각이 빠져서(20번 중 3번) 버렸어요. 파일 이름은 replay-<seed>-<날짜-시각>이고, 같은 이름이 있으면 -N을 붙여요. 테스트 27개.

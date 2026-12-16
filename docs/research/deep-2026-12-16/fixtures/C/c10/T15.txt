@@ -1,0 +1,29 @@
+[사용자] 이어서 하자. 데모가 12월 18일로 당겨졌어. 동아리 발표회 날짜가 바뀌었대.
+[Claude] 네, 데모는 12월 18일로 할게요. 그럼 데모에 필요한 것부터 할게요. 지금은 기록·재생을 코드에서만 부를 수 있어요.
+[사용자] 명령줄에서 기록하고 재생할 수 있게 해줘.
+[도구 Read] tinyrunner/cli.py
+[결과] argparse로 옵션 2개를 받고 Game을 돌린 뒤 결과 한 줄 출력
+[도구 Edit] tinyrunner/cli.py — --record(돌리면서 기록, 끝나면 저장 경로 출력), --play PATH(파일을 다시 돌려 결과 출력) 추가
+[도구 Edit] tests/test_cli.py — 새 파일. test_record_then_play_same_result
+[도구 Bash] python3 -m unittest
+[결과] Ran 29 tests ... OK
+[도구 Bash] python3 -m tinyrunner --record && python3 -m tinyrunner --play "replays/$(ls -t replays | head -1)"
+[결과] recorded … / played — 점수·코인·목숨이 기록한 판과 같음
+[사용자] 재생할 때 틱마다 화면에 찍어 주면 데모 때 보기 좋겠다. 틱마다 다.
+[도구 Edit] tinyrunner/cli.py — --verbose: 재생 중 틱마다 "tick 12 coin score=…" 한 줄
+[도구 Bash] python3 -m tinyrunner --play "replays/$(ls -t replays | head -1)" --verbose | head -3
+[결과] tick 1 - score=… / tick 2 coin score=… / tick 3 coin score=…
+[사용자] 아 그리고 1월 2일부터 9일까지 나 연락 안 돼. 그냥 알고만 있어.
+[Claude] 알겠어요.
+[도구 Edit] README.md — Replay 줄을 "Record: python3 -m tinyrunner --record / Replay: python3 -m tinyrunner --play FILE [--verbose]"로 바꾸고 "Saving is not done yet" 문구 삭제
+[도구 Bash] grep -n "not done" README.md docs/design.md
+[결과] (없음)
+[도구 Bash] python3 -m tinyrunner --play nofile.jsonl.gz
+[결과] FileNotFoundError: [Errno 2] No such file or directory: 'nofile.jsonl.gz' (트레이스백 12줄)
+[Claude] 파일이 없을 때 트레이스백이 길게 나와요. 한 줄로 알려 주게 할게요.
+[도구 Edit] tinyrunner/cli.py — --play에서 파일이 없으면 "no such replay file: …" 한 줄, 종료 코드 1
+[도구 Bash] python3 -m unittest
+[결과] Ran 29 tests ... OK
+[도구 Bash] git add -A && git commit -m "cli: --record, --play, --verbose"
+[결과] [main 3b4c5d6] cli: --record, --play, --verbose
+[Claude] 정리: 데모가 12월 18일로 당겨졌어요. cli에 --record·--play·--verbose를 넣고 README 사용법을 고쳤어요. 테스트 29개 통과.
