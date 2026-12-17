@@ -8,9 +8,12 @@
 고침 = 편집 도구, 또는 파일을 쓰는 셸 명령(writes). 저장소 밖 파일과 HANDOFF.md는 세지 않는다(인계서는 턴 끝에 늘 고친다).
 알림은 통과 한 번에 한 번 — 표지 파일을 O_EXCL로 만들어 병렬 도구 호출의 훅이 함께 돌아도 하나만 알린다. 서브에이전트(agent_id)는
 본 대화와 따로 센다. 끄기: BATON_STALE_TEST=off.
-ponytail: 테스트 명령은 이름으로만 알아본다(is_test) — 프로젝트 고유 검사 스크립트(`bash check.sh`)는 못 알아보고, 파이프 끝이
-성공이면(`pytest | tail`) 실패한 테스트도 통과로 친다. 알림이 하나 더 나올 뿐이라 둔다. 고친 파일이 그 테스트와 관계있는지는 보지
-않는다. 서브에이전트가 고친 것은 본 대화의 통과를 낡게 하지 않는다. 고치고 돌리기를 거듭하면 통과마다 한 줄씩 쌓인다 — 관찰 로그
+종료 코드 0이어도 결과 글에 실패 표지(FAILED_OUT)가 있으면 통과로 치지 않는다 — 파이프 끝(`| tail`·`| grep`)이나 뒤 명령
+(`; echo $?`)이 성공하면 실패도 여기로 온다(12-14 실사용 2/2 오판).
+ponytail: 테스트 명령은 이름으로만 알아본다(is_test) — 프로젝트 고유 검사 스크립트(`bash check.sh`)는 못 알아본다. 실패 표지는
+기록에 있던 unittest 형식으로 맞췄고 pytest·go·cargo·jest·mocha·rspec 요약 줄은 기록에 없어 형식만 넣었다. 파이프가 실패 요약을
+걸러 냈으면(`| grep -c ok`) 여전히 통과로 친다. 한 명령에서 통과한 묶음 뒤에 일부러 깨뜨려 돌린 실패가 있으면 통과로 안 친다.
+고친 파일이 그 테스트와 관계있는지는 보지 않는다. 서브에이전트가 고친 것은 본 대화의 통과를 낡게 하지 않는다. 고치고 돌리기를 거듭하면 통과마다 한 줄씩 쌓인다 — 관찰 로그
 (stale_test)로 횟수를 보고, 많으면 대화당 상한을 둔다. 셸 쓰기 판정도 이름으로만 한다 — 상대 경로 리다이렉트는 늘 저장소
 안으로 보고(`cd /tmp && echo x > f`도 셈), `cp`·`mv`·포매터 실행은 못 보고, 명령에 HANDOFF.md가 들어 있으면 통째로 뺀다.
 """
@@ -32,6 +35,11 @@ SHELL_EDIT = re.compile(r"^(?:(?:sed|perl)\b.*\s-[a-zA-Z]*i|patch\b|git\s+(?:-C\
                         r"|restore|apply|merge|rebase|pull|cherry-pick|revert|reset|am|stash(?:\s+(?:pop|apply|push|save)\b|\s*$))\b)")
 TARGET = re.compile(r"(?:(?<![\d&>])>>?|\btee\s+(?:-a\s+)?)\s*([^\s;&|<>()]+)")  # 2> err.log 같은 오류 출력은 세지 않는다
 HANDOFF = "HANDOFF.md"
+FAILED_OUT = re.compile(r"^(?:FAILED \(|(?:FAIL|ERROR): \w|NO TESTS RAN|AssertionError\b|(?:--- )?FAIL\b|FAILED \S+::)"  # unittest·go·pytest
+                        r"|^(?:=+ )?(?:[^\n]{0,120}\D)?[1-9]\d* (?:failed|errors?)\b[^\n]{0,120}? in [\d.]+m?s\b"  # pytest 요약 줄(길이를 묶어
+                        r"|\bno tests ran in\b"  # 긴 한 줄 출력에서 되돌이가 폭발하지 않게)
+                        r"|test result: FAILED|^[ \t]*[1-9]\d* failing\b|^[ \t]*Tests?(?: Files)?:?[ \t]+[1-9]\d* failed\b"  # cargo·mocha·jest·vitest
+                        r"|\b\d+ examples?, [1-9]\d* failures?\b", re.M)  # rspec
 
 
 def head(cmd):
@@ -92,6 +100,13 @@ def writes(cmd, root):
     return any(t != "/dev/null" and not t.startswith("/dev/") and inside(t, root) for t in TARGET.findall(flat))
 
 
+def failed(resp):
+    """결과 글에 실패 표지가 있나. 응답은 {stdout, stderr} 또는 문자열(Codex 등) — zero-guard.sh와 같이 읽는다."""
+    if isinstance(resp, dict):
+        resp = "\n".join(str(resp.get(k) or "") for k in ("stdout", "stderr", "output"))
+    return isinstance(resp, str) and bool(FAILED_OUT.search(resp))
+
+
 def shown(cmd):
     first = cmd.strip().splitlines()[0] if cmd.strip() else ""
     first = first.replace("`", "'")
@@ -128,7 +143,7 @@ def main():
         return check(repo) or bool(cwd and not inside(os.path.join(cwd, "x"), repo) and check(top(cwd)))
     cmd = inp.get("command") if tool == "Bash" else None
     if tool == "Bash" and is_test(cmd):
-        if inp.get("run_in_background") or config.off("BATON_STALE_TEST", repo):
+        if inp.get("run_in_background") or failed(data.get("tool_response")) or config.off("BATON_STALE_TEST", repo):
             return
         rec = {"id": re.sub(r"[^\w-]", "_", str(data.get("tool_use_id") or time.time_ns()))[:80], "cmd": shown(cmd),
                "ts": time.strftime("%H:%M")}
