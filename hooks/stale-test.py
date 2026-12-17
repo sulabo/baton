@@ -16,7 +16,7 @@ ponytail: 테스트 명령은 이름으로만 알아본다(is_test) — 프로�
 고친 파일이 그 테스트와 관계있는지는 보지 않는다. 서브에이전트가 고친 것은 본 대화의 통과를 낡게 하지 않는다. 고치고 돌리기를 거듭하면 통과마다 한 줄씩 쌓인다 — 관찰 로그
 (stale_test)로 횟수를 보고, 많으면 대화당 상한을 둔다. 셸 쓰기 판정도 이름으로만 한다 — 상대 경로 리다이렉트는 늘 저장소
 안으로 보고(`cd /tmp && echo x > f`도 셈), `cp`·`mv`·포매터 실행은 못 보고, 명령에 HANDOFF.md가 들어 있으면 통째로 뺀다.
-`$X/…` 대상은 같은 명령에서 정한 값으로 푼다(12-17 실사용 오판 2번이 `H=$(mktemp …)`·`S=/private/tmp/…`) — 앞 명령에서 정한 변수나
+`$X/…` 대상은 같은 명령에서 정한 값으로만 푼다(12-17 실사용 오판 2번이 `H=$(mktemp …)`·`S=/private/tmp/…`) — 앞 명령에서 정한 변수나
 `$(pwd)` 같은 값은 못 풀어 저장소 안으로 보고, `mktemp -p .`처럼 저장소 안에 만든 임시 파일은 밖으로 본다.
 """
 import json, os, re, sys, time
@@ -93,21 +93,26 @@ def inside(path, root):
     return bool(root) and os.path.realpath(path).startswith(os.path.realpath(root).rstrip(os.sep) + os.sep)
 
 
-def resolve(target, cmd, depth=3):
-    """`$X/…`를 같은 명령의 X=값(없으면 환경 변수)으로 푼다. mktemp 값은 저장소 밖(None). 못 풀면 그대로 — 저장소 안으로 본다
-    (`for f in …; do … > $f`)."""
-    m = re.match(r"\$\{?(\w+)\}?", target)
-    if not m or depth == 0:
+def assigned(h):
+    """명령에서 X=값으로 정한 변수들. 따옴표 글 안(`git commit -m "X=1"`)에서 시작한 것은 대입이 아니다."""
+    import explore
+    quoted = [q.span() for q in explore.QUOTED.finditer(h)]
+    return {m.group(1): m.group(2) for m in ASSIGN.finditer(h)
+            if not any(a <= m.start(1) < b for a, b in quoted)}
+
+
+def resolve(target, names, depth=3):
+    """`$X/…`를 같은 명령의 X=값으로 푼다. mktemp 값은 저장소 밖(None). 못 풀면 그대로 — 저장소 안으로 본다(`for f in …;
+    do … > $f`). 훅 프로세스의 환경 변수(`$PWD` 등)는 셸의 것과 달라 쓰지 않는다. `${X:-d}`처럼 연산자가 붙으면 풀지 않는다."""
+    m = re.match(r"\$(?:\{(\w+)\}|(\w+))", target)
+    if not m or depth == 0 or (m.group(1) or m.group(2)) not in names:
         return target
-    value = dict(ASSIGN.findall(head(cmd))).get(m.group(1), os.environ.get(m.group(1)))
-    if value is None:
-        return target
-    value = value.strip("\"'")
+    value = names[m.group(1) or m.group(2)].strip("\"'")
     if value.startswith("$(mktemp"):
         return None
     if value.startswith("$("):
         return target
-    return resolve(value + target[m.end():], cmd, depth - 1)
+    return resolve(value + target[m.end():], names, depth - 1)
 
 
 def writes(cmd, root):
@@ -120,8 +125,9 @@ def writes(cmd, root):
     h = head(cmd)  # 따옴표 글은 비우되, 쓰기 대상 자리의 따옴표(`> "$S/a.txt"`)는 벗겨 경로를 본다
     flat = explore.FD.sub(" ", explore.QUOTED.sub(
         lambda q: q.group(0)[1:-1] if AT_TARGET.search(h[max(0, q.start() - 12):q.start()]) else "''", h))
+    names = assigned(h)
     return any(t is not None and t != "/dev/null" and not t.startswith("/dev/") and inside(t, root)
-               for t in (resolve(x, cmd) for x in TARGET.findall(flat)))
+               for t in (resolve(x, names) for x in TARGET.findall(flat)))
 
 
 def failed(resp):

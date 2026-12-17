@@ -47,8 +47,16 @@ class TestCommandTest(unittest.TestCase):
                   "S=/tmp/s; ST=$S/demo; echo x > $ST/LICENSE", "echo x | tee \"/tmp/a b.txt\""):
             self.assertFalse(st.writes(c, root), c)
         for c in ("for f in a.py b.py; do echo x > $f; done", "D=/r/sub; echo x > $D/a.py", 'echo x > "lib/a.py"',
-                  "echo x > $BATON_SURELY_UNSET_VAR/a.py", "D=$(pwd); echo x > $D/a.py", 'echo "a > b" > "/r/x.py"'):
+                  "echo x > $BATON_SURELY_UNSET_VAR/a.py", "D=$(pwd); echo x > $D/a.py", 'echo "a > b" > "/r/x.py"',
+                  "echo x > $PWD/src/a.py", "echo x > ${HOME:-.}/a.py",  # 훅 프로세스의 환경 변수로는 풀지 않는다
+                  'git commit -qm "note: X=/tmp default"; echo a > $X/src/a.py'):  # 따옴표 안 X=는 대입이 아니다
             self.assertTrue(st.writes(c, root), c)
+
+    def test_many_redirect_targets_stay_fast(self):
+        import time
+        t = time.monotonic()
+        self.assertFalse(st.writes("X=/tmp/a; " + "echo a > $X/f; " * 4000, "/r"))
+        self.assertLess(time.monotonic() - t, 3)
 
     def test_failure_marks(self):
         for out in ("FAILED (failures=1)", "ERROR: test_a (m.T.test_a)", "NO TESTS RAN", "AssertionError: 1 != 2",
