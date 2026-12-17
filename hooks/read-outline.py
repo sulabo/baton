@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """PreToolUse 훅(Read 앞). 저장소 안 큰 파일(2만 자 넘음)을 대화에서 처음 통째로 읽으려 하면 그 호출 한 번을 막고 목차(줄 번호)를
-보인다. AI는 필요한 부분만 offset·limit로 읽는다. 같은 호출을 다시 하면 통과한다 — 전부 필요하면 한 번 더 부르면 된다.
+보인다. AI는 필요한 부분만 offset·limit로 읽는다. 같은 호출을 다시 하면 통과한다 — 전부 필요하면 한 번 더 부르면 된다(Read 자체 한도를
+넘는 파일은 그때도 Read가 첫 쪽만 준다). Claude Code는 거절 이유를 "PreToolUse:Read hook error" 머리말로 보여서, 오류가 아니라고 적는다.
 
 왜 막나: 통째로 읽은 글은 대화에 남아 뒤의 모든 모델 호출이 다시 읽는다. 막지 않고 글만 덧붙이면(additionalContext) 그 글은 읽은 결과 옆에 붙어 이번 읽기를 줄이지 못한다(Claude Code hooks 문서
 "PreToolUse decision control" — deny의 permissionDecisionReason은 Claude에게 보인다).
@@ -20,7 +21,7 @@ THRESHOLD = 20_000      # 이보다 긴 글(문자 수)을 통째로 읽으려 �
 MAX_BYTES = 256 * 1024  # Claude Code Read가 이보다 큰 파일은 거절한다
 MIN_ENTRIES, MAX_ENTRIES, MAX_CHARS, CUT = 3, 80, 4000, 100
 PARTIAL = ("offset", "limit", "pages")
-FENCE = re.compile(r"^\s*(?:```|~~~)")
+FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")  # 여는 울타리 — 같은 글자로 같은 길이 이상일 때만 닫힌다(CommonMark)
 HEADING = re.compile(r"^#{1,4}\s+\S")
 PY_DEF = re.compile(r"^(?: {4})?(?:class|def|async\s+def)\s+\w")
 OUTLINES = {".md": (HEADING, True), ".markdown": (HEADING, True), ".py": (PY_DEF, False)}  # 확장자 → (목차 줄 규칙, 코드 울타리 건너뜀)
@@ -29,11 +30,17 @@ OUTLINES = {".md": (HEADING, True), ".markdown": (HEADING, True), ".py": (PY_DEF
 def outline(text, ext):
     """[(줄 번호, 줄)] — 줄 번호는 Read와 같이 \\n으로 나눈 1부터."""
     pat, fenced = OUTLINES[ext]
-    out, fence = [], False
+    out, fence = [], ""
     for i, line in enumerate(text.split("\n"), 1):
-        if fenced and FENCE.match(line):
-            fence = not fence
-        elif not fence and pat.match(line):
+        if i == 1:
+            line = line.lstrip("\ufeff")  # BOM이 첫 줄 제목을 가리지 않게(줄 번호는 그대로)
+        m = FENCE.match(line) if fenced else None
+        if fence:
+            if m and m.group(1)[0] == fence[0] and len(m.group(1)) >= len(fence) and not line[m.end():].strip():
+                fence = ""
+        elif m:
+            fence = m.group(1)
+        elif pat.match(line):
             out.append((i, line.strip()[:CUT]))
     return out
 
@@ -56,11 +63,11 @@ def message(lang, rel, text, entries):
     chars, n = len(text), text.count("\n") + (not text.endswith("\n"))
     if lang == "ko":
         head = (f"[baton] `{rel}`는 {chars:,}자({n:,}줄)라 통째로 읽기 전에 목차를 보여요. 필요한 부분만 `offset`·`limit`로 읽어요. "
-                "정말 전부 필요하면 같은 호출을 한 번 더 하면 통째로 읽혀요.")
+                "오류나 권한 거절이 아니에요. 전부 필요하면 같은 호출을 한 번 더 해요 — 이 훅은 두 번 막지 않아요.")
     else:
         head = (f"[baton] `{rel}` is {chars:,} characters ({n:,} lines), so here is its outline before a whole read. "
-                "Read only the part you need with `offset` and `limit`. If you really need all of it, make the same call again "
-                "and it goes through.")
+                "Read only the part you need with `offset` and `limit`. This is not an error or a permission refusal. If you need "
+                "all of it, make the same call again; this hook won't stop it a second time.")
     return head + "\n" + render(entries, lang)
 
 
