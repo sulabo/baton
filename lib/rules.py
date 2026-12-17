@@ -208,8 +208,8 @@ def index_line(repo, machine, lang="ko"):
                 else "concept index  not injected — the message came from another session or a task notification")
     try:
         src = concepts.read_text(path)
-        text = concepts.index(src, concepts.INDEX_LIMIT_CHARS, rel, lang=lang)
-        full = len(concepts.index(src, 10 ** 9, rel, lang=lang))   # 상한이 없을 때의 길이 — 요약·파일을 뗀 줄임을 드러낸다
+        text = concepts.index(src, concepts.INDEX_LIMIT_CHARS, rel, lang=lang, root=repo)
+        full = len(concepts.index(src, 10 ** 9, rel, lang=lang, root=repo))   # 상한이 없을 때의 길이 — 요약·파일을 뗀 줄임을 드러낸다
     except Exception as e:
         return (f"개념 색인 못 만들었다({type(e).__name__}) — 훅은 색인 없이 간다" if ko
                 else f"concept index  could not be built ({type(e).__name__}) — the hook goes on without it")

@@ -751,7 +751,7 @@ def main():
         mtext, rel, iskip = concept_index(repo, data, machine)
         if iskip is None:
             ilang = i18n.lang(repo)
-            itext = concepts.index(mtext, concepts.INDEX_LIMIT_CHARS, rel, lang=ilang)
+            itext = concepts.index(mtext, concepts.INDEX_LIMIT_CHARS, rel, lang=ilang, root=repo)
             iskip = None if itext else "empty"
     except Exception:
         mtext, itext, iskip = "", "", "error"
@@ -782,7 +782,7 @@ def main():
             room = (limit - len(htext) - len(ctext) - sep - (1 if ctext else 0) - (len(pnote) + 1 if htext and pnote else 0)
                     - (len(ptext) + 1 if ptext else 0) - (len(gtext) + 1 if gtext else 0))
             if len(itext) > room:
-                itext = concepts.index(mtext, room, rel, lang=i18n.lang(repo)) if room > 0 else ""
+                itext = concepts.index(mtext, room, rel, lang=i18n.lang(repo), root=repo) if room > 0 else ""
                 iskip = None if itext else "budget"
         except Exception:
             itext, iskip = "", "error"
