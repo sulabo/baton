@@ -39,6 +39,26 @@ class TestCommandTest(unittest.TestCase):
             self.assertFalse(st.writes(c, root), c)
 
 
+    def test_failure_marks(self):
+        for out in ("FAILED (failures=1)", "ERROR: test_a (m.T.test_a)", "NO TESTS RAN", "AssertionError: 1 != 2",
+                    "--- FAIL: TestA (0.00s)", "FAIL\tpkg/a\t0.01s", "FAILED tests/test_a.py::test_b - assert 0",
+                    "==== 2 failed, 1 passed in 1.03s ====", "1 failed in 0.01s", "===== 1 error in 0.20s =====",
+                    "no tests ran in 0.01s", "test result: FAILED. 1 passed; 1 failed", "  2 failing",
+                    "Tests:       1 failed, 4 passed, 5 total", " Test Files  1 failed | 2 passed (3)", "3 examples, 1 failure"):
+            self.assertTrue(st.failed({"stdout": out}), out)
+        for out in ("OK", "3 passed in 0.2s", "test_failed_login ... ok", "5 examples, 0 failures", "  0 failing",
+                    "Tests:       5 passed, 5 total", "handles 2 errors gracefully", "ok  \tpkg/a\t0.01s", "FAILURES", None, 3):
+            self.assertFalse(st.failed({"stdout": out}), out)
+
+
+    def test_failure_marks_stay_fast_on_huge_output(self):  # 길이를 안 묶은 `.*`는 긴 한 줄에서 몇 분 걸렸다
+        import time
+        for out in ("1 2 3 failed " * 200000, "=" * 1000000, "\n" * 1000000, " \n" * 500000):
+            t = time.monotonic()
+            self.assertFalse(st.failed({"stdout": out}))
+            self.assertLess(time.monotonic() - t, 3)
+
+
 class HookTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -48,7 +68,7 @@ class HookTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def run_hook(self, tool, sid="s1", env=None, agent=None, event="PostToolUse", cwd=None):
+    def run_hook(self, tool, sid="s1", env=None, agent=None, event="PostToolUse", cwd=None, response=None):
         self.n += 1
         e = {k: v for k, v in os.environ.items() if not k.startswith("BATON_")}
         e.update(CLAUDE_PROJECT_DIR=self.root, XDG_CACHE_HOME=os.path.join(self.root, ".cache"),
@@ -59,6 +79,8 @@ class HookTest(unittest.TestCase):
                 "hook_event_name": event, "cwd": cwd or self.root}
         if agent:
             data["agent_id"] = agent
+        if response is not None:
+            data["tool_response"] = response
         r = subprocess.run([sys.executable, HOOK], input=json.dumps(data), capture_output=True, text=True, env=e,
                            cwd=cwd or self.root, timeout=20)
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -93,6 +115,27 @@ class HookTest(unittest.TestCase):
         self.run_hook(PASS, event="PostToolUseFailure")
         self.run_hook(("Bash", {"command": "pytest", "run_in_background": True}))
         self.assertEqual(self.run_hook(self.edit()), "")
+
+    def test_failure_text_is_not_a_pass(self):
+        # 12-14 실사용 2/2: 파이프 끝(tail·grep)이나 뒤 명령(echo)이 성공해 종료 코드 0으로 온 실패 출력(원문 그대로)
+        for out in ({"stdout": "Ran 6 tests in 0.951s\n\nFAILED (failures=2, errors=2)\n", "stderr": ""},
+                    {"stdout": "    self.assertIn('파일에서 연다', out)\nAssertionError: '파일에서 연다' not found in '[bat'\n"},
+                    {"stdout": "Ran 0 tests in 0.000s\n\nNO TESTS RAN\nsuite exit=5\n"},
+                    {"stdout": "", "stderr": "FAIL: test_x (a.T.test_x)\n"},  # 2>&1 없이 stderr로 온 unittest
+                    {"stdout": "===== 1 failed, 3 passed in 0.12s =====\n"}, {"stdout": "--- FAIL: TestX (0.00s)\n"},
+                    "Ran 6 tests in 0.9s\n\nFAILED (errors=1)\n"):  # 문자열 응답(Codex 형식)
+            sid = f"f{self.n}"
+            with self.subTest(out=out):
+                self.run_hook(("Bash", {"command": "python3 -m unittest 2>&1 | tail -5"}), sid=sid, response=out)
+                self.assertEqual(self.run_hook(self.edit(), sid=sid), "")
+
+    def test_passing_text_is_a_pass(self):
+        for out in ({"stdout": "test_failed_path (a.T.test_failed_path) ... ok\nRan 3 tests in 0.1s\n\nOK\n"},
+                    {"stdout": "3 passed, 0 failed in 0.20s\n"}, {"stdout": ""}, "Ran 1 test\n\nOK", {"stdout": None}):
+            sid = f"p{self.n}"
+            with self.subTest(out=out):
+                self.run_hook(("Bash", {"command": "python3 -m unittest 2>&1 | tail -5"}), sid=sid, response=out)
+                self.assertTrue(self.run_hook(self.edit(), sid=sid))
 
     def test_handoff_and_outside_files_do_not_count(self):
         self.run_hook(PASS)
