@@ -115,6 +115,9 @@ class IndexFormatTest(unittest.TestCase):
             p = os.path.join(d, "CONCEPTS.md")
             with open(p, "w", encoding="utf-8") as f:
                 f.write(MAP)
+            for name in ("end", "score", "a", "b", "c", "save"):   # 명령줄은 지도가 가리키는 파일이 있는지 본다
+                os.makedirs(os.path.join(d, "src"), exist_ok=True)
+                open(os.path.join(d, "src", name + ".ts"), "w").close()
             r = subprocess.run([sys.executable, os.path.join(HERE, "concepts.py"), p, "index"],
                                capture_output=True, text=True, check=True)
         self.assertEqual(r.stdout, concepts.index(MAP))
@@ -358,6 +361,91 @@ class IndexBudgetTest(unittest.TestCase):
     def test_too_small_for_one_concept_is_empty(self):
         self.assertEqual(concepts.index(self.big_map(3), len(HEAD) + 5), "")
         self.assertEqual(concepts.index(self.big_map(3), 0), "")
+
+
+class GoneFilesTest(unittest.TestCase):
+    """root를 주면 저장소에 있는 파일만 보이고, 지도에 적힌 파일이 없어진 개념에는 표시가 붙는다(실사용: 14개 중 3개가 없는 경로)."""
+
+    def repo(self, *paths):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        for p in paths:
+            full = os.path.join(d.name, p)
+            if p.endswith("/"):
+                os.makedirs(full, exist_ok=True)
+                continue
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            open(full, "w").close()
+        return d.name
+
+    def test_without_root_paths_are_not_checked(self):
+        self.assertEqual(concepts.index(MAP, root=None), concepts.index(MAP))
+        self.assertIn("2. 저장 슬롯 (미결: 정해지지 않음) · 파일: src/save.ts\n", concepts.index(MAP, root=None))
+
+    def test_only_present_files_are_shown_and_counted(self):
+        root = self.repo("src/end.ts", "src/score.ts", "src/a.ts", "src/c.ts")   # src/b.ts·src/save.ts는 없다
+        self.assertEqual(concepts.index(MAP, root=root).splitlines()[1:], [
+            "1. 엔딩 판정 (없는 파일 1개) — 무엇이 결말을 가르는가 · 파일: src/end.ts, src/score.ts, src/a.ts (+1)",
+            "2. 저장 슬롯 (미결: 정해지지 않음) (없는 파일 1개)",   # 파일이 모두 없어도 줄은 남고, '파일:'은 없다
+        ])
+
+    def test_all_present_adds_no_mark(self):
+        root = self.repo("src/end.ts", "src/score.ts", "src/a.ts", "src/b.ts", "src/c.ts", "src/save.ts")
+        self.assertEqual(concepts.index(MAP, root=root), concepts.index(MAP))
+
+    def test_globs_are_kept_not_guessed(self):
+        text = "## 1. 하나\n- **메타**: 상태=일치 · 파일=`docs/*.md`,`a?.py`,`src/[ab].py`,`gone.py`\n"
+        self.assertEqual(concepts.index(text, root=self.repo()).splitlines()[1:],
+                         ["1. 하나 (없는 파일 1개) · 파일: docs/*.md, a?.py, src/[ab].py"])
+
+    def test_directory_counts_as_present(self):
+        text = "## 1. 하나\n- **메타**: 상태=일치 · 파일=`lib/`,`hooks`\n"
+        self.assertEqual(concepts.index(text, root=self.repo("lib/", "hooks/")).splitlines()[1:], ["1. 하나 · 파일: lib/, hooks"])
+
+    def test_paths_are_relative_to_root(self):
+        root = self.repo("docs/x.md")
+        text = "## 1. 하나\n- **메타**: 상태=일치 · 파일=`docs/x.md`,`x.md`\n"
+        self.assertEqual(concepts.index(text, root=root).splitlines()[1:], ["1. 하나 (없는 파일 1개) · 파일: docs/x.md"])
+
+    def test_a_failed_check_counts_as_present(self):
+        text = "## 1. 하나\n- **메타**: 상태=일치 · 파일=`a.py`\n"
+        with mock.patch.object(concepts.os, "stat", side_effect=PermissionError):
+            self.assertEqual(concepts.index(text, root=self.repo()).splitlines()[1:], ["1. 하나 · 파일: a.py"])
+
+    def test_mark_survives_shrinking(self):
+        names = []
+        parts = []
+        for i in range(1, 13):
+            names += ["src/m%02d/a.py" % i, "src/m%02d/b.py" % i]
+            parts.append("## %d. 개념%02d — 이 개념의 한 줄 요약이다 조금 길게\n- **메타**: 상태=일치 · 파일=`src/m%02d/a.py`,"
+                         "`src/m%02d/b.py`,`src/m%02d/gone.py`\n" % (i, i, i, i, i))
+        out = concepts.index("\n".join(parts), 400, root=self.repo(*names))
+        rows = [l for l in out.splitlines()[1:] if not l.startswith("…")]
+        self.assertLessEqual(len(out), 400)
+        self.assertNotIn("요약이다", out)   # 요약을 다 떼고 파일까지 줄인 단계
+        self.assertGreater(len(rows), 0)
+        for row in rows:
+            self.assertRegex(row, r"^\d+\. 개념\d+ \(없는 파일 1개\) · 파일: src/m\d+/a\.py \(\+1\)$")
+
+    def test_english_mark(self):
+        root = self.repo("src/end.ts")
+        self.assertEqual(concepts.index(EN_MAP, lang="en", root=root).splitlines()[1:], [
+            "1. ending rule (4 files gone) — what decides the ending · files: src/end.ts",
+            "2. save slots (undecided: nothing decided yet) (1 file gone)",
+            "4. rule only",
+        ])
+
+    def test_cli_checks_against_the_repo_root(self):
+        # 명령줄도 훅과 같은 색인을 낸다 — 지도가 docs/ 아래 있어도 경로는 저장소 루트 기준이다(lib/lib.sh ROOT, lib/fresh.sh)
+        root = self.repo("src/end.ts", "docs/")
+        subprocess.run(["git", "init", "-q", root], check=True)
+        p = os.path.join(root, "docs", "CONCEPTS.md")
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(MAP)
+        out = subprocess.run([sys.executable, os.path.join(HERE, "concepts.py"), p, "index"],
+                             capture_output=True, text=True, check=True).stdout
+        self.assertIn("1. 엔딩 판정 (없는 파일 4개) — 무엇이 결말을 가르는가 · 파일: src/end.ts\n", out)
+        self.assertNotIn("src/save.ts", out)
 
 
 class RealMapTest(unittest.TestCase):

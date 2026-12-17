@@ -407,12 +407,14 @@ class ExplainIndexTest(unittest.TestCase):
         # 상한에 맞춰 요약·파일을 뗀 것은 색인에 표시가 없다 — explain이 줄이지 않은 길이와 함께 알린다
         big = "".join("## %d. 개념%d — %s\n- **메타**: 상태=일치 · 파일=`src/a%d.py`,`src/b%d.py`,`src/c%d.py`\n\n"
                       % (i, i, "설명" * 20, i, i, i) for i in range(1, 21))
-        out = rules.explain(repo({"CONCEPTS.md": big}), "x")
+        src = {"src/%s%d.py" % (k, i): "" for i in range(1, 21) for k in "abc"}   # 색인은 저장소에 있는 파일만 보인다
+        r = repo(dict(src, **{"CONCEPTS.md": big}))
+        out = rules.explain(r, "x")
         m = re.search(r"개념 색인 넣는다 — ([0-9,]+)자·개념 20개.*상한 1,500자에 맞춰 이미 줄였다\(줄이지 않으면 ([0-9,]+)자\)", out)
         self.assertIsNotNone(m, out)
         self.assertLess(int(m.group(1).replace(",", "")), int(m.group(2).replace(",", "")))
         with mock.patch.dict(os.environ, {"BATON_LANG": "en"}):
-            self.assertRegex(rules.explain(repo({"CONCEPTS.md": big}), "x"),
+            self.assertRegex(rules.explain(r, "x"),
                              r"Already shortened to fit the 1,500-char cap \([0-9,]+ chars unshortened\)")
 
 
@@ -422,7 +424,7 @@ class ReviewLowTest(unittest.TestCase):
     def test_notice_says_concepts_were_left_out(self):  # A — 개념을 통째로 뺐으면 그렇게 말한다
         big = "".join("## %d. 개념%d — 설명\n- **메타**: 상태=일치 · 파일=`src/a%d.py`,`src/b%d.py`\n\n" % (i, i, i, i)
                       for i in range(1, 121))
-        out = rules.explain(repo({"CONCEPTS.md": big}), "x")
+        out = rules.explain(repo(dict({"src/%s%d.py" % (k, i): "" for i in range(1, 121) for k in "ab"}, **{"CONCEPTS.md": big})), "x")
         m = re.search(r"개념 색인 넣는다 — [0-9,]+자·개념 (\d+)개.*요약·파일을 떼고도 넘쳐 뒤쪽 개념 (\d+)개를 뺐다\(색인 끝 '… \2개 더'\)", out)
         self.assertIsNotNone(m, out)
         self.assertEqual(int(m.group(1)) + int(m.group(2)), 120)
