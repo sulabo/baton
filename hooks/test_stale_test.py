@@ -39,6 +39,25 @@ class TestCommandTest(unittest.TestCase):
             self.assertFalse(st.writes(c, root), c)
 
 
+    def test_shell_writes_resolve_variables_and_quotes(self):
+        root = "/r"
+        for c in ("S=/private/tmp/s; echo x > $S/out.txt", "S=/tmp/s && echo x > ${S}/out.txt",
+                  "H=$(mktemp -d ~/.cache/testhome.XXXX) && printf '[user]\\n' > $H/.gitconfig",  # 12-17 실사용
+                  'S="/tmp/s"; cat > "$S/a.txt" <<EOF\nx\nEOF', 'echo x > "/private/tmp/s/o.txt"',
+                  "S=/tmp/s; ST=$S/demo; echo x > $ST/LICENSE", "echo x | tee \"/tmp/a b.txt\""):
+            self.assertFalse(st.writes(c, root), c)
+        for c in ("for f in a.py b.py; do echo x > $f; done", "D=/r/sub; echo x > $D/a.py", 'echo x > "lib/a.py"',
+                  "echo x > $BATON_SURELY_UNSET_VAR/a.py", "D=$(pwd); echo x > $D/a.py", 'echo "a > b" > "/r/x.py"',
+                  "echo x > $PWD/src/a.py", "echo x > ${HOME:-.}/a.py",  # 훅 프로세스의 환경 변수로는 풀지 않는다
+                  'git commit -qm "note: X=/tmp default"; echo a > $X/src/a.py'):  # 따옴표 안 X=는 대입이 아니다
+            self.assertTrue(st.writes(c, root), c)
+
+    def test_many_redirect_targets_stay_fast(self):
+        import time
+        t = time.monotonic()
+        self.assertFalse(st.writes("X=/tmp/a; " + "echo a > $X/f; " * 4000, "/r"))
+        self.assertLess(time.monotonic() - t, 3)
+
     def test_failure_marks(self):
         for out in ("FAILED (failures=1)", "ERROR: test_a (m.T.test_a)", "NO TESTS RAN", "AssertionError: 1 != 2",
                     "--- FAIL: TestA (0.00s)", "FAIL\tpkg/a\t0.01s", "FAILED tests/test_a.py::test_b - assert 0",
@@ -143,6 +162,13 @@ class HookTest(unittest.TestCase):
         self.assertEqual(self.run_hook(("Edit", {"file_path": "/elsewhere/notes.md"})), "")
         self.assertEqual(self.run_hook(("Bash", {"command": "cat > HANDOFF.md <<'EOF'\nx\nEOF"})), "")
         self.assertTrue(self.run_hook(self.edit()))  # 아직 알리지 않았으니 코드 수정에는 알린다
+
+    def test_writing_to_a_temp_folder_variable_is_not_an_edit(self):  # 12-17 실사용 오판 2번
+        self.run_hook(PASS)
+        for c in ("H=$(mktemp -d ~/.cache/testhome.XXXX) && printf '[user]\\n' > $H/.gitconfig",
+                  "S=/private/tmp/claude-501/s/1/scratchpad; git show origin/main:a.py > $S/main/a.py"):
+            self.assertEqual(self.run_hook(("Bash", {"command": c})), "", c)
+        self.assertTrue(self.run_hook(self.edit()))
 
     def test_shell_edit_after_a_pass(self):
         self.run_hook(PASS)
