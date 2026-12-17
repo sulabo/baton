@@ -535,6 +535,18 @@ class ConceptIndexHookTest(unittest.TestCase):
             self.assertIn("2. 저장 슬롯 · 파일: src/save.ts\n", out)
             self.assertNotIn("없는 파일", out)
 
+    def test_paths_resolve_from_git_top_even_when_the_project_dir_is_a_subfolder(self):
+        # 검토(12-18): CLAUDE_PROJECT_DIR가 모노레포의 하위 폴더면 그 폴더를 기준으로 봐서 있는 파일을 모두 '없는 파일'로 셌다.
+        # 지도 경로는 git 최상위 기준이다(lib/fresh.sh·check.sh와 같다)
+        with tempfile.TemporaryDirectory() as top:
+            subprocess.run(["git", "init", "-q", top], check=True)
+            app = os.path.join(top, "app")
+            self.write(app, "CONCEPTS.md", "## 1. 저장 슬롯\n- **메타**: 상태=일치 · 파일=`app/src/save.ts`\n")
+            self.write(app, "src/save.ts", "")
+            out = self.run_hook(app, "세이브 어디서 해?", session_id="s1").stdout
+            self.assertIn("1. 저장 슬롯 · 파일: app/src/save.ts\n", out)
+            self.assertNotIn("없는 파일", out)
+
     def test_off_switch_and_no_map(self):
         with tempfile.TemporaryDirectory() as root:
             self.assertEqual(self.run_hook(root, "세이브", session_id="s1").stdout, "")

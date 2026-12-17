@@ -389,6 +389,19 @@ class GoneFilesTest(unittest.TestCase):
             "2. 저장 슬롯 (미결: 정해지지 않음) (없는 파일 1개)",   # 파일이 모두 없어도 줄은 남고, '파일:'은 없다
         ])
 
+    def test_anchor_after_a_present_file_is_not_gone(self):
+        # 검토(12-18): meta_files는 ':12'만 떼고 '#절'은 남긴다 — 그 파일이 있으면 있는 것이다
+        text = "## 1. 하나\n- **메타**: 상태=일치 · 파일=`docs/x.md#sec`,`docs/y.md#sec`\n"
+        self.assertEqual(concepts.index(text, root=self.repo("docs/x.md")).splitlines()[1:],
+                         ["1. 하나 (없는 파일 1개) · 파일: docs/x.md#sec"])
+
+    def test_path_root_is_the_git_top_of_the_map_folder(self):
+        top = self.repo("app/CONCEPTS.md")
+        subprocess.run(["git", "init", "-q", top], check=True)
+        self.assertEqual(os.path.realpath(concepts.path_root(os.path.join(top, "app"))), os.path.realpath(top))
+        plain = self.repo("CONCEPTS.md")   # git이 아니면 그 폴더
+        self.assertEqual(concepts.path_root(plain), plain)
+
     def test_all_present_adds_no_mark(self):
         root = self.repo("src/end.ts", "src/score.ts", "src/a.ts", "src/b.ts", "src/c.ts", "src/save.ts")
         self.assertEqual(concepts.index(MAP, root=root), concepts.index(MAP))
