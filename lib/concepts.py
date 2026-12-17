@@ -497,13 +497,27 @@ def on_disk(root, p):
     fail-open: 없다고 확인된 때(FileNotFoundError·NotADirectoryError)만 없다 — 권한 같은 다른 오류는 있다고 본다."""
     if GLOB.search(p):
         return True
+    for q in (p, p.split("#", 1)[0]) if "#" in p else (p,):   # 'a.md#절' — 절 앵커는 떼고도 본다
+        try:
+            os.stat(os.path.join(root, q))
+        except (FileNotFoundError, NotADirectoryError):
+            continue
+        except (OSError, ValueError):
+            return True
+        return True
+    return False
+
+
+def path_root(map_dir, default=None):
+    """지도 경로의 기준 폴더 — 지도가 든 폴더의 git 최상위(lib/lib.sh ROOT·lib/fresh.sh와 같다). git이 아니거나 못 물으면
+    default(훅·explain은 프로젝트 폴더 — docs/CONCEPTS.md도 프로젝트 기준), 없으면 그 폴더(lib.sh와 같다).
+    CLAUDE_PROJECT_DIR가 모노레포의 하위 폴더여도 지도 경로는 git 최상위 기준이다."""
     try:
-        os.stat(os.path.join(root, p))
-    except (FileNotFoundError, NotADirectoryError):
-        return False
-    except (OSError, ValueError):
-        pass
-    return True
+        r = subprocess.run(["git", "-C", map_dir, "rev-parse", "--show-toplevel"], capture_output=True, text=True, timeout=5)
+        top = r.stdout.strip() if r.returncode == 0 else ""
+    except Exception:
+        top = ""
+    return top or default or map_dir
 
 
 def gone_mark(n, ko=True):
@@ -584,13 +598,7 @@ def index(text, max_chars=INDEX_LIMIT_CHARS, path="CONCEPTS.md", lang="ko", root
 
 
 def cmd_index(lines):
-    # 훅과 같은 색인 — 경로는 지도가 든 폴더의 git 저장소 루트 기준(lib/lib.sh ROOT와 같다, git이 아니면 그 폴더)
-    try:
-        r = subprocess.run(["git", "-C", CLI_REPO, "rev-parse", "--show-toplevel"], capture_output=True, text=True, timeout=5)
-        root = r.stdout.strip() or CLI_REPO
-    except Exception:
-        root = CLI_REPO
-    sys.stdout.write(index("\n".join(lines), lang=lang_of(), root=root))
+    sys.stdout.write(index("\n".join(lines), lang=lang_of(), root=path_root(CLI_REPO)))  # 훅과 같은 색인
 
 
 USAGE_EN = """CONCEPTS.md parser shared by baton's scripts. Prints tab-separated lines.
