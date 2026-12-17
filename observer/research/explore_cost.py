@@ -65,10 +65,19 @@ def summary(rows):
             f" · 탐색 10개 이상 {sum(x >= 10 for x in c)}/{len(rows)}")
 
 
+def by_repo(rows):
+    """[(저장소 이름, (탐색 호출 수, 탐색 토큰)), …] → 저장소별 요약 줄. 중앙값이 저장소 섞임 때문에 움직였는지 본다."""
+    groups = {}
+    for repo, r in rows:
+        groups.setdefault(repo, []).append(r)
+    return [f"{repo}: {summary(groups[repo])}" for repo in sorted(groups)]
+
+
 def main(argv):
     p = argparse.ArgumentParser()
     p.add_argument("--since", default="2026-11-04")
     p.add_argument("--until")
+    p.add_argument("--by-repo", action="store_true", help="지도 있는 저장소를 저장소별로도 나눠 적는다(저장소 이름이 찍힌다 — 공개 글에 옮기지 않는다)")
     a = p.parse_args(argv)
     sessions, _ = usage_week.collect("*", date.fromisoformat(a.since))
     until = date.fromisoformat(a.until) if a.until else None
@@ -79,9 +88,12 @@ def main(argv):
         if r is None: continue
         every.append(r)
         if s.get("cwd") and os.path.isfile(os.path.join(s["cwd"], "CONCEPTS.md")):
-            mapped.append(r)
+            mapped.append((os.path.basename(s["cwd"].rstrip("/")), r))
     print(f"[MEASURED·근사] 첫 파일 수정 전 탐색 · {a.since}~{a.until or '오늘'} · 메인 스레드만")
-    print("  지도 있는 저장소(주 지표):", summary(mapped))
+    print("  지도 있는 저장소(주 지표):", summary([r for _, r in mapped]))
+    if a.by_repo:
+        for line in by_repo(mapped):
+            print("    ", line)
     print("  전체 저장소:", summary(every))
 
 
