@@ -15,6 +15,27 @@ def big_md(sections=("Install", "Usage", "Hooks"), per=60):
     return "\n".join(lines) + "\n"
 
 
+import importlib.util
+_spec = importlib.util.spec_from_file_location("read_outline_hook", HOOK)
+ro = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(ro)
+
+
+class OutlineTest(unittest.TestCase):
+    def test_a_fence_closes_only_on_its_own_kind(self):  # 짝이 안 맞는 울타리 하나가 뒤 목차를 지우지 않는다
+        got = ro.outline("# A\n```\n~~~\n```\n## B\n## C\n", ".md")
+        self.assertEqual([n for n, _ in got], [1, 5, 6])
+        got = ro.outline("````md\n```\n# not\n```\n````\n## B\n", ".md")
+        self.assertEqual(got, [(6, "## B")])
+
+    def test_a_byte_order_mark_does_not_hide_line_one(self):
+        self.assertEqual(ro.outline("\ufeff# T\n## a\n## b\n", ".md"), [(1, "# T"), (2, "## a"), (3, "## b")])
+
+    def test_the_message_says_it_is_not_an_error(self):  # Claude Code는 거절 이유를 "hook error" 머리말로 보인다
+        for lang, word in (("ko", "오류"), ("en", "not an error")):
+            self.assertIn(word, ro.message(lang, "a.md", "x" * 30000, [(1, "# a")]))
+
+
 class HookTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
