@@ -69,6 +69,11 @@ class ExploreTest(unittest.TestCase):
         finally:
             os.unlink(f.name)
 
+    def test_by_repo_summarises_each_repo_so_a_mix_shift_shows(self):
+        lines = ec.by_repo([("b", (2, 5)), ("a", (1, 10)), ("a", (3, 30))])
+        self.assertEqual(lines, ["a: 세션 2개 · 탐색 토큰 중앙값 20 · 탐색 호출 중앙값 2 · 탐색 10개 이상 0/2",
+                                 "b: 세션 1개 · 탐색 토큰 중앙값 5 · 탐색 호출 중앙값 2 · 탐색 10개 이상 0/1"])
+
 
 if __name__ == "__main__":
     unittest.main()
