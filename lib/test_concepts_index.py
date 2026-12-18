@@ -177,6 +177,13 @@ class HandoffFocusTest(unittest.TestCase):
         for text in ("src/save.ts를 본다", "`src/save.ts:12`", "(src/save.ts)", "src/save.ts.", "src/save.ts#L3"):
             self.assertIn("인계서에 나옴", concepts.index(MAP, focus=text), text)
 
+    def test_review_path_forms(self):  # 검토(12-18): NFD로 붙여 넣은 한글 경로, 지도의 './'
+        import unicodedata
+        m = "## 1. 결정\n- **메타**: 상태=일치 · 파일=`docs/결정 기록.md`\n\n## 2. 저장\n- **메타**: 상태=일치 · 파일=`./src/save.ts`\n"
+        self.assertIn("1. 결정 (인계서에 나옴)", concepts.index(m, focus=unicodedata.normalize("NFD", "`docs/결정 기록.md`")))
+        self.assertIn("2. 저장 (인계서에 나옴)", concepts.index(m, focus="`src/save.ts`"))
+        self.assertIn("2. 저장 (인계서에 나옴)", concepts.index(m, focus="`./src/save.ts`"))
+
     def test_focused_concept_survives_the_limit(self):
         full = concepts.index(MAP, focus="src/save.ts")
         first = full.splitlines()[1]

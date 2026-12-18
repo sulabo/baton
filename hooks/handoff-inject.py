@@ -634,8 +634,8 @@ FOCUS_SECTIONS = [handoff_check.SECTIONS[2][:2], handoff_check.SECTIONS[6][:2]] 
 
 
 def handoff_focus(repo):
-    """색인에서 앞에 둘 개념을 고를 인계서 글(concepts.index focus) — 관련 파일·다음 행동 절의 항목. 두 절이 없는 인계서(다른 양식)면
-    본문 전체. 없거나 크면 "" — 그러면 예전 순서 그대로. 사실·지난 변경 절은 보지 않는다: 지난 길이지 갈 길이 아니다.
+    """색인에서 앞에 둘 개념을 고를 인계서 글(concepts.index focus) — 관련 파일·다음 행동 절의 줄(목록 아닌 글도). 두 절의 제목이
+    모두 없는 인계서(다른 양식)면 본문 전체. 없거나 크면 "" — 그러면 예전 순서 그대로. 사실·지난 변경 절은 보지 않는다: 지난 길이지 갈 길이 아니다.
     전문을 넣지 않는 프롬프트에도 쓴다: 인계서가 있으면 AI는 대개 그 길로 간다(12-18 baton 대화 31개 중 26개가 '이어서')."""
     path = os.path.join(repo, "HANDOFF.md")
     try:
@@ -645,7 +645,18 @@ def handoff_focus(repo):
             text = f.read()
     except OSError:
         return ""
-    return "\n".join(body for _, _, body in handoff_check.section_items(text, FOCUS_SECTIONS)) or text
+    out, depth = None, 0  # depth: 지금 든 절의 제목 단계. 그보다 깊은 제목(### 하위 절)은 절 안이다
+    for ln in text.splitlines():
+        d, h = handoff_check.DEPTH.match(ln), handoff_check.HEADING.match(ln)
+        if d:
+            if h and any(h.group(1).startswith(ko) or h.group(1).casefold().startswith(en) for ko, en in FOCUS_SECTIONS):
+                out, depth = (out or []), len(d.group(1))
+                continue
+            if depth and len(d.group(1)) <= depth:
+                depth = 0
+        if depth:
+            out.append(ln)
+    return text if out is None else "\n".join(out)
 
 
 def observe(repo, prompt, data, handoff, concept, skip=None, index_chars=None, index_skip=None, pointer=None, due=None,
@@ -771,7 +782,10 @@ def main():
         if iskip is None:
             ilang = i18n.lang(repo)
             iroot = concepts.path_root(os.path.dirname(os.path.join(repo, rel)), repo)  # 지도 경로는 git 최상위 기준
-            ifocus = handoff_focus(repo)
+            try:  # 인계서를 못 읽어도 색인은 예전 순서로 간다
+                ifocus = handoff_focus(repo)
+            except Exception:
+                ifocus = ""
             itext = concepts.index(mtext, concepts.INDEX_LIMIT_CHARS, rel, lang=ilang, root=iroot, focus=ifocus)
             iskip = None if itext else "empty"
     except Exception:
@@ -830,7 +844,7 @@ def main():
         sys.stdout.flush()
     observe(repo, prompt, data, handoff, concept, skip, len(itext) if itext else None, iskip, len(ptext) if ptext else None,
             len(due) if due else None, len(gtext) if gtext else None, gskip,
-            sum(itext.count(m) for m in concepts.FOCUS_MARK.values()) if itext else None)
+            len(re.findall(re.escape(concepts.FOCUS_MARK[i18n.lang(repo) == "ko"]) + " [·—]", itext)) if itext else None)
     if handoff or itext or ptext or gsha is not None:
         # 맨 끝에 기억한다 — 출력 뒤에 훅이 죽으면 출력이 버려질 수 있다. 그때 기억이 없어야 다음에 다시 넣는다
         whole = handoff and (handoff.get("delta") or handoff["lines"] == handoff["total"])  # 잘려 들어간 글은 기억하지 않는다

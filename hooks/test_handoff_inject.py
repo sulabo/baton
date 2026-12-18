@@ -535,6 +535,16 @@ class ConceptIndexHookTest(unittest.TestCase):
             out = self.run_hook(root, "세이브 어디서 해?", session_id="s4").stdout
             self.assertIn("2. 저장 슬롯 (인계서에 나옴)", out)
             self.assertIn("1. 엔딩 판정 · 파일", out)
+            self.write(root, "CONCEPTS.md", self.MAP.replace("## 2. 저장 슬롯", "## 2. 저장 슬롯 — 슬롯 셋"))  # 요약 뒤 표시도 센다
+            self.run_hook(root, "세이브 어디서 해?", session_id="s6")
+            self.assertEqual(self.last_acted(root)["concept_index_focus"], 1)
+            self.write(root, "CONCEPTS.md", self.MAP)
+            # 검토(12-18): 다음 행동을 목록 아닌 글로 써도 그 절만 본다 — 본문 전체로 넘어가 지난 사실을 짚지 않는다
+            self.write(root, "HANDOFF.md", "# 인계\n## 확인된 사실과 결정\n- [V] `src/end.ts` 고침\n"
+                                           "## 관련 파일·심볼\n- 없음\n## 남은 리스크와 다음 행동\n다음은 `src/save.ts` 슬롯 수.\n")
+            out = self.run_hook(root, "세이브 어디서 해?", session_id="s5").stdout
+            self.assertIn("2. 저장 슬롯 (인계서에 나옴)", out)
+            self.assertIn("1. 엔딩 판정 · 파일", out)
             os.remove(os.path.join(root, "HANDOFF.md"))
             out = self.run_hook(root, "세이브 어디서 해?", session_id="s3").stdout
             self.assertLess(out.index("1. 엔딩 판정"), out.index("2. 저장 슬롯 · 파일"))  # 인계서가 없으면 지도 순서

@@ -533,11 +533,16 @@ FOCUS_MARK = {True: " (인계서에 나옴)", False: " (in handoff)"}  # 키: �
 def mentioned(path, text):
     """지도 경로 path가 글 text에 경로 통째로 나오는가. 앞뒤가 경로 글자면 다른 경로다('old/a.py'·'a.py.bak'·'a.pyx').
     뒤에 한국어 조사·문장부호·':줄'·'#앵커'는 된다. 글롭·'#절' 앵커가 붙은 지도 경로는 앵커를 떼고 본다.
-    ponytail: 글롭 경로(src/*.ts)는 맞춰 보지 않는다 — 필요하면 fnmatch로 인계서의 경로 토막과 대조."""
+    지도 경로의 앞 './'는 뗀다. 글에 './a.py'로 적어도 맞는다('.' 뒤 '/'는 경로 글자가 아니게 본다).
+    ponytail: 글롭 경로(src/*.ts)는 맞춰 보지 않는다 — 필요하면 fnmatch로 인계서의 경로 토막과 대조.
+    ponytail: 절대 경로·'~/'·URL·'\\' 구분자로 적은 경로는 앞이 경로 글자라 다른 경로로 본다('old/a.py'를 막는 값).
+    부르는 쪽이 text를 NFC로 맞춘다(index가 한다)."""
     p = path.split("#", 1)[0]
-    if not p or GLOB.search(p):
+    while p.startswith("./"):
+        p = p[2:]
+    if not p or GLOB.search(p) or p not in text:  # 부분 문자열로 먼저 거른다 — 개념 200개 × 큰 인계서에서 정규식을 다 돌지 않게
         return False
-    return re.search(r"(?<![A-Za-z0-9_./-])" + re.escape(p) + r"(?![A-Za-z0-9_/-]|\.[A-Za-z0-9])", text) is not None
+    return re.search(r"(?:(?<![A-Za-z0-9_./-])|(?<=(?<![A-Za-z0-9_./-])\./))" + re.escape(p) + r"(?![A-Za-z0-9_/-]|\.[A-Za-z0-9])", text) is not None
 
 
 def index(text, max_chars=INDEX_LIMIT_CHARS, path="CONCEPTS.md", lang="ko", root=None, focus=""):
@@ -555,6 +560,7 @@ def index(text, max_chars=INDEX_LIMIT_CHARS, path="CONCEPTS.md", lang="ko", root
     대표 파일만 보는 까닭: 여러 개념이 함께 적은 파일(훅 하나)까지 맞추면 baton에서 15개 중 6개가 짚여 표시가 길잡이가 못 됐다(12-18)."""
     ko = lang_of(lang) == "ko"
     lines = unicodedata.normalize("NFC", text).splitlines()  # macOS에서 온 NFD 글자도 같은 이름으로
+    focus = unicodedata.normalize("NFC", focus or "")  # 인계서도 — Finder에서 붙여 넣은 한글 경로
     table = table_states(lines)
     items = []
     for num, name, body in walk(lines):
