@@ -9,7 +9,7 @@
 맥락이 압축 없이 줄어든 만큼은 "맥락이 줄어든 만큼"에 음수로 적어, 몫을 다 더하면 본선 맥락 합과 같다.
 """
 import argparse, collections, glob, json, os, re, statistics, sys
-from datetime import date
+from datetime import date, datetime
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import explore_cost as ec
@@ -134,6 +134,68 @@ def subagents(session_file):
             a0, b0 = segments([c for c, _ in rows])[0]
             out.append((rows[0][0], len(rows), sum(c for c, _ in rows), agent_kind(f),
                         {k: v * ((b0 - a0) if k in S_ONCE else len(rows)) for k, v in sp.items()} if sp else None))
+    return out
+
+
+RELAY_REPORT = 1500  # 릴레이 다리가 끝나며 주 대화에 남기는 보고의 어림 토큰(약 15줄)
+W_IN, W_CR, W_CW5, W_CW1, W_OUT = 1, 0.1, 1.25, 2, 5  # 한도 무게 비율(입력 1 기준) — lib/cost_check.py LIST와 같은 비율
+
+
+def _timed_calls(path, side):
+    """기록의 호출 목록(시각 순서는 기록 순) — message.id당 한 번, 깨진 줄·시각 없는 줄은 건너뛴다. side: 서브에이전트 줄만(True)/주 대화 줄만(False)."""
+    out, seen = [], set()
+    try:
+        fh = open(path, encoding="utf-8", errors="replace")
+    except OSError:
+        return out
+    with fh:
+        for line in fh:
+            try:
+                d = json.loads(line)
+                m, u = d["message"], d["message"]["usage"]
+                t = datetime.fromisoformat(d["timestamp"].replace("Z", "+00:00"))
+                mid = m["id"]
+                if d.get("type") != "assistant" or bool(d.get("isSidechain")) != side or not mid or mid in seen or not isinstance(u, dict):
+                    continue
+                cc = u.get("cache_creation") or {}
+                c1 = cc.get("ephemeral_1h_input_tokens") or 0
+                c5 = (cc.get("ephemeral_5m_input_tokens") or 0) if cc else (u.get("cache_creation_input_tokens") or 0)
+                inp, cr, o = u.get("input_tokens") or 0, u.get("cache_read_input_tokens") or 0, u.get("output_tokens") or 0
+            except (ValueError, KeyError, TypeError, AttributeError):
+                continue
+            seen.add(mid)
+            out.append({"t": t, "ctx": inp + cr + c1 + c5, "model": m.get("model") or "?",
+                        "w": W_IN * inp + W_CR * cr + W_CW5 * c5 + W_CW1 * c1 + W_OUT * o, "out": o})
+    return out
+
+
+def relay_legs(session_file):
+    """그 세션의 릴레이 다리(종류 baton:relay-worker인 서브에이전트)마다 한 항목, 시작 시각 순. 다리가 없으면 [].
+    leg_w = 다리 호출 무게 합 + 보고 꼬리(보고 쓰기 + 그 뒤 주 대화 호출이 읽는 만큼).
+    main_w = 같은 일을 주 대화에서 했다면: 호출마다 읽기는 (주 대화 맥락 + 그때까지 늘어난 만큼), 새로 늘린 만큼은 1시간 쓰기, 출력은 같음, 더하기 늘린 만큼의 꼬리.
+    main_ctx = 다리 첫 호출 이전 주 대화 마지막 호출의 맥락(없으면 0), growth = 다리 맥락 최댓값 − 시작 맥락, after = 다리 뒤 주 대화 호출 수."""
+    main = _timed_calls(session_file, False)
+    legs = []
+    for f in glob.glob(os.path.join(glob.escape(session_file[:-len(".jsonl")]), "subagents", "agent-*.jsonl")):
+        if agent_kind(f) == "baton:relay-worker":
+            cs = _timed_calls(f, True)
+            if cs:
+                legs.append(cs)
+    out = []
+    for cs in sorted(legs, key=lambda cs: cs[0]["t"]):
+        before = [c for c in main if c["t"] <= cs[0]["t"]]
+        after = sum(c["t"] > cs[-1]["t"] for c in main)
+        main_ctx, base = (before[-1]["ctx"] if before else 0), cs[0]["ctx"]
+        main_w, prev = 0.0, base
+        for c in cs:
+            grow = max(c["ctx"] - prev, 0)
+            prev = max(prev, c["ctx"])
+            main_w += W_CR * (main_ctx + prev - base - grow) + W_CW1 * grow + W_OUT * c["out"]
+        growth = prev - base
+        out.append({"calls": len(cs), "model": collections.Counter(c["model"] for c in cs).most_common(1)[0][0],
+                    "avg_ctx": sum(c["ctx"] for c in cs) / len(cs), "start_ctx": base, "main_ctx": main_ctx, "growth": growth, "after": after,
+                    "leg_w": sum(c["w"] for c in cs) + W_CW1 * RELAY_REPORT + W_CR * RELAY_REPORT * after,
+                    "main_w": main_w + W_CR * growth * after})
     return out
 
 

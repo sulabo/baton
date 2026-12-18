@@ -344,5 +344,61 @@ class UsageTest(unittest.TestCase):
         self.assertEqual(hooks, {("Stop", "같은 글"): [2, 2 * area.rough_tokens("같은 글") + area.rough_tokens(" ")]})
 
 
+class RelayLegsTest(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.addCleanup(__import__("shutil").rmtree, self.d)
+        self.sess = os.path.join(self.d, "s.jsonl")
+        os.makedirs(os.path.join(self.d, "s", "subagents"))
+
+    def call(self, mid, sec, side, model="opus", **u):
+        return {"type": "assistant", "isSidechain": side, "timestamp": "2026-12-19T00:00:%02dZ" % sec,
+                "message": {"id": mid, "model": model, "usage": u, "content": []}}
+
+    def write(self, path, rows):
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("broken\n" + "\n".join(json.dumps(r) for r in rows) + "\n")
+
+    def agent(self, name, rows, kind="baton:relay-worker"):
+        p = os.path.join(self.d, "s", "subagents", "agent-%s.jsonl" % name)
+        self.write(p, rows)
+        with open(p[:-len(".jsonl")] + ".meta.json", "w") as f:
+            json.dump({"agentType": kind}, f)
+
+    def leg(self, name="a", t0=3, kind="baton:relay-worker"):
+        c = self.call
+        self.agent(name, [c("A" + name, t0, True, input_tokens=100, cache_read_input_tokens=900, output_tokens=10),
+                          c("A" + name, t0, True, input_tokens=100, cache_read_input_tokens=900, output_tokens=10),  # 같은 id는 한 번
+                          c("B" + name, t0 + 1, True, input_tokens=10, cache_read_input_tokens=1000, output_tokens=20,
+                            cache_creation={"ephemeral_1h_input_tokens": 190}),
+                          c("C" + name, t0 + 2, True, input_tokens=10, cache_read_input_tokens=1190, output_tokens=5)], kind)
+
+    def test_one_leg_is_weighed_against_doing_it_in_the_main_thread(self):
+        c = self.call
+        self.write(self.sess, [c("m1", 1, False, input_tokens=300), c("m2", 2, False, input_tokens=500),
+                               c("m3", 6, False, input_tokens=600), c("m4", 7, False, input_tokens=600)])
+        self.leg()
+        (r,) = area.relay_legs(self.sess)
+        self.assertEqual((r["calls"], r["model"], r["start_ctx"], r["main_ctx"], r["growth"], r["after"]), (3, "opus", 1000, 500, 200, 2))
+        self.assertAlmostEqual(r["avg_ctx"], 3400 / 3)
+        self.assertAlmostEqual(r["leg_w"], 984 + 2 * 1500 + 0.1 * 1500 * 2)  # 4284
+        self.assertAlmostEqual(r["main_w"], 100 + 550 + 95 + 0.1 * 200 * 2)  # 785
+
+    def test_only_relay_workers_in_start_order_and_none_means_empty(self):
+        self.write(self.sess, [])
+        self.assertEqual(area.relay_legs(os.path.join(self.d, "none.jsonl")), [])
+        self.leg("late", 20); self.leg("early", 3); self.leg("other", 5, kind="Explore")
+        legs = area.relay_legs(self.sess)
+        self.assertEqual([l["calls"] for l in legs], [3, 3])
+        self.assertEqual(len(legs), 2)
+        self.assertEqual(area.relay_legs(os.path.join(self.d, "x.jsonl")), [])
+
+    def test_leg_that_started_before_the_main_thread_has_no_main_ctx(self):
+        self.write(self.sess, [self.call("m1", 10, False, input_tokens=900)])
+        self.leg(t0=3)
+        (r,) = area.relay_legs(self.sess)
+        self.assertEqual((r["main_ctx"], r["after"]), (0, 1))
+
+
 if __name__ == "__main__":
     unittest.main()
