@@ -518,6 +518,38 @@ class ConceptIndexHookTest(unittest.TestCase):
             ko = self.run_hook(root, "세이브 어디서 해?", {"BATON_LANG": "ko"}, session_id="s-ko").stdout
             self.assertTrue(ko.startswith(self.INDEX_HEAD), ko)
 
+    def test_handoff_files_put_their_concept_first(self):
+        # 인계서가 길을 이끈다(12-18) — 인계서가 짚은 파일이 든 개념을 색인 앞에, 표시와 함께. 전문을 안 넣는 프롬프트에도
+        with tempfile.TemporaryDirectory() as root:
+            self.write(root, "CONCEPTS.md", self.MAP)
+            self.write(root, "src/end.ts", "")
+            self.write(root, "src/save.ts", "")
+            self.write(root, "HANDOFF.md", "# 인계\n다음 행동: `src/save.ts`의 슬롯 수를 고친다\n")
+            for prompt, sid in (("이어서", "s1"), ("세이브 어디서 해?", "s2")):
+                out = self.run_hook(root, prompt, session_id=sid).stdout
+                self.assertLess(out.index("2. 저장 슬롯 (인계서에 나옴) · 파일: src/save.ts\n"), out.index("1. 엔딩 판정"), out)
+                self.assertEqual(self.last_acted(root)["concept_index_focus"], 1)
+            # 양식대로 쓴 인계서는 관련 파일·다음 행동 절만 본다 — 지난 사실에 나온 파일은 갈 길이 아니다
+            self.write(root, "HANDOFF.md", "# 인계\n## 확인된 사실과 결정\n- [V] `src/end.ts` 고침\n"
+                                           "## 남은 리스크와 다음 행동\n- `src/save.ts` 슬롯 수\n")
+            out = self.run_hook(root, "세이브 어디서 해?", session_id="s4").stdout
+            self.assertIn("2. 저장 슬롯 (인계서에 나옴)", out)
+            self.assertIn("1. 엔딩 판정 · 파일", out)
+            self.write(root, "CONCEPTS.md", self.MAP.replace("## 2. 저장 슬롯", "## 2. 저장 슬롯 — 슬롯 셋"))  # 요약 뒤 표시도 센다
+            self.run_hook(root, "세이브 어디서 해?", session_id="s6")
+            self.assertEqual(self.last_acted(root)["concept_index_focus"], 1)
+            self.write(root, "CONCEPTS.md", self.MAP)
+            # 검토(12-18): 다음 행동을 목록 아닌 글로 써도 그 절만 본다 — 본문 전체로 넘어가 지난 사실을 짚지 않는다
+            self.write(root, "HANDOFF.md", "# 인계\n## 확인된 사실과 결정\n- [V] `src/end.ts` 고침\n"
+                                           "## 관련 파일·심볼\n- 없음\n## 남은 리스크와 다음 행동\n다음은 `src/save.ts` 슬롯 수.\n")
+            out = self.run_hook(root, "세이브 어디서 해?", session_id="s5").stdout
+            self.assertIn("2. 저장 슬롯 (인계서에 나옴)", out)
+            self.assertIn("1. 엔딩 판정 · 파일", out)
+            os.remove(os.path.join(root, "HANDOFF.md"))
+            out = self.run_hook(root, "세이브 어디서 해?", session_id="s3").stdout
+            self.assertLess(out.index("1. 엔딩 판정"), out.index("2. 저장 슬롯 · 파일"))  # 인계서가 없으면 지도 순서
+            self.assertEqual(self.last_acted(root)["concept_index_focus"], 0)
+
     def test_gone_files_are_not_sent(self):
         # 실사용(12-18): 지도가 이미 없어진 파일을 가리켰다 — AI를 없는 파일로 보내지 않고, 그 개념에 표시만 남긴다
         with tempfile.TemporaryDirectory() as root:
