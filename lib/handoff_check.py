@@ -222,7 +222,7 @@ def measure(text):
     """인계서 크기 — 줄 수, 센 글자 수(본문 + 필독 줄 몫), 필독 줄 몫, 줄·글자 상한까지 남은 양(넘었으면 음수).
     size_problems와 남은 자리 한 줄(room_line)이 이것 하나로 세어 둘이 어긋날 수 없다."""
     lines = len(text.splitlines())
-    # 필독 줄은 주입 머리말에 한 번 더 들어간다 — 그 몫까지 상한에 센다(통과한 인계서는 늘 전부 들어간다는 약속, HookOutputBudgetTest)
+    # 필독 줄은 주입 머리말에 한 번 더 들어간다 — 그 몫까지 상한에 센다(통과한 인계서는 전부 들어간다는 약속, HookOutputBudgetTest — 예외: 인계서 갱신 요청이 같은 프롬프트에 들어가면 그 몫을 먼저 뺀다, hooks/handoff-inject.py take_due)
     extra = max(len(must_read_line(text, "ko")), len(must_read_line(text, "en")))
     must = extra + 1 if extra else 0
     chars = len(text) + must
