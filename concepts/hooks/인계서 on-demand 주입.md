@@ -5,7 +5,7 @@ aliases: []
 status: "해소됨(2026-11-21)"
 severity: "—"
 checked: 2026-12-18
-checked_commit: "319b68a"
+checked_commit: "ab52e3c"
 files: ["hooks/handoff-inject.py", "lib/rules.py", "hooks/hooks.json"]
 docs: ["README.md", "README.ko.md", "docs/GUIDE.md", "docs/GUIDE.ko.md", "docs/NORTH_STAR.md", "skills/baton/SKILL.md"]
 ---
