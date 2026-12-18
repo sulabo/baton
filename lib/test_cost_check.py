@@ -3,6 +3,7 @@
 청구 단가(5분·1시간 쓰기 비율·출력)와 이론상 최대, 더 비싸지면 '더 든다'로 말하는지, 0건을 못 셈으로 말하는지, 두 언어 출력."""
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -278,6 +279,67 @@ class CostCheckTest(unittest.TestCase):
         self.assertIsNone(w["sub_start"])
         self.assertNotIn("안고 시작하는 것", cost_check.where_report(w, 30, ko=True))
         self.assertNotIn("What subagents carry", cost_check.where_report(w, 30, ko=False))
+
+    def weight_session(self, main_model="claude-opus-5", legs=(), on=TODAY - timedelta(days=1)):
+        """주 대화 호출 몇 번 + 릴레이 다리(모델 목록). 기록 줄은 모두 시각이 있다 — 다리는 주 대화 호출 사이에 낀다."""
+        self.n += 1
+        base = os.path.join(self.home, ".claude", "projects", "-Users-x-repo", f"w{self.n}")
+        os.makedirs(os.path.dirname(base), exist_ok=True)
+        day = datetime(on.year, on.month, on.day, 12).astimezone().astimezone(timezone.utc)
+        ts = lambda sec: (day + timedelta(seconds=sec)).isoformat().replace("+00:00", "Z")
+        call = lambda mid, sec, side, model, u, content=(): {"type": "assistant", "isSidechain": side, "timestamp": ts(sec), "message": {
+            "id": mid, "model": model, "usage": u, "content": list(content)}}
+        write_tool = {"type": "tool_use", "id": "x", "name": "Write", "input": {"file_path": "a.py", "content": "x" * 280}}  # 100토큰 어림
+        rows = [{"type": "user", "timestamp": ts(0), "cwd": "/Users/x/repo", "entrypoint": "cli", "message": {"content": "해줘"}},
+                call("m1", 1, False, main_model, {"input_tokens": 1000, "output_tokens": 50}),
+                call("m2", 2, False, main_model, {"input_tokens": 10, "cache_read_input_tokens": 1000, "output_tokens": 300}, [write_tool]),
+                call("m3", 50, False, main_model, {"input_tokens": 10, "cache_read_input_tokens": 1200, "output_tokens": 20}),
+                call("m4", 51, False, main_model, {"input_tokens": 10, "cache_read_input_tokens": 1300, "output_tokens": 20})]
+        with open(base + ".jsonl", "w", encoding="utf-8") as f:
+            f.write("\n".join(json.dumps(r) for r in rows) + "\n")
+        for i, model in enumerate(legs):
+            os.makedirs(os.path.join(base, "subagents"), exist_ok=True)
+            u = lambda c, o: {"input_tokens": 10, "cache_read_input_tokens": c, "output_tokens": o}
+            sub = [call(f"L{i}a", 10 + 5 * i, True, model, u(2000, 100)), call(f"L{i}b", 11 + 5 * i, True, model, u(2100, 100))]
+            with open(os.path.join(base, "subagents", f"agent-{i}.jsonl"), "w", encoding="utf-8") as f:
+                f.write("\n".join(json.dumps(r) for r in sub) + "\n")
+            with open(os.path.join(base, "subagents", f"agent-{i}.meta.json"), "w", encoding="utf-8") as f:
+                json.dump({"agentType": "baton:relay-worker"}, f)
+
+    def test_where_shows_limit_weight_and_relay_legs(self):
+        self.weight_session(legs=["claude-opus-5", "claude-opus-5"])
+        w = cost_check.where(today=TODAY)
+        self.assertEqual(w["legs"]["n"], 2); self.assertEqual(w["legs"]["models"], {"opus": 2})
+        self.assertGreater(w["weights"]["tokens"]["cr"], 0); self.assertAlmostEqual(w["weights"]["out_parts"]["file"], 100, delta=2)
+        ko = cost_check.where_report(w, 30, ko=True)
+        for s in ("한도 무게(어림): 캐시 읽기", "캐시 쓰기", "화면에 안 보이는 몫(생각 등) 약", "파일에 쓴 글 1토큰에 한도 약",
+                  "릴레이 다리 2개(opus 2)", "계산상", "배 무거웠다", "5:3:1"):
+            self.assertIn(s, ko)
+        self.assertRegex(ko, r"약 \d+토큰어치")
+        self.assertRegex(ko, r"계산상 \d+\.\d배")
+        self.assertLess(ko.index("릴레이 다리"), ko.index("가정"))
+
+    def test_where_without_relay_legs_has_no_leg_block(self):
+        self.weight_session()
+        w = cost_check.where(today=TODAY)
+        self.assertIsNone(w["legs"]); self.assertIsNotNone(w["weights"])
+        self.assertIn("한도 무게(어림)", cost_check.where_report(w, 30, ko=True))
+        self.assertNotIn("릴레이 다리", cost_check.where_report(w, 30, ko=True))
+        self.assertNotIn("Relay legs", cost_check.where_report(w, 30, ko=False))
+
+    def test_where_sonnet_legs_gain_from_price_ratio_against_an_opus_main_thread(self):
+        self.weight_session(legs=["claude-opus-5"]); a = cost_check.where(today=TODAY)["legs"]
+        self.n = 0; shutil.rmtree(os.path.join(self.home, ".claude"))
+        self.weight_session(legs=["claude-sonnet-5"]); b = cost_check.where(today=TODAY)["legs"]
+        self.assertEqual(b["models"], {"sonnet": 1})
+        self.assertAlmostEqual((b["main_w"] / b["leg_w"]) / (a["main_w"] / a["leg_w"]), 5 / 3)
+
+    def test_where_limit_weight_in_english(self):
+        self.weight_session(legs=["claude-sonnet-5"])
+        en = cost_check.where_report(cost_check.where(today=TODAY), 30, ko=False)
+        for s in ("Limit weight (estimate): cache reads", "cache writes", "output", "you never see on screen", "each token written into a file costs about",
+                  "Relay legs: 1 (sonnet 1)", "x as much on paper", "5:3:1"):
+            self.assertIn(s, en)
 
     def test_where_splits_what_the_command_calls_added(self):
         result = {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": f"t{self.n + 1}-0-0", "content": "r" * 1000}]}}

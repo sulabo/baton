@@ -12,7 +12,7 @@ observer/research/split_sim(until_compaction → dollars / split_dollars). 단�
 2026-11-30 재계산: 11-29 소유자 결과(세션 50개, 옛 단가 두 벌 18.5–34.3%)를 청구 단가로 역산하면 보통 약 15%, 이론상 최대 약 25%.
 옛 단가 두 벌 중 하나(0.396·4.95)는 어떤 정가와도 맞지 않았고, 둘 다 출력을 뺐다.
 """
-import argparse, collections, json, os, re, statistics, sys
+import argparse, collections, glob, json, os, re, statistics, sys
 from datetime import date, timedelta
 
 sys.dont_write_bytecode = True  # 읽기만 하는 명령 — 플러그인 폴더에 __pycache__를 남기지 않는다
@@ -25,6 +25,21 @@ import split_sim, usage_week  # noqa: E402
 
 
 LIST = {"read": 0.20, "write_5m": 5.00, "write_1h": 8.00, "output": 20.00}  # $/MTok, Opus 5.5 정가(2026-11 기준)
+
+
+# ponytail: 모델 단가 비(opus 5 · sonnet 3 · haiku 1)는 가정이다 — 실제 단가가 아니라 한도에서의 무게를 가르는 어림. 모르는 모델과 fable은 opus와 같게 둔다.
+MODEL_RATIO = (("haiku", 1), ("sonnet", 3), ("opus", 5))
+MODEL_RATIO_DEFAULT = 5
+
+
+def model_ratio(model):
+    name = (model or "").lower()
+    return next((r for k, r in MODEL_RATIO if k in name), MODEL_RATIO_DEFAULT)
+
+
+def model_family(model):
+    name = (model or "").lower()
+    return next((k for k, _ in MODEL_RATIO if k in name), model or "?")
 
 
 def call_usage(path):
@@ -246,6 +261,8 @@ def where(days=30, today=None):
     parts, subs, calls, total = [], [], 0, 0
     lists, called, hooks = [], {}, {}  # (시작 시각, 그 세션의 목록), 기간 안에 부른 것, 훅이 넣은 글
     st, st_first, st_total = {}, [], 0
+    wt, wparts, wmodels, wseen = collections.Counter(), collections.Counter(), collections.Counter(), False  # 한도 무게 나누기
+    lg_n, lg_models, lg_w, lg_main = 0, collections.Counter(), 0.0, 0.0  # 릴레이 다리 비교
     rp, rk, rn, r_total = collections.Counter(), collections.Counter(), 0, 0
     for s in sessions:
         rows = explore_cost.calls(s["file"])
@@ -255,6 +272,15 @@ def where(days=30, today=None):
             for k, v in u[1].items(): called.setdefault(k, set()).update(v)
             for k, (n, t) in u[2].items():
                 e = hooks.setdefault(k, [0, 0]); e[0] += n; e[1] += t
+        mains = area.weights(s["file"])
+        for f in [s["file"]] + sorted(glob.glob(os.path.join(glob.escape(s["file"][:-len(".jsonl")]), "subagents", "*.jsonl"))):
+            x = mains if f == s["file"] else area.weights(f)
+            if x:
+                wseen = True; wt.update(x["tokens"]); wparts.update(x["out_parts"]); wmodels.update(x["models"])
+        main_ratio = model_ratio(collections.Counter(mains["models"]).most_common(1)[0][0]) if mains and mains["models"] else MODEL_RATIO_DEFAULT
+        for lg in area.relay_legs(s["file"]):
+            lg_n += 1; lg_models[model_family(lg["model"])] += 1
+            lg_w += lg["leg_w"] * model_ratio(lg["model"]); lg_main += lg["main_w"] * main_ratio
         if not rows or len(rows) < 2: continue  # 호출 하나로는 무엇이 맥락을 늘렸는지 볼 수 없다
         parts.append(area.breakdown(rows)); calls += len(rows); total += sum(c for c, _ in rows)
         r = area.run_parts(s["file"], rows)
@@ -300,7 +326,9 @@ def where(days=30, today=None):
                 "agent": (len(now["agent"]), gone["agent"]), "mcp": (len(now["mcp"]), gone["mcp"]), "sessions": len(recent)}
     again = {k: v for k, v in hooks.items() if v[0] > 1}  # 한 번 들어온 글은 반복이 아니다
     hook_top = [(k[0], k[1], n, t / n) for k, (n, t) in sorted(again.items(), key=lambda kv: (-kv[1][1], kv[0]))][:HOOK_TOP]
-    return {"idle": idle, "hooks": hook_top, "hook_max": max((v[0] for v in again.values()), default=0), "run": run, "start": start, "sub_start": sub_start, "since": since, "seen": len(sessions), "counted": len(parts), "calls": calls, "top": top, "subs": sub,
+    weights = {"tokens": dict(wt), "out_parts": dict(wparts), "models": wmodels} if wseen and sum(wt.values()) else None
+    legs = {"n": lg_n, "models": lg_models, "leg_w": lg_w, "main_w": lg_main} if lg_n else None
+    return {"weights": weights, "legs": legs, "idle": idle, "hooks": hook_top, "hook_max": max((v[0] for v in again.values()), default=0), "run": run, "start": start, "sub_start": sub_start, "since": since, "seen": len(sessions), "counted": len(parts), "calls": calls, "top": top, "subs": sub,
             "reads": tot("reads"), "rereads": tot("rereads"), "partial": tot("partial")}
 
 
@@ -361,6 +389,34 @@ def idle_lines(w, ko):
                     "This calculation cannot tell whether an instruction is out of date or two rules pull against each other. Ask Claude for a prompt audit and a harness audit.")
         out.append("  해 볼 것(계산이 아니라 제안)" if ko else "  Things to try (suggestions, not a calculation)")
         out += [f"    - {t}" for t in tips]
+    return out
+
+
+def weight_lines(w, ko):
+    """--where 보고의 "한도 무게"(종류별 몫·보이지 않는 출력·파일에 쓴 글 값)와 "릴레이 다리" 블록. 기록이 없으면 그 블록은 뺀다."""
+    import area
+    out, x, lg = [], w.get("weights"), w.get("legs")
+    if x:
+        t = x["tokens"]
+        parts = {"in": area.W_IN * t["in"], "cr": area.W_CR * t["cr"], "cw": area.W_CW5 * t["cw5"] + area.W_CW1 * t["cw1"], "out": area.W_OUT * t["out"]}
+        total = sum(parts.values())
+        if total:
+            pc = lambda k: f"{parts[k] / total * 100:.0f}%"
+            think = max(t["out"] - sum(x["out_parts"].values()), 0) / t["out"] * 100 if t["out"] else 0
+            file_w = x["out_parts"].get("file", 0) * area.W_OUT
+            if ko:
+                out += [f"  한도 무게(어림): 캐시 읽기 {pc('cr')} · 캐시 쓰기 {pc('cw')} · 출력 {pc('out')}",
+                        f"    출력 중 화면에 안 보이는 몫(생각 등) 약 {think:.0f}%" + (f" · 파일에 쓴 글 1토큰에 한도 약 {total / file_w:,.0f}토큰어치(입력 토큰 값으로)" if file_w else "")]
+            else:
+                out += [f"  Limit weight (estimate): cache reads {pc('cr')} · cache writes {pc('cw')} · output {pc('out')}",
+                        f"    Share of output you never see on screen (thinking and the like) about {think:.0f}%"
+                        + (f" · each token written into a file costs about {total / file_w:,.0f} tokens of limit (counted as input tokens)" if file_w else "")]
+    if lg and lg["leg_w"] > 0:
+        names = " · ".join(f"{k} {v}" for k, v in lg["models"].most_common())
+        m = lg["main_w"] / lg["leg_w"]
+        out.append(f"  릴레이 다리 {lg['n']}개({names}): 같은 일을 주 대화에서 했다면 계산상 {m:.1f}배 무거웠다(어림 — 주 대화가 이미 아는 것은 못 침, 모델 단가 비 5:3:1 가정)" if ko else
+                   f"  Relay legs: {lg['n']} ({names}). Done in the main thread instead, the same work would have weighed {m:.1f}x as much on paper "
+                   "(estimate: what the main thread already knows is not credited; model price ratio assumed 5:3:1)")
     return out
 
 
@@ -429,6 +485,7 @@ def where_report(w, days, ko):
         if w["reads"]:
             lines.append(f"  읽었던 파일 또 읽기: Read {w['reads']:,}번 중 {w['rereads']:,}번({pct(w['rereads'] / w['reads'])})"
                          f" — 그중 {w['partial']:,}번은 범위를 정한 읽기라 나눠 읽은 것일 수 있다.")
+        lines += weight_lines(w, ko)
         lines += idle_lines(w, ko)
         lines += ["", "가정",
                   "  - 어림이다. 맥락이 늘어난 만큼을 바로 앞 호출의 몫으로 돌린다 — 도구 결과에 그 사이 사람 글·훅 주입이 섞인다.",
@@ -440,6 +497,7 @@ def where_report(w, days, ko):
                      " 같은 호출에 다른 도구가 섞였으면 그 입력과 결과도 함께 센다."] if w["run"] else []),
                   "  - 호출마다 맥락 크기를 더한 값은 한도 사용에 가까운 값이지 한도 그 자체가 아니다. 출력 토큰과 모델별 무게는 뺐다.",
                   "  - 서브에이전트는 주 대화와 다른 모델로 돌 수 있어 한도에서의 무게가 같지 않을 수 있다.",
+                  *(["  - 한도 무게: 입력 1 · 캐시 읽기 0.1 · 쓰기 1.25(1시간은 2) · 출력 5의 비로 센 어림이다(입력은 캐시 읽기의 10배). 측정이 아니다."] if w.get("weights") else []),
                   *(["  - 서브에이전트의 종류는 기록 옆 메타 파일에 적힌 이름이다(이름을 붙여 부른 에이전트는 원래 종류로 묶고, 원래 종류가 안 적혀 있으면 그 이름으로 나온다). 출처별 크기는 주 대화에"
                      " 맞춘 글자 수 계수를 그대로 쓴 어림이다."] if w["sub_start"] else []),
                   *(["  - 안 부른 것: 서브에이전트가 부른 스킬·도구는 세지 않았고, 다른 이름(별칭)으로 부른 것은 놓칠 수 있다. 0번은 이 기간·이 기록에서의 0번이다."] if w.get("idle") else []),
@@ -499,6 +557,7 @@ def where_report(w, days, ko):
             lines.append(f"  Reading a file again: {w['rereads']:,} of {w['reads']:,} Read calls ({pct(w['rereads'] / w['reads'])}) "
                          f"opened a file already read in that session; {w['partial']:,} of those read a range, so they may be "
                          "one file read in parts.")
+        lines += weight_lines(w, ko)
         lines += idle_lines(w, ko)
         lines += ["", "Assumptions",
                   "  - An estimate. Context growth is put down to the call just before it, so a tool result is mixed with any "
@@ -515,6 +574,7 @@ def where_report(w, days, ko):
                   "  - The sum of context sizes is close to limit use, not the limit itself. Output tokens and per-model weights "
                   "are left out.",
                   "  - Subagents may run on a different model, so they may not weigh the same against your limit.",
+                  *(["  - Limit weight: counted at input 1 · cache read 0.1 · cache write 1.25 (2 for the 1-hour kind) · output 5 (input is 10x a cache read). An estimate, not a measurement."] if w.get("weights") else []),
                   *(["  - A subagent's kind is the name in the metadata file next to its log (an agent started under a name is grouped under the kind it was "
                      "started from, or under that name when the kind is not recorded). Its sources are sized with the same character-count factors that were fitted to the main thread."]
                     if w["sub_start"] else []),

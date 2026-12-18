@@ -9,7 +9,7 @@
 맥락이 압축 없이 줄어든 만큼은 "맥락이 줄어든 만큼"에 음수로 적어, 몫을 다 더하면 본선 맥락 합과 같다.
 """
 import argparse, collections, glob, json, os, re, statistics, sys
-from datetime import date
+from datetime import date, datetime
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import explore_cost as ec
@@ -137,6 +137,68 @@ def subagents(session_file):
     return out
 
 
+RELAY_REPORT = 1500  # 릴레이 다리가 끝나며 주 대화에 남기는 보고의 어림 토큰(약 15줄)
+W_IN, W_CR, W_CW5, W_CW1, W_OUT = 1, 0.1, 1.25, 2, 5  # 한도 무게 비율(입력 1 기준) — lib/cost_check.py LIST와 같은 비율
+
+
+def _timed_calls(path, side):
+    """기록의 호출 목록(시각 순서는 기록 순) — message.id당 한 번, 깨진 줄·시각 없는 줄은 건너뛴다. side: 서브에이전트 줄만(True)/주 대화 줄만(False)."""
+    out, seen = [], set()
+    try:
+        fh = open(path, encoding="utf-8", errors="replace")
+    except OSError:
+        return out
+    with fh:
+        for line in fh:
+            try:
+                d = json.loads(line)
+                m, u = d["message"], d["message"]["usage"]
+                t = datetime.fromisoformat(d["timestamp"].replace("Z", "+00:00"))
+                mid = m["id"]
+                if d.get("type") != "assistant" or bool(d.get("isSidechain")) != side or not mid or mid in seen or not isinstance(u, dict):
+                    continue
+                cc = u.get("cache_creation") or {}
+                c1 = cc.get("ephemeral_1h_input_tokens") or 0
+                c5 = (cc.get("ephemeral_5m_input_tokens") or 0) if cc else (u.get("cache_creation_input_tokens") or 0)
+                inp, cr, o = u.get("input_tokens") or 0, u.get("cache_read_input_tokens") or 0, u.get("output_tokens") or 0
+            except (ValueError, KeyError, TypeError, AttributeError):
+                continue
+            seen.add(mid)
+            out.append({"t": t, "ctx": inp + cr + c1 + c5, "model": m.get("model") or "?",
+                        "w": W_IN * inp + W_CR * cr + W_CW5 * c5 + W_CW1 * c1 + W_OUT * o, "out": o})
+    return out
+
+
+def relay_legs(session_file):
+    """그 세션의 릴레이 다리(종류 baton:relay-worker인 서브에이전트)마다 한 항목, 시작 시각 순. 다리가 없으면 [].
+    leg_w = 다리 호출 무게 합 + 보고 꼬리(보고 쓰기 + 그 뒤 주 대화 호출이 읽는 만큼).
+    main_w = 같은 일을 주 대화에서 했다면: 호출마다 읽기는 (주 대화 맥락 + 그때까지 늘어난 만큼), 새로 늘린 만큼은 1시간 쓰기, 출력은 같음, 더하기 늘린 만큼의 꼬리.
+    main_ctx = 다리 첫 호출 이전 주 대화 마지막 호출의 맥락(없으면 0), growth = 다리 맥락 최댓값 − 시작 맥락, after = 다리 뒤 주 대화 호출 수."""
+    main = _timed_calls(session_file, False)
+    legs = []
+    for f in glob.glob(os.path.join(glob.escape(session_file[:-len(".jsonl")]), "subagents", "agent-*.jsonl")):
+        if agent_kind(f) == "baton:relay-worker":
+            cs = _timed_calls(f, True)
+            if cs:
+                legs.append(cs)
+    out = []
+    for cs in sorted(legs, key=lambda cs: cs[0]["t"]):
+        before = [c for c in main if c["t"] <= cs[0]["t"]]
+        after = sum(c["t"] > cs[-1]["t"] for c in main)
+        main_ctx, base = (before[-1]["ctx"] if before else 0), cs[0]["ctx"]
+        main_w, prev = 0.0, base
+        for c in cs:
+            grow = max(c["ctx"] - prev, 0)
+            prev = max(prev, c["ctx"])
+            main_w += W_CR * (main_ctx + prev - base - grow) + W_CW1 * grow + W_OUT * c["out"]
+        growth = prev - base
+        out.append({"calls": len(cs), "model": collections.Counter(c["model"] for c in cs).most_common(1)[0][0],
+                    "avg_ctx": sum(c["ctx"] for c in cs) / len(cs), "start_ctx": base, "main_ctx": main_ctx, "growth": growth, "after": after,
+                    "leg_w": sum(c["w"] for c in cs) + W_CW1 * RELAY_REPORT + W_CR * RELAY_REPORT * after,
+                    "main_w": main_w + W_CR * growth * after})
+    return out
+
+
 S_INST, S_MEM, S_SKILL, S_AGENT, S_MCP, S_TOOLS, S_HOOK, S_REST = ("지침 파일(CLAUDE.md 등)", "메모리 색인", "스킬 목록", "에이전트 목록",
                                                                    "MCP 서버 안내", "나중에 불러 쓰는 도구 목록", "훅이 시작할 때 넣은 글",
                                                                    "그 밖(첫 요청 등 기록에서 못 가른 것)")
@@ -154,6 +216,58 @@ def rough_tokens(text):
     다른 언어·다른 모델에서는 더 어긋날 수 있다. 정확히 하려면 토큰 세기 API가 필요하다."""
     asc = len(text.encode("ascii", "ignore"))  # ASCII 글자 수 — 글자마다 도는 것보다 수십 배 빠르다
     return asc * 0.36 + (len(text) - asc) * 2
+
+
+_FILE_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
+
+
+def weights(path):
+    """기록 하나의 토큰을 종류별(in·cr·cw5·cw1·out)로 합치고, 출력이 어디로 갔는지(보이는 글자의 어림 토큰)를 나눈다. 못 읽으면 None.
+    실제 기록은 한 메시지를 블록마다 한 줄로 나눠 찍으므로, 사용량(토큰·모델·호출 수)은 message.id마다 한 번, 내용 블록은 줄마다 센다. cache_creation이 없는 옛 형식의 쓰기는 5분으로 본다."""
+    tok = dict.fromkeys(("in", "cr", "cw5", "cw1", "out"), 0)
+    parts = dict.fromkeys(("file", "bash", "tool", "text", "think"), 0.0)
+    models, seen = collections.Counter(), set()
+    try:
+        fh = open(path, encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    with fh:
+        for line in fh:
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            m = d.get("message") if isinstance(d, dict) and d.get("type") == "assistant" else None
+            if not isinstance(m, dict):
+                continue
+            u, mid = m.get("usage"), m.get("id")
+            if not isinstance(u, dict) or not mid:
+                continue
+            if mid not in seen:  # 사용량은 메시지당 한 번 — 내용 블록은 아래에서 줄마다 센다
+                seen.add(mid)
+                models[m.get("model") or "?"] += 1
+                cc = u.get("cache_creation") or {}
+                tok["cw1"] += cc.get("ephemeral_1h_input_tokens") or 0
+                tok["cw5"] += (cc.get("ephemeral_5m_input_tokens") or 0) if cc else (u.get("cache_creation_input_tokens") or 0)
+                tok["in"] += u.get("input_tokens") or 0
+                tok["cr"] += u.get("cache_read_input_tokens") or 0
+                tok["out"] += u.get("output_tokens") or 0
+            for b in m.get("content") or []:
+                if not isinstance(b, dict):
+                    continue
+                t, i = b.get("type"), b.get("input") or {}
+                if t == "text":
+                    parts["text"] += rough_tokens(str(b.get("text", "")))
+                elif t == "thinking":
+                    parts["think"] += rough_tokens(str(b.get("thinking", "")))
+                elif t == "tool_use" and b.get("name") in _FILE_TOOLS:
+                    parts["file"] += rough_tokens(str(i.get("new_string", "")) + str(i.get("content", "")) + "".join(
+                        str(e.get("new_string", "")) for e in i.get("edits") or [] if isinstance(e, dict)))
+                elif t == "tool_use" and b.get("name") == "Bash":
+                    parts["bash"] += rough_tokens(str(i.get("command", "")))
+                elif t == "tool_use":
+                    parts["tool"] += rough_tokens(json.dumps(i, ensure_ascii=False))
+    return {"calls": len(seen), "tokens": tok, "models": dict(models), "out_parts": parts}
 
 
 def _start_texts(a):
