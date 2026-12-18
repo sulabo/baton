@@ -45,6 +45,24 @@ class RelayWorkerTest(unittest.TestCase):
         for used in ("`changed:`", "`check:`", "`left:`", "`blocked`"):
             self.assertIn(used, self.skill)
 
+    def test_lighter_legs_only_in_a_relay_under_a_heavy_coordinator(self):
+        # 12-19 소유자: 모델 나누기는 릴레이에서만, 사용자가 쓰는 모델보다 가벼울 때만 뜻이 있다.
+        # 정해진 일만 가볍게, 판단 일·가벼운 조정자·사용자가 한 모델을 원하면 model을 빼서 조정자 모델을 물려받는다
+        skill = " ".join(self.skill.split())
+        self.assertIn('`model: "sonnet"`', skill)
+        self.assertIn("only when this conversation runs on Opus or Fable", skill)
+        self.assertIn("A judgment chunk never gets a lighter model", skill)
+        self.assertIn("leave `model` out", skill)
+        self.assertIn("Never change the model of this conversation", skill)
+        # 검사가 실패한 가벼운 다리는 조정자 모델로 다시 — 같은 실패 두 번 멈춤 규칙은 그대로
+        self.assertIn("send the same chunk again without `model`", skill)
+        # 통과했는데 틀린 것을 막는 줄: 실제 데이터를 읽는 정해진 일은 완료 조건에 실제 데이터 대조를 넣는다
+        self.assertIn("against real data", skill)
+        # 보고에 다리 모델과 첫판 통과 여부 — 쓰는 동안 모델별 실패율이 쌓인다
+        report = " ".join(self.skill.split("## 5. Report", 1)[1].split())
+        self.assertIn("the leg's model", report)
+        self.assertIn("first try or retried", report)
+
     def test_stop_rules_and_main_thread_checks(self):
         skill = " ".join(self.skill.split())
         self.assertIn("this conversation coordinates and does no chunk work itself", skill)
