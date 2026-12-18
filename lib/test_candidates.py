@@ -160,6 +160,44 @@ class Sessions(Base):
                           ("반짝이 효과", {"src/fx/particle.ts"})])
         self.assertTrue(all(re.fullmatch(r"\d{4}-\d{2}-\d{2}", t["day"]) for t in turns))
 
+    def test_edits_in_worktrees_and_shell_count(self):
+        # 실사용(12-18): 코드는 거의 작업 사본(git worktree)과 셸 명령으로 고쳤다 — 그것을 못 봐 고친 턴이 596턴 중 2턴이었다
+        wt = os.path.join(self.tmp.name, "repo-wt", "fix")
+        other = os.path.join(self.tmp.name, "other-wt")
+        def bash(cmd, ts, cwd=None):
+            r = {"type": "assistant", "timestamp": ts,
+                 "message": {"content": [{"type": "tool_use", "name": "Bash", "input": {"command": cmd}}]}}
+            return dict(r, cwd=cwd) if cwd else r
+        path = self.session("s1", [
+            user("세이브 고쳐줘", "2026-09-01T03:00:00Z"),
+            bash("cd %s && git worktree add -q -b fix %s origin/main" % (self.repo, wt), "2026-09-01T03:00:10Z"),
+            bash("git -C /elsewhere worktree add %s" % other, "2026-09-01T03:00:20Z"),          # 다른 저장소의 작업 사본
+            edit(os.path.join(wt, "src/save/save.ts"), "2026-09-01T03:01:00Z"),
+            edit(os.path.join(other, "src/fx/old.ts"), "2026-09-01T03:01:10Z"),
+            edit(self.p(".claude/worktrees/agent-1/src/level/map.ts"), "2026-09-01T03:01:20Z"),  # 에이전트 작업 사본
+            user("반짝이 효과", "2026-09-02T03:00:00Z"),
+            bash("cd %s && sed -i '' 's/a/b/' src/fx/glow.ts" % wt, "2026-09-02T03:01:00Z"),
+            bash("python3 - <<'X'\np='src/fx/particle.ts'; open(p,'w').write('')\nX", "2026-09-02T03:02:00Z", cwd=self.repo),
+            bash("echo hi > %s/src/fx/old.ts && x=$((1 > 2)) && echo , > /dev/null" % wt, "2026-09-02T03:03:00Z"),
+            bash("cat > src/nope.ts <<'X'\nX", "2026-09-02T03:04:00Z", cwd=self.repo),       # 저장소에 없던 파일 — 잡음으로 본다
+        ])
+        roots = candidates.worktree_roots(self.repo, [path])
+        self.assertEqual(roots, [wt])
+        turns = candidates.read_turns(self.repo, path, roots)
+        self.assertEqual([(t["text"], t["files"]) for t in turns],
+                         [("세이브 고쳐줘", {"src/save/save.ts", "src/level/map.ts"}),
+                          ("반짝이 효과", {"src/fx/glow.ts", "src/fx/particle.ts", "src/fx/old.ts"})])
+
+    def test_shell_writes(self):
+        w = candidates.shell_writes
+        self.assertEqual(w("sed -i '' -e 's/a/b/' a.py b.py", "/r"), ["/r/a.py", "/r/b.py"])
+        self.assertEqual(w("cd sub && perl -pi -e 's/x/y/' c.py", "/r"), ["/r/sub/c.py"])
+        self.assertEqual(w("echo x >> log.txt; tee -a t.md < in", "/r"), ["/r/log.txt", "/r/t.md"])
+        self.assertEqual(w("cmd 2>&1 > /dev/null; a=$(b) > \"$S/x\"", "/r"), [])       # /dev/·변수 경로는 버린다
+        self.assertEqual(w("python3 - <<'E'\nopen('~/x/y.md','w')\nq = 'z.py'\nopen(q, \"a\")\nE", "/r"),
+                         [os.path.expanduser("~/x/y.md"), "/r/z.py"])
+        self.assertEqual(w("grep -n x a.py | head > /dev/null", "/r"), [])
+
     def test_day_is_local_date_and_naive_time_is_utc(self):
         path = self.session("s1", [user("밤 작업", "2026-09-01T23:30:00Z"), user("타임존 없음", "2026-09-02T23:30:00")])
         with mock.patch.dict(os.environ, {"TZ": "Asia/Seoul"}):

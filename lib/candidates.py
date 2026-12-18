@@ -11,7 +11,7 @@
   candidates.py promote-alias <번호> "<구절>" <저장소 루트>  사람이 고른 별칭을 그 개념 메타 줄의 별칭=에 덧붙인다(인자 셋 정확히)
   candidates.py dismiss <후보 id> [저장소 루트]       사람이 버린 후보 — 다음 scan부터 안 낸다
 """
-import collections, getpass, glob, hashlib, json, os, re, sys, tempfile
+import collections, getpass, glob, hashlib, json, os, re, shlex, sys, tempfile
 from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -193,8 +193,173 @@ def session_files(repo):
     return out, counts
 
 
-def read_turns(repo, path):
-    """[{"day", "text"(슬래시 명령이면 None), "files"(그 턴에 고친 저장소 파일, 허브 제외), "uid"(프롬프트 기록 id)}] — 메인의 사람 프롬프트가 턴 경계, 고친 것은 메인+서브에이전트."""
+# ── 작업 사본·셸로 고친 파일 ─────────────────────────────────────────────
+# 실사용(12-18): baton 대화 596턴 중 고친 턴이 2턴으로 보였다. 코드는 거의 git worktree 작업 사본과 셸 명령(sed -i·python의 open)으로
+# 고쳤는데, 편집 도구로 저장소 루트 아래를 고친 것만 셌다. 작업 사본은 이름으로 짐작하지 않는다(~/baton-ops는 다른 저장소다) —
+# 기록에 남은 `git worktree add <경로>` 중 이 저장소에서 만든 것만 쓴다.
+AGENT_WT = re.compile(r"^\.claude/worktrees/[^/]+/(.+)$")  # Claude Code가 저장소 안에 만드는 작업 사본(에이전트 isolation·EnterWorktree)
+SH_SEG = re.compile(r"&&|\|\||;|\n|\|")
+SH_CD = re.compile(r"^cd\s+(\S+)$")
+SH_INPLACE = re.compile(r"^(?:sed|perl)\b.*\s-[a-zA-Z]*i")
+SH_REDIR = re.compile(r"(?<![\d&<>])>>?\s*(['\"]?)([^\s;&|<>()'\"]+)\1|\btee\s+(?:-a\s+)?(['\"]?)([^\s;&|<>()'\"]+)\3")
+PY_OPEN = re.compile(r"open\(\s*(?:os\.path\.expanduser\(\s*)?(?:(['\"])([^'\"\n]+)\1\)?|(\w+))\s*,\s*['\"][wa]")
+PY_ASSIGN = re.compile(r"\b(\w+)\s*=\s*['\"]([^'\"\n]+)['\"]")
+
+
+def _cd(cur, arg):
+    p = os.path.expanduser(arg.strip("'\""))
+    return os.path.normpath(p if os.path.isabs(p) else os.path.join(cur, p))
+
+
+def shell_writes(cmd, cwd):
+    """셸 명령이 쓰는 파일의 절대 경로(정규화) 목록. 앞의 `cd X`를 따라간다. 잡음이 섞일 수 있어 부르는 쪽이 저장소에 있던 파일로 거른다.
+    본다: sed·perl -i의 파일 인자, `>`·`>>`·`tee` 대상, 셸 안 파이썬의 `open('경로', 'w'|'a')`와 `p = '경로'; open(p, 'w')`.
+    ponytail: cp·mv·git apply·스크립트 파일 안의 쓰기, 변수($S)가 든 경로는 안 본다 — 늘리려면 stale-test.py writes처럼 변수를 푼다."""
+    if not isinstance(cmd, str):
+        return []
+    out, cur, py_cwd = [], cwd, None
+    for seg in SH_SEG.split(cmd):
+        seg = seg.strip()
+        m = SH_CD.match(seg)
+        if m:
+            cur = _cd(cur, m.group(1))
+            continue
+        if py_cwd is None and re.match(r"python3?\b", seg):
+            py_cwd = cur
+        if SH_INPLACE.match(seg):
+            try:
+                toks = shlex.split(seg)
+            except ValueError:
+                toks = []
+            args, has_e, j = [], False, 1
+            while j < len(toks):
+                t = toks[j]
+                if t in ("-e", "-f", "--expression", "--file"):
+                    has_e, j = True, j + 2
+                    continue
+                if t and not t.startswith("-"):
+                    args.append(t)
+                j += 1
+            out += [(cur, a) for a in (args if has_e else args[1:])]
+        for m in SH_REDIR.finditer(seg):
+            t = m.group(2) or m.group(4)
+            if t and not t.startswith(("/dev/", "&")):
+                out.append((cur, t))
+    names = dict(PY_ASSIGN.findall(cmd))
+    for m in PY_OPEN.finditer(cmd):
+        t = m.group(2) or names.get(m.group(3) or "")
+        if t:
+            out.append((py_cwd or cwd, t))
+    res = []
+    for base, t in out:
+        if "$" in t or "`" in t:
+            continue
+        p = os.path.expanduser(t)
+        res.append(os.path.normpath(p if os.path.isabs(p) else os.path.join(base, p)))
+    return res
+
+
+def bash_commands(path):
+    """세션 기록(메인 + 서브에이전트)의 Bash 호출 [(timestamp 글, cwd, 명령)]."""
+    files = [path] + sorted(glob.glob(os.path.join(glob.escape(path[:-len(".jsonl")]), "subagents", "*.jsonl")))
+    out = []
+    for f in files:
+        try:
+            fh = open(f, encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        with fh:
+            for ln in fh:
+                if '"Bash"' not in ln:
+                    continue
+                try:
+                    d = json.loads(ln)
+                except ValueError:
+                    continue
+                m = d.get("message") if isinstance(d, dict) and d.get("type") == "assistant" else None
+                for b in (m.get("content") if isinstance(m, dict) and isinstance(m.get("content"), list) else []):
+                    if isinstance(b, dict) and b.get("type") == "tool_use" and b.get("name") == "Bash":
+                        cmd = (b.get("input") or {}).get("command") if isinstance(b.get("input"), dict) else None
+                        if isinstance(cmd, str):
+                            out.append((d.get("timestamp"), d.get("cwd"), cmd))
+    return out
+
+
+def worktree_roots(repo, paths):
+    """이 저장소에서 만든 작업 사본 경로(정규화, 긴 것 먼저). 기록의 `git [-C X] worktree add … <경로>` 중 X(없으면 그때 cwd)가
+    저장소나 이미 찾은 작업 사본 안인 것만 — 작업 사본에서 또 만든 작업 사본도 따라간다. 지워진 작업 사본도 기록에 남아 있으면 찾는다.
+    저장소 안 `.claude/worktrees/`는 여기서 빼고 read_turns가 경로 앞을 뗀다."""
+    root = compiler.nfc(os.path.realpath(repo)).rstrip("/")
+    pairs = []
+    for path in paths:
+        for _, cwd, cmd in bash_commands(path):
+            if "worktree" not in cmd:
+                continue
+            cur = cwd if isinstance(cwd, str) else repo
+            for seg in SH_SEG.split(cmd):
+                seg = seg.strip()
+                m = SH_CD.match(seg)
+                if m:
+                    cur = _cd(cur, m.group(1))
+                    continue
+                if not re.match(r"git\b.*\bworktree\s+add\b", seg):
+                    continue
+                try:
+                    toks = shlex.split(seg)
+                except ValueError:
+                    continue
+                at, j, pos = cur, 1, []
+                while j < len(toks) and toks[j] != "worktree":
+                    if toks[j] == "-C" and j + 1 < len(toks):
+                        at, j = _cd(cur, toks[j + 1]), j + 2
+                        continue
+                    j += 1
+                j += 2  # 'worktree add'
+                while j < len(toks):
+                    t = toks[j]
+                    if t in ("-b", "-B", "--reason"):
+                        j += 2
+                        continue
+                    if not t.startswith("-"):
+                        pos.append(t)
+                    j += 1
+                if pos and "$" not in pos[0]:
+                    pairs.append((compiler.nfc(os.path.realpath(at)), compiler.nfc(_cd(at, pos[0]))))
+    found, grew = set(), True
+
+    def inside(d, base):
+        return d == base or d.startswith(base + "/")
+
+    while grew:
+        grew = False
+        for at, wt in pairs:
+            if wt not in found and not inside(wt, root) and (inside(at, root) or any(inside(at, w) for w in found)):
+                found.add(wt)
+                grew = True
+    return sorted(found, key=lambda w: (-len(w), w))
+
+
+def ever_tracked(repo):
+    """git 이력에 한 번이라도 나온 파일(NFC) — 셸 쓰기의 잡음을 거른다. git이 아니거나 못 읽으면 None(지금 있는 파일로 거른다)."""
+    out = compiler.git(repo, "log", "--all", "--format=", "--name-only")
+    return {compiler.nfc(x) for x in out.splitlines() if x} if out is not None else None
+
+
+def read_turns(repo, path, roots=(), known=None):
+    """[{"day", "text"(슬래시 명령이면 None), "files"(그 턴에 고친 저장소 파일, 허브 제외), "uid"(프롬프트 기록 id)}] — 메인의 사람 프롬프트가 턴 경계, 고친 것은 메인+서브에이전트.
+    고친 것: 편집 도구(저장소·roots 작업 사본·저장소 안 .claude/worktrees/) + 셸 쓰기(shell_writes — known에 있는 파일만, None이면 지금 있는 파일만)."""
+    def rel(p):
+        r = compiler.rel_in(repo, p)
+        if r is not None:
+            m = AGENT_WT.match(r)
+            return m.group(1) if m else r
+        if isinstance(p, str) and os.path.isabs(p):
+            ap = compiler.nfc(os.path.normpath(p))
+            for w in roots:
+                if ap.startswith(w + "/"):
+                    return ap[len(w) + 1:]
+        return None
+
     prompts, edits = [], []
     files = [path] + sorted(glob.glob(os.path.join(glob.escape(path[:-len(".jsonl")]), "subagents", "*.jsonl")))
     for i, f in enumerate(files):
@@ -224,9 +389,16 @@ def read_turns(repo, path):
                 for b in (m.get("content") if isinstance(m, dict) and isinstance(m.get("content"), list) else []):
                     if isinstance(b, dict) and b.get("type") == "tool_use" and b.get("name") in EDIT_TOOLS:
                         inp = b.get("input") if isinstance(b.get("input"), dict) else {}
-                        r = compiler.rel_in(repo, inp.get("file_path") or inp.get("notebook_path"))
+                        r = rel(inp.get("file_path") or inp.get("notebook_path"))
                         if r and not compiler.is_hub(r):
                             edits.append((t, r))
+                    elif isinstance(b, dict) and b.get("type") == "tool_use" and b.get("name") == "Bash":
+                        cmd = (b.get("input") or {}).get("command") if isinstance(b.get("input"), dict) else None
+                        for p in shell_writes(cmd, d.get("cwd") if isinstance(d.get("cwd"), str) else repo):
+                            r = rel(p)
+                            if r and not compiler.is_hub(r) and (r in known if known is not None
+                                                                  else os.path.isfile(os.path.join(repo, r))):
+                                edits.append((t, r))
     prompts.sort(key=lambda x: x[0])
     edits.sort(key=lambda x: x[0])
     turns, k = [], 0
@@ -403,8 +575,10 @@ def save(repo, data, lang=None):
 def scan(repo, lang=None):
     paths, by = session_files(repo)
     turns, seen = [], set()
+    roots, known = worktree_roots(repo, paths), ever_tracked(repo)
+    by["worktrees"] = len(roots)
     for p in paths:
-        for t in read_turns(repo, p):
+        for t in read_turns(repo, p, roots, known):
             if t["uid"] and t["uid"] in seen:
                 by["turn_copied"] += 1  # --resume·fork로 다른 기록에 복사된 같은 프롬프트 — 한 번만 센다
                 continue
