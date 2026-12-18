@@ -156,6 +156,57 @@ def rough_tokens(text):
     return asc * 0.36 + (len(text) - asc) * 2
 
 
+_FILE_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
+
+
+def weights(path):
+    """기록 하나의 토큰을 종류별(in·cr·cw5·cw1·out)로 합치고, 출력이 어디로 갔는지(보이는 글자의 어림 토큰)를 나눈다. 못 읽으면 None.
+    같은 message.id는 한 번만 센다. cache_creation이 없는 옛 형식의 쓰기는 5분으로 본다."""
+    tok = dict.fromkeys(("in", "cr", "cw5", "cw1", "out"), 0)
+    parts = dict.fromkeys(("file", "bash", "tool", "text", "think"), 0.0)
+    models, seen = collections.Counter(), set()
+    try:
+        fh = open(path, encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    with fh:
+        for line in fh:
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            m = d.get("message") if isinstance(d, dict) and d.get("type") == "assistant" else None
+            if not isinstance(m, dict):
+                continue
+            u, mid = m.get("usage"), m.get("id")
+            if not isinstance(u, dict) or not mid or mid in seen:
+                continue
+            seen.add(mid)
+            models[m.get("model") or "?"] += 1
+            cc = u.get("cache_creation") or {}
+            tok["cw1"] += cc.get("ephemeral_1h_input_tokens") or 0
+            tok["cw5"] += (cc.get("ephemeral_5m_input_tokens") or 0) if cc else (u.get("cache_creation_input_tokens") or 0)
+            tok["in"] += u.get("input_tokens") or 0
+            tok["cr"] += u.get("cache_read_input_tokens") or 0
+            tok["out"] += u.get("output_tokens") or 0
+            for b in m.get("content") or []:
+                if not isinstance(b, dict):
+                    continue
+                t, i = b.get("type"), b.get("input") or {}
+                if t == "text":
+                    parts["text"] += rough_tokens(str(b.get("text", "")))
+                elif t == "thinking":
+                    parts["think"] += rough_tokens(str(b.get("thinking", "")))
+                elif t == "tool_use" and b.get("name") in _FILE_TOOLS:
+                    parts["file"] += rough_tokens(str(i.get("new_string", "")) + str(i.get("content", "")) + "".join(
+                        str(e.get("new_string", "")) for e in i.get("edits") or [] if isinstance(e, dict)))
+                elif t == "tool_use" and b.get("name") == "Bash":
+                    parts["bash"] += rough_tokens(str(i.get("command", "")))
+                elif t == "tool_use":
+                    parts["tool"] += rough_tokens(json.dumps(i, ensure_ascii=False))
+    return {"calls": len(seen), "tokens": tok, "models": dict(models), "out_parts": parts}
+
+
 def _start_texts(a):
     k, join = a.get("type"), lambda v: "\n".join(str(x) for x in v) if isinstance(v, list) else str(v or "")
     if k == "instructions":

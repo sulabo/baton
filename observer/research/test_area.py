@@ -280,6 +280,49 @@ class RunPartsTest(unittest.TestCase):
         self.assertIsNone(area.run_parts(os.path.join(os.path.dirname(p), "없는 파일.jsonl"), area.ec.calls(p)))
 
 
+class WeightsTest(unittest.TestCase):
+    def rows(self, rows):
+        d = tempfile.mkdtemp()
+        self.addCleanup(__import__("shutil").rmtree, d)
+        p = os.path.join(d, "s.jsonl")
+        with open(p, "w", encoding="utf-8") as f:
+            f.write("not json\n" + "\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n")
+        return p
+
+    def msg(self, mid, usage, content=(), model="claude-opus-5-5"):
+        return {"type": "assistant", "message": {"id": mid, "model": model, "usage": usage, "content": list(content)}}
+
+    def test_same_message_id_counts_once_and_cache_writes_split_by_ttl(self):
+        u = {"input_tokens": 10, "cache_read_input_tokens": 100, "output_tokens": 7,
+             "cache_creation": {"ephemeral_1h_input_tokens": 30, "ephemeral_5m_input_tokens": 5}}
+        w = area.weights(self.rows([self.msg("m1", u), self.msg("m1", u), self.msg("m2", u, model="claude-sonnet-5")]))
+        self.assertEqual(w["calls"], 2)
+        self.assertEqual(w["tokens"], {"in": 20, "cr": 200, "cw5": 10, "cw1": 60, "out": 14})
+        self.assertEqual(w["models"], {"claude-opus-5-5": 1, "claude-sonnet-5": 1})
+
+    def test_old_format_without_cache_creation_counts_as_five_minutes(self):
+        w = area.weights(self.rows([self.msg("m1", {"cache_creation_input_tokens": 50, "output_tokens": 1})]))
+        self.assertEqual((w["tokens"]["cw5"], w["tokens"]["cw1"]), (50, 0))
+
+    def test_output_parts_five_slots(self):
+        tu = lambda n, i: {"type": "tool_use", "name": n, "input": i}
+        content = [tu("Edit", {"new_string": "aaaa"}), tu("Write", {"content": "bb"}),
+                   tu("MultiEdit", {"edits": [{"new_string": "cc"}, "x"]}), tu("Bash", {"command": "ls -l"}),
+                   tu("Read", {"file_path": "/a"}), {"type": "text", "text": "hello"}, {"type": "thinking", "thinking": "hmm"}]
+        o = area.weights(self.rows([self.msg("m1", {"output_tokens": 1}, content)]))["out_parts"]
+        self.assertEqual(set(o), {"file", "bash", "tool", "text", "think"})
+        self.assertAlmostEqual(o["file"], area.rough_tokens("aaaa") + area.rough_tokens("bb") + area.rough_tokens("cc"))
+        self.assertAlmostEqual(o["bash"], area.rough_tokens("ls -l"))
+        self.assertAlmostEqual(o["tool"], area.rough_tokens(json.dumps({"file_path": "/a"}, ensure_ascii=False)))
+        self.assertAlmostEqual(o["text"], area.rough_tokens("hello"))
+        self.assertAlmostEqual(o["think"], area.rough_tokens("hmm"))
+
+    def test_unreadable_file_is_none_and_broken_lines_are_skipped(self):
+        self.assertIsNone(area.weights("/no/such/file.jsonl"))
+        w = area.weights(self.rows([self.msg("m1", {"input_tokens": 3})]))  # 첫 줄은 깨진 줄
+        self.assertEqual(w["tokens"]["in"], 3)
+
+
 class UsageTest(unittest.TestCase):
     def test_counts_listed_called_and_hook_text_on_the_main_thread_only(self):
         att = lambda **a: {"type": "attachment", "attachment": a}
