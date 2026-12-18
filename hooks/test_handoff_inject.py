@@ -467,6 +467,7 @@ class ConceptIndexHookTest(unittest.TestCase):
     def test_first_human_prompt_only_then_after_compaction(self):
         with tempfile.TemporaryDirectory() as root:
             self.write(root, "CONCEPTS.md", self.MAP)
+            self.write(root, "src/save.ts", "")  # 색인은 저장소에 있는 파일만 보인다
             tr = os.path.join(root, "t.jsonl")
             self.write(root, "t.jsonl", '{"type":"user"}\n')
             d = {"session_id": "s1", "transcript_path": tr}
@@ -509,12 +510,42 @@ class ConceptIndexHookTest(unittest.TestCase):
     def test_index_follows_output_language(self):  # 색인 머리말·항목 낱말도 BATON_LANG을 따른다(지도 언어와 무관)
         with tempfile.TemporaryDirectory() as root:
             self.write(root, "CONCEPTS.md", self.MAP)
+            self.write(root, "src/save.ts", "")
             en = self.run_hook(root, "fix the save slot", {"BATON_LANG": "en"}, session_id="s-en").stdout
             self.assertTrue(en.startswith("[baton] Index of this repo's concept map (CONCEPTS.md)."), en)
             self.assertIn("files: src/save.ts", en)
             self.assertNotIn(self.INDEX_HEAD, en)
             ko = self.run_hook(root, "세이브 어디서 해?", {"BATON_LANG": "ko"}, session_id="s-ko").stdout
             self.assertTrue(ko.startswith(self.INDEX_HEAD), ko)
+
+    def test_gone_files_are_not_sent(self):
+        # 실사용(12-18): 지도가 이미 없어진 파일을 가리켰다 — AI를 없는 파일로 보내지 않고, 그 개념에 표시만 남긴다
+        with tempfile.TemporaryDirectory() as root:
+            self.write(root, "CONCEPTS.md", self.MAP)
+            self.write(root, "src/end.ts", "")
+            out = self.run_hook(root, "세이브 어디서 해?", session_id="s1").stdout
+            self.assertIn("1. 엔딩 판정 · 파일: src/end.ts\n", out)
+            self.assertIn("2. 저장 슬롯 (없는 파일 1개)\n", out)
+            self.assertNotIn("src/save.ts", out)
+        with tempfile.TemporaryDirectory() as root:  # docs/ 아래 지도도 경로는 저장소 루트 기준
+            self.write(root, "docs/CONCEPTS.md", self.MAP)
+            self.write(root, "src/end.ts", "")
+            self.write(root, "src/save.ts", "")
+            out = self.run_hook(root, "세이브 어디서 해?", session_id="s1").stdout
+            self.assertIn("2. 저장 슬롯 · 파일: src/save.ts\n", out)
+            self.assertNotIn("없는 파일", out)
+
+    def test_paths_resolve_from_git_top_even_when_the_project_dir_is_a_subfolder(self):
+        # 검토(12-18): CLAUDE_PROJECT_DIR가 모노레포의 하위 폴더면 그 폴더를 기준으로 봐서 있는 파일을 모두 '없는 파일'로 셌다.
+        # 지도 경로는 git 최상위 기준이다(lib/fresh.sh·check.sh와 같다)
+        with tempfile.TemporaryDirectory() as top:
+            subprocess.run(["git", "init", "-q", top], check=True)
+            app = os.path.join(top, "app")
+            self.write(app, "CONCEPTS.md", "## 1. 저장 슬롯\n- **메타**: 상태=일치 · 파일=`app/src/save.ts`\n")
+            self.write(app, "src/save.ts", "")
+            out = self.run_hook(app, "세이브 어디서 해?", session_id="s1").stdout
+            self.assertIn("1. 저장 슬롯 · 파일: app/src/save.ts\n", out)
+            self.assertNotIn("없는 파일", out)
 
     def test_off_switch_and_no_map(self):
         with tempfile.TemporaryDirectory() as root:

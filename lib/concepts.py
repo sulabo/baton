@@ -19,6 +19,7 @@
 import io
 import os
 import re
+import subprocess
 import sys
 import unicodedata
 
@@ -488,14 +489,54 @@ def clip(text, n):
     return text if len(text) <= n else text[:n - 1].rstrip() + "…"
 
 
-def index(text, max_chars=INDEX_LIMIT_CHARS, path="CONCEPTS.md", lang="ko"):
+GLOB = re.compile(r"[*?\[]")
+
+
+def on_disk(root, p):
+    """지도 경로 p가 저장소(root 기준 — lib/lib.sh ROOT·lib/fresh.sh와 같다)에 있는가. 글롭은 펼쳐 보지 않고 있다고 본다.
+    fail-open: 없다고 확인된 때(FileNotFoundError·NotADirectoryError)만 없다 — 권한 같은 다른 오류는 있다고 본다."""
+    if GLOB.search(p):
+        return True
+    for q in (p, p.split("#", 1)[0]) if "#" in p else (p,):   # 'a.md#절' — 절 앵커는 떼고도 본다
+        try:
+            os.stat(os.path.join(root, q))
+        except (FileNotFoundError, NotADirectoryError):
+            continue
+        except (OSError, ValueError):
+            return True
+        return True
+    return False
+
+
+def path_root(map_dir, default=None):
+    """지도 경로의 기준 폴더 — 지도가 든 폴더의 git 최상위(lib/lib.sh ROOT·lib/fresh.sh와 같다). git이 아니거나 못 물으면
+    default(훅·explain은 프로젝트 폴더 — docs/CONCEPTS.md도 프로젝트 기준), 없으면 그 폴더(lib.sh와 같다).
+    CLAUDE_PROJECT_DIR가 모노레포의 하위 폴더여도 지도 경로는 git 최상위 기준이다."""
+    try:
+        r = subprocess.run(["git", "-C", map_dir, "rev-parse", "--show-toplevel"], capture_output=True, text=True, timeout=5)
+        top = r.stdout.strip() if r.returncode == 0 else ""
+    except Exception:
+        top = ""
+    return top or default or map_dir
+
+
+def gone_mark(n, ko=True):
+    """지도에 적혔지만 저장소에 없는 파일 수 표시. 제목에 붙여 줄일 때도 떼지 않는다(caution과 같다)."""
+    if not n:
+        return ""
+    return " (없는 파일 %d개)" % n if ko else " (%d file%s gone)" % (n, "" if n == 1 else "s")
+
+
+def index(text, max_chars=INDEX_LIMIT_CHARS, path="CONCEPTS.md", lang="ko", root=None):
     """개념 색인 문자열(끝 줄바꿈 포함). 넣을 개념이 없거나 머리말조차 안 들어가면 "".
     한 줄: 'N. 이름 — 한 줄 요약 · 파일: a.py, b/c.py (+2)'. 요약은 절 제목의 '—' 뒤뿐이다. 없으면 요약 없이 이름만.
     폐기된 개념은 뺀다(메타 줄 상태 또는 요약표 상태). 파일이 없는 개념(규칙 개념)은 파일 부분이 없다.
     max_chars를 넘으면 이 순서로 줄인다: 뒤쪽 개념부터 요약을 뗀다 → 뒤쪽 개념부터 첫 파일만 남긴다 → 뒤쪽 개념을 빼고
     '… N개 더' 한 줄로 남긴다(조용히 자르지 않는다). 결정론·표준 라이브러리만.
     lang: "ko"·"en"(머리말과 '파일:'·'… N개 더' 낱말). 기본값은 예전 그대로 한국어 — 부르는 쪽(훅)이 정한 언어를 넘긴다.
-    None이면 lang_of()(환경변수 > 설정 > 로캘)."""
+    None이면 lang_of()(환경변수 > 설정 > 로캘).
+    root: 저장소 루트. 주면 저장소에 있는 파일만 보이고('(+N)'도 있는 파일만 센다), 없는 파일이 있는 개념의 제목에
+    '(없는 파일 N개)'를 붙인다 — AI를 없어진 파일로 보내지 않게. None이면 확인하지 않는다(예전 그대로)."""
     ko = lang_of(lang) == "ko"
     lines = unicodedata.normalize("NFC", text).splitlines()  # macOS에서 온 NFD 글자도 같은 이름으로
     table = table_states(lines)
@@ -508,8 +549,12 @@ def index(text, max_chars=INDEX_LIMIT_CHARS, path="CONCEPTS.md", lang="ko"):
         title, _, sub = name.partition(" — ")
         if not title.strip():
             continue  # 제목 없는 절('## 3.')은 고를 이름이 없다
-        items.append((num, title.strip() + caution(state, meta.get("이웃", ""), ko), clip(sub.strip(), INDEX_SUMMARY),
-                      meta_files(meta.get("파일", ""))))
+        files = meta_files(meta.get("파일", ""))
+        mark = caution(state, meta.get("이웃", ""), ko)
+        if root is not None:
+            present = [p for p in files if on_disk(root, p)]
+            files, mark = present, mark + gone_mark(len(files) - len(present), ko)
+        items.append((num, title.strip() + mark, clip(sub.strip(), INDEX_SUMMARY), files))
     if not items:
         return ""
     head = (INDEX_HEAD if ko else INDEX_HEAD_EN).format(path=path)
@@ -553,7 +598,7 @@ def index(text, max_chars=INDEX_LIMIT_CHARS, path="CONCEPTS.md", lang="ko"):
 
 
 def cmd_index(lines):
-    sys.stdout.write(index("\n".join(lines), lang=lang_of()))
+    sys.stdout.write(index("\n".join(lines), lang=lang_of(), root=path_root(CLI_REPO)))  # 훅과 같은 색인
 
 
 USAGE_EN = """CONCEPTS.md parser shared by baton's scripts. Prints tab-separated lines.
