@@ -24,7 +24,15 @@ Split the task into chunks that each:
   touch, or a commit the chunk is told not to make (some checks refuse uncommitted changes), fails however well the
   worker does. Before sending each brief, read its "done when" against its "out of scope" and "commit" lines.
 
-Show the plan to the user in at most 8 lines (numbered chunks, each with its "done when") and **start without asking**.
+Mark each chunk **fixed** or **judgment**. A fixed chunk has a known shape and its "done when" settles it: fix these
+tests, carry this change into the docs, write a function whose inputs and outputs the brief spells out. A judgment
+chunk needs choices: a design, a first look at data whose shape nobody has checked yet, deciding what to keep. If a
+fixed chunk reads or parses real data (logs, records, a real file), its "done when" also runs it against real data and
+compares the result with a value you already know; a test the worker writes from its own idea of the data can pass
+and still be wrong.
+
+Show the plan to the user in at most 8 lines (numbered chunks, each with its "done when" and the leg's model) and
+**start without asking**.
 Ask first only for a chunk that pushes, publishes, deletes, sends or spends money; send that chunk only after a yes.
 Workers do not commit unless the user asked for commits.
 
@@ -42,6 +50,14 @@ Done when: `<command>` exits 0 <and what its output must show, if anything>
 Out of scope: <what not to touch>
 Commit: no | yes: git commit -m "<message>" -- <paths>
 ```
+
+**Pick the leg's model.** A relay is the one place where part of the work can run on a lighter model: a fresh leg
+starts from an empty context anyway, and your check decides whether it passed. Give a fixed chunk `model: "sonnet"`
+(Agent tool) only when this conversation runs on Opus or Fable. A judgment chunk never gets a lighter model. For it,
+and for every chunk when this conversation already runs on Sonnet, Haiku or another model, or when the user asked to
+keep one model, leave `model` out so the leg runs on this conversation's model. Never change the model of this
+conversation itself, and never go below Sonnet. `/cost-check --where` later shows how much lighter the legs were, by
+model (an estimate).
 
 If `baton:relay-worker` is not an available agent type (Codex, or an older Claude Code), use a general subagent and
 put this first in the brief: "First read `${CLAUDE_PLUGIN_ROOT}/agents/relay-worker.md` and follow it; where it says
@@ -62,7 +78,8 @@ Then decide:
 - **Done, and your run exits 0**: the chunk is done. Every path in the report's `changed:` should show in
   `git status` (unless the brief let it commit); a changed path that no leg reported goes in your final report.
 - **Done, but your run fails, or the report has no `check:` line**: it is not done. Send the same chunk again with the
-  failing output's last lines in the brief. That counts as a leg.
+  failing output's last lines in the brief. If that leg ran on a lighter model, send the same chunk again without
+  `model`, on this conversation's model. That counts as a leg.
 - **Partial**: send a leg for what its `left:` line says. That counts as a leg.
 - **Blocked**: stop the relay (below).
 
@@ -84,7 +101,9 @@ Never suggest `/compact`.
 
 End with, at most:
 
-- one line per chunk: number, done / not done, and the check command with its exit code from your own run;
+- one line per chunk: number, done / not done, the check command with its exit code from your own run, the leg's
+  model, and whether its check passed on the first try or retried (on a lighter model, retrying is how you learn
+  which kinds of chunk it can take);
 - what is left, and the owner question if a worker was blocked (with its recommended default);
 - changed paths no leg reported, if any;
 - one line: `HANDOFF.md` was updated by the workers but not committed; saying "confirm the handoff" (Korean:
