@@ -300,6 +300,15 @@ class WeightsTest(unittest.TestCase):
         self.assertEqual(w["tokens"], {"in": 20, "cr": 200, "cw5": 10, "cw1": 60, "out": 14})
         self.assertEqual(w["models"], {"claude-opus-5-5": 1, "claude-sonnet-5": 1})
 
+    def test_every_line_of_one_message_counts_its_block_but_usage_once(self):
+        # 실제 기록은 한 API 메시지를 블록마다 한 줄로 찍는다(같은 id, 줄마다 다른 블록 하나).
+        u = {"input_tokens": 10, "output_tokens": 7}
+        w = area.weights(self.rows([self.msg("m1", u, [{"type": "thinking", "thinking": "hmm"}]),
+                                    self.msg("m1", u, [{"type": "tool_use", "name": "Edit", "input": {"new_string": "aaaa"}}])]))
+        self.assertEqual((w["calls"], w["tokens"]["in"], w["tokens"]["out"], w["models"]), (1, 10, 7, {"claude-opus-5-5": 1}))
+        self.assertAlmostEqual(w["out_parts"]["think"], area.rough_tokens("hmm"))
+        self.assertAlmostEqual(w["out_parts"]["file"], area.rough_tokens("aaaa"))
+
     def test_old_format_without_cache_creation_counts_as_five_minutes(self):
         w = area.weights(self.rows([self.msg("m1", {"cache_creation_input_tokens": 50, "output_tokens": 1})]))
         self.assertEqual((w["tokens"]["cw5"], w["tokens"]["cw1"]), (50, 0))

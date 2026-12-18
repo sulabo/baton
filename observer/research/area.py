@@ -223,7 +223,7 @@ _FILE_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
 
 def weights(path):
     """기록 하나의 토큰을 종류별(in·cr·cw5·cw1·out)로 합치고, 출력이 어디로 갔는지(보이는 글자의 어림 토큰)를 나눈다. 못 읽으면 None.
-    같은 message.id는 한 번만 센다. cache_creation이 없는 옛 형식의 쓰기는 5분으로 본다."""
+    실제 기록은 한 메시지를 블록마다 한 줄로 나눠 찍으므로, 사용량(토큰·모델·호출 수)은 message.id마다 한 번, 내용 블록은 줄마다 센다. cache_creation이 없는 옛 형식의 쓰기는 5분으로 본다."""
     tok = dict.fromkeys(("in", "cr", "cw5", "cw1", "out"), 0)
     parts = dict.fromkeys(("file", "bash", "tool", "text", "think"), 0.0)
     models, seen = collections.Counter(), set()
@@ -241,16 +241,17 @@ def weights(path):
             if not isinstance(m, dict):
                 continue
             u, mid = m.get("usage"), m.get("id")
-            if not isinstance(u, dict) or not mid or mid in seen:
+            if not isinstance(u, dict) or not mid:
                 continue
-            seen.add(mid)
-            models[m.get("model") or "?"] += 1
-            cc = u.get("cache_creation") or {}
-            tok["cw1"] += cc.get("ephemeral_1h_input_tokens") or 0
-            tok["cw5"] += (cc.get("ephemeral_5m_input_tokens") or 0) if cc else (u.get("cache_creation_input_tokens") or 0)
-            tok["in"] += u.get("input_tokens") or 0
-            tok["cr"] += u.get("cache_read_input_tokens") or 0
-            tok["out"] += u.get("output_tokens") or 0
+            if mid not in seen:  # 사용량은 메시지당 한 번 — 내용 블록은 아래에서 줄마다 센다
+                seen.add(mid)
+                models[m.get("model") or "?"] += 1
+                cc = u.get("cache_creation") or {}
+                tok["cw1"] += cc.get("ephemeral_1h_input_tokens") or 0
+                tok["cw5"] += (cc.get("ephemeral_5m_input_tokens") or 0) if cc else (u.get("cache_creation_input_tokens") or 0)
+                tok["in"] += u.get("input_tokens") or 0
+                tok["cr"] += u.get("cache_read_input_tokens") or 0
+                tok["out"] += u.get("output_tokens") or 0
             for b in m.get("content") or []:
                 if not isinstance(b, dict):
                     continue
