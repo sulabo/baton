@@ -527,7 +527,20 @@ def gone_mark(n, ko=True):
     return " (없는 파일 %d개)" % n if ko else " (%d file%s gone)" % (n, "" if n == 1 else "s")
 
 
-def index(text, max_chars=INDEX_LIMIT_CHARS, path="CONCEPTS.md", lang="ko", root=None):
+FOCUS_MARK = {True: " (인계서에 나옴)", False: " (in handoff)"}  # 키: 한국어인가
+
+
+def mentioned(path, text):
+    """지도 경로 path가 글 text에 경로 통째로 나오는가. 앞뒤가 경로 글자면 다른 경로다('old/a.py'·'a.py.bak'·'a.pyx').
+    뒤에 한국어 조사·문장부호·':줄'·'#앵커'는 된다. 글롭·'#절' 앵커가 붙은 지도 경로는 앵커를 떼고 본다.
+    ponytail: 글롭 경로(src/*.ts)는 맞춰 보지 않는다 — 필요하면 fnmatch로 인계서의 경로 토막과 대조."""
+    p = path.split("#", 1)[0]
+    if not p or GLOB.search(p):
+        return False
+    return re.search(r"(?<![A-Za-z0-9_./-])" + re.escape(p) + r"(?![A-Za-z0-9_/-]|\.[A-Za-z0-9])", text) is not None
+
+
+def index(text, max_chars=INDEX_LIMIT_CHARS, path="CONCEPTS.md", lang="ko", root=None, focus=""):
     """개념 색인 문자열(끝 줄바꿈 포함). 넣을 개념이 없거나 머리말조차 안 들어가면 "".
     한 줄: 'N. 이름 — 한 줄 요약 · 파일: a.py, b/c.py (+2)'. 요약은 절 제목의 '—' 뒤뿐이다. 없으면 요약 없이 이름만.
     폐기된 개념은 뺀다(메타 줄 상태 또는 요약표 상태). 파일이 없는 개념(규칙 개념)은 파일 부분이 없다.
@@ -536,7 +549,10 @@ def index(text, max_chars=INDEX_LIMIT_CHARS, path="CONCEPTS.md", lang="ko", root
     lang: "ko"·"en"(머리말과 '파일:'·'… N개 더' 낱말). 기본값은 예전 그대로 한국어 — 부르는 쪽(훅)이 정한 언어를 넘긴다.
     None이면 lang_of()(환경변수 > 설정 > 로캘).
     root: 저장소 루트. 주면 저장소에 있는 파일만 보이고('(+N)'도 있는 파일만 센다), 없는 파일이 있는 개념의 제목에
-    '(없는 파일 N개)'를 붙인다 — AI를 없어진 파일로 보내지 않게. None이면 확인하지 않는다(예전 그대로)."""
+    '(없는 파일 N개)'를 붙인다 — AI를 없어진 파일로 보내지 않게. None이면 확인하지 않는다(예전 그대로).
+    focus: 인계서 글. 대표 파일(보이는 첫 파일 — 줄일 때도 남는 파일)이 그 글에 경로 통째로 나오는 개념은 '(인계서에 나옴)'을
+    붙여 맨 앞에 둔다(지도 순서 유지) — 줄일 때 뒤쪽부터 줄이므로 인계서가 가리키는 개념이 마지막까지 남는다. 빈 글이면 예전 그대로.
+    대표 파일만 보는 까닭: 여러 개념이 함께 적은 파일(훅 하나)까지 맞추면 baton에서 15개 중 6개가 짚여 표시가 길잡이가 못 됐다(12-18)."""
     ko = lang_of(lang) == "ko"
     lines = unicodedata.normalize("NFC", text).splitlines()  # macOS에서 온 NFD 글자도 같은 이름으로
     table = table_states(lines)
@@ -554,9 +570,12 @@ def index(text, max_chars=INDEX_LIMIT_CHARS, path="CONCEPTS.md", lang="ko", root
         if root is not None:
             present = [p for p in files if on_disk(root, p)]
             files, mark = present, mark + gone_mark(len(files) - len(present), ko)
-        items.append((num, title.strip() + mark, clip(sub.strip(), INDEX_SUMMARY), files))
+        hit = bool(focus and files) and mentioned(files[0], focus)
+        mark += FOCUS_MARK[ko] if hit else ""
+        items.append((not hit, num, title.strip() + mark, clip(sub.strip(), INDEX_SUMMARY), files))
     if not items:
         return ""
+    items = [it[1:] for it in sorted(items, key=lambda it: it[0])]  # 안정 정렬 — 짚인 개념 먼저, 그 안팎은 지도 순서
     head = (INDEX_HEAD if ko else INDEX_HEAD_EN).format(path=path)
 
     def line(item, level):  # level 0 전부 · 1 요약 없음 · 2 요약 없음·첫 파일만

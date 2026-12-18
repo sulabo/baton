@@ -32,6 +32,7 @@
 # 끄기: BATON_HANDOFF_INJECT=off. 이 스위치들과 추가 트리거 말은 환경변수 또는 설정 파일에서 읽는다(lib/config.py, /baton-setup).
 # 개념 색인: 저장소에 CONCEPTS.md가 있으면 세션의 첫 사람 프롬프트에 한 번 개념 색인(lib/concepts.py index — 개념마다
 # 이름·제목의 "—" 뒤 한 줄·주요 파일 한 줄, 최대 concepts.INDEX_LIMIT_CHARS자)을 인계서 뒤에 넣는다. 에이전트가 스스로 고른다(북극성 3절 기준선 ②).
+# 인계서의 관련 파일·다음 행동 절에 대표 파일이 나오는 개념은 '(인계서에 나옴)'을 붙여 맨 앞에 둔다(handoff_focus, 로그 concept_index_focus).
 # 같은 세션 기억 파일에 index_offset으로 따로 적어, 인계서와 색인이 각자 한 번씩 들어간다. 압축 뒤에는 인계서처럼 다시 넣는다.
 # 예산: 색인 몫을 먼저 잡고 인계서 본문 예산을 그만큼 줄이되, HANDOFF_KEEP(검사기 상한 + 끝 줄바꿈) 밑으로는 줄이지 않는다 —
 # 검사기를 통과한 인계서는 색인 때문에 더 잘리지 않는다. 둘 다 안 들어가면 색인을 줄이고, 그래도 안 되면 색인을 빼고 인계서를
@@ -629,8 +630,26 @@ def concept_index(repo, data, machine):
     return concepts.read_text(path), rel, None
 
 
+FOCUS_SECTIONS = [handoff_check.SECTIONS[2][:2], handoff_check.SECTIONS[6][:2]]  # 관련 파일·심볼, 남은 리스크와 다음 행동
+
+
+def handoff_focus(repo):
+    """색인에서 앞에 둘 개념을 고를 인계서 글(concepts.index focus) — 관련 파일·다음 행동 절의 항목. 두 절이 없는 인계서(다른 양식)면
+    본문 전체. 없거나 크면 "" — 그러면 예전 순서 그대로. 사실·지난 변경 절은 보지 않는다: 지난 길이지 갈 길이 아니다.
+    전문을 넣지 않는 프롬프트에도 쓴다: 인계서가 있으면 AI는 대개 그 길로 간다(12-18 baton 대화 31개 중 26개가 '이어서')."""
+    path = os.path.join(repo, "HANDOFF.md")
+    try:
+        if os.path.getsize(path) > person.READ_MAX:
+            return ""
+        with open(path, encoding="utf-8", errors="replace") as f:
+            text = f.read()
+    except OSError:
+        return ""
+    return "\n".join(body for _, _, body in handoff_check.section_items(text, FOCUS_SECTIONS)) or text
+
+
 def observe(repo, prompt, data, handoff, concept, skip=None, index_chars=None, index_skip=None, pointer=None, due=None,
-            goal=None, goal_skip=None):
+            goal=None, goal_skip=None, index_focus=None):
     h = handoff or {}
     try:
         runlog.append({
@@ -640,7 +659,7 @@ def observe(repo, prompt, data, handoff, concept, skip=None, index_chars=None, i
             "acted": {"handoff_lines": h.get("lines", 0), "handoff_total": h.get("total"),
                       "handoff_days": h.get("days"), "handoff_commits_after": h.get("commits_after"),
                       "handoff_skip": skip, "handoff_delta": h.get("delta"), "concept": concept,
-                      "concept_index": index_chars, "concept_index_skip": index_skip,
+                      "concept_index": index_chars, "concept_index_skip": index_skip, "concept_index_focus": index_focus,
                       "handoff_pointer": pointer, "handoff_due": due, "goal_shift": goal, "goal_shift_skip": goal_skip},
         })
     except Exception:
@@ -752,7 +771,8 @@ def main():
         if iskip is None:
             ilang = i18n.lang(repo)
             iroot = concepts.path_root(os.path.dirname(os.path.join(repo, rel)), repo)  # 지도 경로는 git 최상위 기준
-            itext = concepts.index(mtext, concepts.INDEX_LIMIT_CHARS, rel, lang=ilang, root=iroot)
+            ifocus = handoff_focus(repo)
+            itext = concepts.index(mtext, concepts.INDEX_LIMIT_CHARS, rel, lang=ilang, root=iroot, focus=ifocus)
             iskip = None if itext else "empty"
     except Exception:
         mtext, itext, iskip = "", "", "error"
@@ -783,7 +803,7 @@ def main():
             room = (limit - len(htext) - len(ctext) - sep - (1 if ctext else 0) - (len(pnote) + 1 if htext and pnote else 0)
                     - (len(ptext) + 1 if ptext else 0) - (len(gtext) + 1 if gtext else 0))
             if len(itext) > room:
-                itext = concepts.index(mtext, room, rel, lang=i18n.lang(repo), root=iroot) if room > 0 else ""
+                itext = concepts.index(mtext, room, rel, lang=i18n.lang(repo), root=iroot, focus=ifocus) if room > 0 else ""
                 iskip = None if itext else "budget"
         except Exception:
             itext, iskip = "", "error"
@@ -809,7 +829,8 @@ def main():
         sys.stdout.write(json.dumps(out, ensure_ascii=False))
         sys.stdout.flush()
     observe(repo, prompt, data, handoff, concept, skip, len(itext) if itext else None, iskip, len(ptext) if ptext else None,
-            len(due) if due else None, len(gtext) if gtext else None, gskip)
+            len(due) if due else None, len(gtext) if gtext else None, gskip,
+            sum(itext.count(m) for m in concepts.FOCUS_MARK.values()) if itext else None)
     if handoff or itext or ptext or gsha is not None:
         # 맨 끝에 기억한다 — 출력 뒤에 훅이 죽으면 출력이 버려질 수 있다. 그때 기억이 없어야 다음에 다시 넣는다
         whole = handoff and (handoff.get("delta") or handoff["lines"] == handoff["total"])  # 잘려 들어간 글은 기억하지 않는다

@@ -152,6 +152,49 @@ Body.
 EN_HEAD = concepts.INDEX_HEAD_EN.format(path="CONCEPTS.md")
 
 
+class HandoffFocusTest(unittest.TestCase):
+    """인계서가 짚은 파일이 든 개념을 앞에 둔다(12-18: baton 대화 31개 중 26개가 '이어서'로 시작 — 인계서가 길을 이끈다).
+    다른 저장소는 상한 1,500자에 개념 11개가 숨었다 — 인계서가 가리키는 개념이 숨지 않게."""
+
+    def test_focused_concept_goes_first_with_mark(self):
+        out = concepts.index(MAP, focus="다음은 `src/save.ts`를 고친다")
+        self.assertEqual(out.splitlines()[1:], [
+            "2. 저장 슬롯 (미결: 정해지지 않음) (인계서에 나옴) · 파일: src/save.ts",
+            "1. 엔딩 판정 — 무엇이 결말을 가르는가 · 파일: src/end.ts, src/score.ts, src/a.ts (+2)",
+        ])
+
+    def test_only_the_lead_file_counts(self):  # 함께 적은 파일(둘째부터)만 나오면 짚지 않는다
+        self.assertNotIn("인계서에 나옴", concepts.index(MAP, focus="`src/score.ts`"))
+        self.assertIn("1. 엔딩 판정 (인계서에 나옴)", concepts.index(MAP, focus="`src/end.ts`"))
+
+    def test_no_focus_is_unchanged(self):
+        self.assertEqual(concepts.index(MAP, focus=""), concepts.index(MAP))
+        self.assertEqual(concepts.index(MAP, focus="상관없는 `src/other.ts`"), concepts.index(MAP))
+
+    def test_whole_path_only(self):
+        for text in ("src/save.ts.bak", "xsrc/save.ts", "src/save.tsx", "old/src/save.ts", "src/save.ts/x"):
+            self.assertNotIn("인계서에 나옴", concepts.index(MAP, focus=text), text)
+        for text in ("src/save.ts를 본다", "`src/save.ts:12`", "(src/save.ts)", "src/save.ts.", "src/save.ts#L3"):
+            self.assertIn("인계서에 나옴", concepts.index(MAP, focus=text), text)
+
+    def test_focused_concept_survives_the_limit(self):
+        full = concepts.index(MAP, focus="src/save.ts")
+        first = full.splitlines()[1]
+        tight = concepts.index(MAP, len(HEAD) + len(first) + 2 + 28, focus="src/save.ts")  # 둘째 개념의 가장 짧은 줄도 안 들어간다
+        self.assertIn("2. 저장 슬롯", tight)
+        self.assertIn("… 1개 더", tight)  # 앞에 둔 개념이 아니라 뒤의 개념이 빠진다
+        self.assertNotIn("1. 엔딩", tight)
+
+    def test_gone_files_do_not_focus(self):
+        with tempfile.TemporaryDirectory() as root:
+            out = concepts.index(MAP, focus="src/save.ts", root=root)  # 저장소에 없는 파일은 보이지 않으니 앞에 두지도 않는다
+        self.assertNotIn("인계서에 나옴", out)
+
+    def test_english_mark(self):
+        self.assertIn("2. 저장 슬롯 (undecided: nothing decided yet) (in handoff) · files: src/save.ts",
+                      concepts.index(MAP, lang="en", focus="src/save.ts"))
+
+
 class EnglishIndexTest(unittest.TestCase):
     """영어 지도(- **Meta**: … files=…)도 같은 규칙으로 읽고, lang="en"이면 머리말·낱말이 영어다."""
 
