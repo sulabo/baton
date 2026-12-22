@@ -33,8 +33,24 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://sulabo.github.io/baton/research/"/>
   </url>
   <url>
+    <loc>https://sulabo.github.io/baton/research/experiment-status/</loc>
+    <lastmod>2026-12-22</lastmod>
+    <changefreq>monthly</changefreq>
+    <xhtml:link rel="alternate" hreflang="en" href="https://sulabo.github.io/baton/research/experiment-status/"/>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://sulabo.github.io/baton/ko/research/experiment-status/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://sulabo.github.io/baton/research/experiment-status/"/>
+  </url>
+  <url>
+    <loc>https://sulabo.github.io/baton/ko/research/experiment-status/</loc>
+    <lastmod>2026-12-22</lastmod>
+    <changefreq>monthly</changefreq>
+    <xhtml:link rel="alternate" hreflang="en" href="https://sulabo.github.io/baton/research/experiment-status/"/>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://sulabo.github.io/baton/ko/research/experiment-status/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://sulabo.github.io/baton/research/experiment-status/"/>
+  </url>
+  <url>
     <loc>https://sulabo.github.io/baton/research/long-session-cost/</loc>
-    <lastmod>2026-11-30</lastmod>
+    <lastmod>2026-12-22</lastmod>
     <changefreq>monthly</changefreq>
     <xhtml:link rel="alternate" hreflang="en" href="https://sulabo.github.io/baton/research/long-session-cost/"/>
     <xhtml:link rel="alternate" hreflang="ko" href="https://sulabo.github.io/baton/ko/research/long-session-cost/"/>
@@ -42,7 +58,7 @@
   </url>
   <url>
     <loc>https://sulabo.github.io/baton/ko/research/long-session-cost/</loc>
-    <lastmod>2026-12-03</lastmod>
+    <lastmod>2026-12-22</lastmod>
     <changefreq>monthly</changefreq>
     <xhtml:link rel="alternate" hreflang="en" href="https://sulabo.github.io/baton/research/long-session-cost/"/>
     <xhtml:link rel="alternate" hreflang="ko" href="https://sulabo.github.io/baton/ko/research/long-session-cost/"/>
