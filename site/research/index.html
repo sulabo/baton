@@ -57,7 +57,7 @@
 
     <nav class="tabs" aria-label="Kinds of research">
       <a id="tab-ours" href="#ours" aria-selected="true">Our experiments<span class="n">4</span></a>
-      <a id="tab-reading" href="#reading">Further reading<span class="n">14</span></a>
+      <a id="tab-reading" href="#reading">Further reading<span class="n">27</span></a>
     </nav>
 
     <section class="panel" id="ours">
@@ -247,6 +247,136 @@
               <h2><span>You don't need long context</span> (preprint)</h2>
               <p>estimates that serving cost rises with context length, and reports that frontier models lost almost no accuracy across several benchmarks when frequent compression kept the context short.</p>
               <p class="facts">Peter Belcak and 11 co-authors (NVIDIA) · Cost is not that simple</p>
+            </div>
+          </a>
+        </li>
+        <li>
+          <a class="entry" href="reading/#the-limits-of-long">
+            <span class="when">arXiv 2026-02 (v2 2026-03), accepted at an ICLR 2026 workshop</span>
+            <div class="body">
+              <h2><span>The Limits of Long-Context Reasoning in Automated Bug Fixing</span></h2>
+              <p>most agent runs that fixed the bug stayed under 20K to 30K tokens, and successful runs tended to be shorter. Given a 64K input holding all the needed files and asked to write a patch in one go, Qwen3-Coder-30B-A3B scored 7% and GPT-5-nano 0% (GPT-5-nano scored 31% working as an agent). Many of the patches targeted files that did not exist or had wrong line numbers in the diff header.</p>
+              <p class="facts">Ravi Raju et al. (SambaNova Systems) · What wobbles in long tasks</p>
+            </div>
+          </a>
+        </li>
+        <li>
+          <a class="entry" href="reading/#loca-bench-benchmarking-language">
+            <span class="when">2026-02-08</span>
+            <div class="body">
+              <h2><span>LOCA-bench: Benchmarking Language Agents Under Controllable and Extreme Context Growth</span> (preprint)</h2>
+              <p>when the task stayed the same and only the amount to read grew, every model's success rate dropped. One model (Claude-4.5-Opus) went from 96% at 8K to 34% at 128K. A failure appeared where the agent looked at only part of the material, treated it as everything, and stopped early. Management methods such as a memory tool helped some models and hurt others.</p>
+              <p class="facts">Weihao Zeng et al. (HKUST) · What wobbles in long tasks</p>
+            </div>
+          </a>
+        </li>
+        <li>
+          <a class="entry" href="reading/#how-fast-do-agents">
+            <span class="when">2026-08-31</span>
+            <div class="body">
+              <h2><span>How Fast Do Agents Rot? An Empirical Study of Long-Horizon Degradation in LLM Agents for Production Decision-Making</span> (preprint)</h2>
+              <p>in most combinations (28 of 36), success fell multiplicatively as the number of steps grew. On a task that follows a chain one link at a time with tools, models that solved nearly every case at 2 steps broke down badly at 16 steps. On the three streaming tasks, the condition that carried over a state built from a trimmed history plus only the last few turns actually fell off more steeply. The author's explanation is that the model loses the footing of its own earlier reasoning.</p>
+              <p class="facts">Shubhra Mittal (independent researcher; affiliation listed as Microsoft AI) · What wobbles in long tasks</p>
+            </div>
+          </a>
+        </li>
+        <li>
+          <a class="entry" href="reading/#dejavubench-do-agents-learn">
+            <span class="when">2026-12-07</span>
+            <div class="body">
+              <h2><span>DejaVuBench: Do Agents Learn from Experience over Ultra-Long Horizons?</span> (preprint)</h2>
+              <p>compared memory approaches on long streams of work that go past a 1M-token window. With memory, results in some combinations swung widely between seeds (standard deviation up to 41 points, against up to 5 without memory), and memory did not consistently raise success over the no-memory control. Some agents failed because they trusted old notes after the rules had changed. In an experiment that retried the same tasks (SWE-Marathon), over 80% of the helpful memory reads were about restoring progress on the work in hand. In the authors' setup, runs that continued one conversation through several compactions showed no noticeable drop in pass rate.</p>
+              <p class="facts">Dongyang Fan et al. (NVIDIA, EPFL) · What wobbles in long tasks</p>
+            </div>
+          </a>
+        </li>
+        <li>
+          <a class="entry" href="reading/#wait-what-was-i">
+            <span class="when">2026-11-28 (v2 2026-12-09)</span>
+            <div class="body">
+              <h2><span>Wait... what was I doing? How Context Compaction Methods Shape a Coding Agent's Task Continuity</span> (preprint)</h2>
+              <p>measured whether, after compaction, the agent kept going in the direction it had chosen before compaction. Rerun 35 times each from the same point, the method that kept the messages word for word but dropped tool output and reasoning, and said what had been removed, kept the direction 24 times. The other two methods did so 12 and 13 times. With compaction turned off, all 15 runs kept it.</p>
+              <p class="facts">Felix Woolford, Keisuke Suzuki (Hokkaido University) · Carrying on after compaction</p>
+            </div>
+          </a>
+        </li>
+        <li>
+          <a class="entry" href="reading/#self-compacting-language-model">
+            <span class="when">2026-06-22 (v2 2026-07-10)</span>
+            <div class="body">
+              <h2><span>Self-Compacting Language Model Agents</span> (preprint)</h2>
+              <p>instead of compacting at a set length, the model was asked short check questions at set intervals (is a chunk of work finished? is it stuck?) and chose whether to compact at that point. Compared with no compaction, math scores rose by up to 18.1 points. On web search (BrowseComp-Plus), scores rose by 5 to 9 points while cost per problem fell by 33% to 67%.</p>
+              <p class="facts">Tianjian Li and 7 co-authors (Johns Hopkins University, Apple) · Carrying on after compaction</p>
+            </div>
+          </a>
+        </li>
+        <li>
+          <a class="entry" href="reading/#folio-recoverable-multi-resolution">
+            <span class="when">2026-11-12</span>
+            <div class="body">
+              <h2><span>Folio: Recoverable Multi-Resolution Context Folding for Long-Horizon Language Agents</span> (preprint)</h2>
+              <p>links the record at three levels (short per-turn notes, a list of actions taken, and the raw logs) and folds older parts without calling the model. When needed, the agent uses a label to find and reread the original. In the same harness, model-written summaries solved 54 of 75 tasks and this method solved 66 (the difference was statistically significant, p=0.004).</p>
+              <p class="facts">Yubo Ruan and 13 co-authors (Beijing University of Posts and Telecommunications, Baidu) · Carrying on after compaction</p>
+            </div>
+          </a>
+        </li>
+        <li>
+          <a class="entry" href="reading/#facts-as-first-class">
+            <span class="when">2026-03</span>
+            <div class="body">
+              <h2><span>Facts as First Class Objects: Knowledge Objects for Persistent LLM Memory</span> (preprint)</h2>
+              <p>inside the window, the model found nearly all facts, up to 7,000 of them. But when the set of facts was summarized down by a factor of 36.7, it answered "don't know" to 12 of 20 fact questions. After three rounds of summarizing on top of each other, the share of the 20 original constraints still answered correctly fell to 46%.</p>
+              <p class="facts">Oliver Zahn, Simran Chana · Carrying on after compaction</p>
+            </div>
+          </a>
+        </li>
+        <li>
+          <a class="entry" href="reading/#on-the-impact-of">
+            <span class="when">2026-01 (v2 2026-03)</span>
+            <div class="body">
+              <h2><span>On the Impact of AGENTS.md Files on the Efficiency of AI Coding Agents</span> (preprint)</h2>
+              <p>paired runs with AGENTS.md in the repository and with it removed. With the file, median time taken fell by 28.64% and median output tokens by 16.58%. Median input tokens stayed about the same.</p>
+              <p class="facts">Jai Lal Lulla et al. (Singapore Management University, Heidelberg University, and others) · Writing things down outside the session</p>
+            </div>
+          </a>
+        </li>
+        <li>
+          <a class="entry" href="reading/#coding-agents-are-effective">
+            <span class="when">2026-03-20</span>
+            <div class="body">
+              <h2><span>Coding Agents are Effective Long-Context Processors</span> (preprint)</h2>
+              <p>instead of putting a long text into the context, a coding agent kept the text in files, searched it with commands, and read only the parts it needed. On four of five tasks it beat the best results published up to then. On 100 BrowseComp-Plus questions, splitting the files into folders did as well as or better than putting everything in one file.</p>
+              <p class="facts">Weili Cao et al. (Duke University) · Writing things down outside the session</p>
+            </div>
+          </a>
+        </li>
+        <li>
+          <a class="entry" href="reading/#corvus-context-optimization-and">
+            <span class="when">2026-07-20</span>
+            <div class="body">
+              <h2><span>CORVUS: Context Optimization and Reduction Via Underlying Synchronization for LLM Coding Agents</span> (preprint)</h2>
+              <p>coding agents pile the contents of files they read into their history, and those copies go stale when the files change. In one condition, 26% of file reads were rereads of files already read. Keeping only a list of files to read and inserting their current contents once at each step cut input tokens per task by 9% to 50%, with similar solve rates.</p>
+              <p class="facts">Mingwei Zheng and 6 co-authors (Purdue University, AWS AI Labs) · Writing things down outside the session</p>
+            </div>
+          </a>
+        </li>
+        <li>
+          <a class="entry" href="reading/#llm-agents-are-latent">
+            <span class="when">2026-06 (v5 2026-07)</span>
+            <div class="body">
+              <h2><span>LLM Agents Are Latent Context Managers: Eliciting Self-Managed Context via State Proprioception</span> (preprint)</h2>
+              <p>all four models misjudged the size of their own context badly when they had only the prompt to go on (median error 43% to 84%). Showing the size of each block and the remaining budget, and keeping removed content word for word outside the context so it could be reread, raised task success from 22.7% with a standard ReAct harness on the same model to 50.7%.</p>
+              <p class="facts">Binyan Xu et al. (The Chinese University of Hong Kong and others) · Writing things down outside the session</p>
+            </div>
+          </a>
+        </li>
+        <li>
+          <a class="entry" href="reading/#memory-as-infrastructure-reliability">
+            <span class="when">2026-08</span>
+            <div class="body">
+              <h2><span>Memory as Infrastructure: Reliability Engineering for Persistent Agent Memory in Months-Long LLM-Assisted Development</span> (preprint)</h2>
+              <p>one person's experience carrying an about 633,000-line project forward since January through one continuing line of Claude Code sessions. The setup had a resume point read first after compaction, an append-only work log, and a record of things tried that didn't work. Over nearly two months, all 85 failures among 78,933 hook runs were logged, and the author reports no silent failures.</p>
+              <p class="facts">Mike Helwig · Writing things down outside the session</p>
             </div>
           </a>
         </li>

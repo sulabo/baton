@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Further reading — baton research</title>
-<meta name="description" content="Fourteen pieces by other researchers and companies on long context, compaction, and handing work between sessions, each summarized briefly in our own words with a link to the source, its conditions, and what we take from it.">
+<meta name="description" content="Twenty-seven pieces by other researchers and companies on long context, compaction, and handing work between sessions, each summarized briefly in our own words with a link to the source, its conditions, and what we take from it.">
 <link rel="canonical" href="https://sulabo.github.io/baton/research/reading/">
 <link rel="alternate" hreflang="en" href="https://sulabo.github.io/baton/research/reading/">
 <link rel="alternate" hreflang="ko" href="https://sulabo.github.io/baton/ko/research/reading/">
@@ -14,7 +14,7 @@
 <meta property="og:site_name" content="baton">
 <meta property="og:url" content="https://sulabo.github.io/baton/research/reading/">
 <meta property="og:title" content="Further reading">
-<meta property="og:description" content="Fourteen sources on long context, compaction and handing work between sessions, summarized with links and conditions.">
+<meta property="og:description" content="Twenty-seven sources on long context, compaction and handing work between sessions, summarized with links and conditions.">
 <meta property="og:image" content="https://sulabo.github.io/baton/og.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -27,9 +27,9 @@
   "@context": "https://schema.org",
   "@type": "Article",
   "headline": "Further reading",
-  "description": "Fourteen sources on long context, compaction and handing work between sessions, summarized with links and conditions.",
+  "description": "Twenty-seven sources on long context, compaction and handing work between sessions, summarized with links and conditions.",
   "datePublished": "2026-12-07",
-  "dateModified": "2026-12-07",
+  "dateModified": "2026-12-22",
   "inLanguage": "en",
   "url": "https://sulabo.github.io/baton/research/reading/",
   "author": {
@@ -72,12 +72,12 @@
       <p class="crumb"><a href="../">Research</a> · Reading</p>
       <h1>Further reading</h1>
       <p class="dek">Work by other researchers and companies on long context, compaction, and handing work between sessions. The summaries are ours and short; please read the originals for the details. Numbers keep the conditions stated in each source. "What we take from it" is our interpretation, not the authors' claim.</p>
-      <p class="meta"><span><b>Published</b> <time datetime="2026-12-07">2026-12-07</time></span><span><b>Last checked</b> <time datetime="2026-12-07">2026-12-07</time></span><span><b>Sources</b> 14</span></p>
+      <p class="meta"><span><b>Published</b> <time datetime="2026-12-07">2026-12-07</time></span><span><b>Last checked</b> <time datetime="2026-12-22">2026-12-22</time> (13 new sources), <time datetime="2026-12-07">2026-12-07</time> (the rest)</span><span><b>Sources</b> 27</span></p>
     </div>
 
     <div class="col">
       <div class="prose">
-        <p>Last checked: 2026-12-07. Preprints (not yet peer-reviewed) may change in later versions.</p>
+        <p>Last checked: 2026-12-22 for the 13 sources added that day, 2026-12-07 for the rest. Preprints (not yet peer-reviewed) may change in later versions.</p>
 
         <h2>Longer input, shakier results</h2>
         <h3 id="lost-in-the-middle">Lost in the Middle: How Language Models Use Long Contexts</h3>
@@ -180,6 +180,100 @@
           <li><strong>Finding:</strong> estimates that serving cost rises with context length, and reports that frontier models lost almost no accuracy across several benchmarks when frequent compression kept the context short.</li>
           <li><strong>Conditions:</strong> the cost gap is an estimate from self-hosting open models; the authors note it usually doesn't show up in API prices. They also note compression can lose information that must be remembered exactly.</li>
           <li><strong>What we take from it:</strong> some things can be compressed, and some (paths, commands, decisions) belong in a file, word for word.</li>
+        </ul>
+        <h2>What wobbles in long tasks</h2>
+        <h3 id="the-limits-of-long">The Limits of Long-Context Reasoning in Automated Bug Fixing</h3>
+        <p>Ravi Raju et al. (SambaNova Systems) · arXiv 2026-02 (v2 2026-03), accepted at an ICLR 2026 workshop · <a href="https://arxiv.org/abs/2602.16069" aria-label="source: The Limits of Long-Context Reasoning in Automated Bug Fixing">source</a></p>
+        <ul>
+          <li><strong>Finding:</strong> most agent runs that fixed the bug stayed under 20K to 30K tokens, and successful runs tended to be shorter. Given a 64K input holding all the needed files and asked to write a patch in one go, Qwen3-Coder-30B-A3B scored 7% and GPT-5-nano 0% (GPT-5-nano scored 31% working as an agent). Many of the patches targeted files that did not exist or had wrong line numbers in the diff header.</li>
+          <li><strong>Conditions:</strong> 100 SWE-bench Verified problems; GPT-5-nano and three open models (DeepSeek-R1, Qwen3 family). The authors say they could not tell whether shorter runs succeeded because of their length or because the problems were easier. The 64K experiment used only two models, and no Claude model was tested.</li>
+          <li><strong>What we take from it:</strong> rather than pasting whole files for the next session, we pass on the paths of the files to look at and the places to fix.</li>
+        </ul>
+        <h3 id="loca-bench-benchmarking-language">LOCA-bench: Benchmarking Language Agents Under Controllable and Extreme Context Growth (preprint)</h3>
+        <p>Weihao Zeng et al. (HKUST) · 2026-02-08 · <a href="https://arxiv.org/abs/2602.07962" aria-label="source: LOCA-bench: Benchmarking Language Agents Under Controllable and Extreme Context Growth">source</a></p>
+        <ul>
+          <li><strong>Finding:</strong> when the task stayed the same and only the amount to read grew, every model's success rate dropped. One model (Claude-4.5-Opus) went from 96% at 8K to 34% at 128K. A failure appeared where the agent looked at only part of the material, treated it as everything, and stopped early. Management methods such as a memory tool helped some models and hurt others.</li>
+          <li><strong>Conditions:</strong> 15 tasks in an environment that mimics workplace tools, and 7 models from late 2025. Management methods were compared only at 128K: three models tried the full set, Claude-4.5-Opus only one method. These are not coding sessions.</li>
+          <li><strong>What we take from it:</strong> when handing a session over, we note the scope: how far we checked and what we have not looked at yet.</li>
+        </ul>
+        <h3 id="how-fast-do-agents">How Fast Do Agents Rot? An Empirical Study of Long-Horizon Degradation in LLM Agents for Production Decision-Making (preprint)</h3>
+        <p>Shubhra Mittal (independent researcher; affiliation listed as Microsoft AI) · 2026-08-31 · <a href="https://arxiv.org/abs/2609.01660" aria-label="source: How Fast Do Agents Rot? An Empirical Study of Long-Horizon Degradation in LLM Agents for Production Decision-Making">source</a></p>
+        <ul>
+          <li><strong>Finding:</strong> in most combinations (28 of 36), success fell multiplicatively as the number of steps grew. On a task that follows a chain one link at a time with tools, models that solved nearly every case at 2 steps broke down badly at 16 steps. On the three streaming tasks, the condition that carried over a state built from a trimmed history plus only the last few turns actually fell off more steeply. The author's explanation is that the model loses the footing of its own earlier reasoning.</li>
+          <li><strong>Conditions:</strong> a single author's experiments on synthetic tasks, with 9 models from 2024 to 2025 (1B to 671B). Not a measurement of real coding sessions.</li>
+          <li><strong>What we take from it:</strong> a handoff note records not only current values but why they were chosen and what was tried and didn't work.</li>
+        </ul>
+        <h3 id="dejavubench-do-agents-learn">DejaVuBench: Do Agents Learn from Experience over Ultra-Long Horizons? (preprint)</h3>
+        <p>Dongyang Fan et al. (NVIDIA, EPFL) · 2026-12-07 · <a href="https://arxiv.org/abs/2612.10884" aria-label="source: DejaVuBench: Do Agents Learn from Experience over Ultra-Long Horizons?">source</a></p>
+        <ul>
+          <li><strong>Finding:</strong> compared memory approaches on long streams of work that go past a 1M-token window. With memory, results in some combinations swung widely between seeds (standard deviation up to 41 points, against up to 5 without memory), and memory did not consistently raise success over the no-memory control. Some agents failed because they trusted old notes after the rules had changed. In an experiment that retried the same tasks (SWE-Marathon), over 80% of the helpful memory reads were about restoring progress on the work in hand. In the authors' setup, runs that continued one conversation through several compactions showed no noticeable drop in pass rate.</li>
+          <li><strong>Conditions:</strong> some tasks are synthetic and repetitions were few. The authors also note the compaction result holds only under the conditions they tested. Version 1 said the code and tasks would be released soon.</li>
+          <li><strong>What we take from it:</strong> notes say when something was checked, and the session that picks them up checks again before relying on them. Whether to carry on with compaction or move to a new session is a choice made to fit the work.</li>
+        </ul>
+        <h2>Carrying on after compaction</h2>
+        <h3 id="wait-what-was-i">Wait... what was I doing? How Context Compaction Methods Shape a Coding Agent's Task Continuity (preprint)</h3>
+        <p>Felix Woolford, Keisuke Suzuki (Hokkaido University) · 2026-11-28 (v2 2026-12-09) · <a href="https://arxiv.org/abs/2611.38421" aria-label="source: Wait... what was I doing? How Context Compaction Methods Shape a Coding Agent's Task Continuity">source</a></p>
+        <ul>
+          <li><strong>Finding:</strong> measured whether, after compaction, the agent kept going in the direction it had chosen before compaction. Rerun 35 times each from the same point, the method that kept the messages word for word but dropped tool output and reasoning, and said what had been removed, kept the direction 24 times. The other two methods did so 12 and 13 times. With compaction turned off, all 15 runs kept it.</li>
+          <li><strong>Conditions:</strong> one case, taken from an agent work session run for another purpose (an agent also played the user), measured with one local open model (Pi harness). The best-performing method is the authors' own. The authors say they chose this model because lightweight local models are more vulnerable to compaction, and because its full reasoning can be read. With another model (GPT-6.1 Terra), the authors' method without the earlier reasoning kept the direction in 14 of 20 runs; Pi's default summary in 0 of 20.</li>
+          <li><strong>What we take from it:</strong> when handing over, write down not only the decision but why it was made and what was already checked. That can save the next session from working out the same question again.</li>
+        </ul>
+        <h3 id="self-compacting-language-model">Self-Compacting Language Model Agents (preprint)</h3>
+        <p>Tianjian Li and 7 co-authors (Johns Hopkins University, Apple) · 2026-06-22 (v2 2026-07-10) · <a href="https://arxiv.org/abs/2606.23525" aria-label="source: Self-Compacting Language Model Agents">source</a></p>
+        <ul>
+          <li><strong>Finding:</strong> instead of compacting at a set length, the model was asked short check questions at set intervals (is a chunk of work finished? is it stuck?) and chose whether to compact at that point. Compared with no compaction, math scores rose by up to 18.1 points. On web search (BrowseComp-Plus), scores rose by 5 to 9 points while cost per problem fell by 33% to 67%.</li>
+          <li><strong>Conditions:</strong> 7 open-weight models and 6 math and web-search benchmarks. No code-fixing tasks. On math it used more tokens than no compaction. On math, summarizing at set intervals came second in 11 of 12 settings and first in the other.</li>
+          <li><strong>What we take from it:</strong> a good time to hand over is when one chunk of work is done. Whether the core fits in a few lines can be a signal for spotting that moment.</li>
+        </ul>
+        <h3 id="folio-recoverable-multi-resolution">Folio: Recoverable Multi-Resolution Context Folding for Long-Horizon Language Agents (preprint)</h3>
+        <p>Yubo Ruan and 13 co-authors (Beijing University of Posts and Telecommunications, Baidu) · 2026-11-12 · <a href="https://arxiv.org/abs/2611.16627" aria-label="source: Folio: Recoverable Multi-Resolution Context Folding for Long-Horizon Language Agents">source</a></p>
+        <ul>
+          <li><strong>Finding:</strong> links the record at three levels (short per-turn notes, a list of actions taken, and the raw logs) and folds older parts without calling the model. When needed, the agent uses a label to find and reread the original. In the same harness, model-written summaries solved 54 of 75 tasks and this method solved 66 (the difference was statistically significant, p=0.004).</li>
+          <li><strong>Conditions:</strong> one benchmark (LOCA-bench), one model (DeepSeek-V4-Pro), and one run per system. The authors note that being able to recover the original does not guarantee the agent finds and uses the right evidence.</li>
+          <li><strong>What we take from it:</strong> next to a shortened note, write where the original lives (commit, file path, log location), so the next session can go back to it when needed.</li>
+        </ul>
+        <h3 id="facts-as-first-class">Facts as First Class Objects: Knowledge Objects for Persistent LLM Memory (preprint)</h3>
+        <p>Oliver Zahn, Simran Chana · 2026-03 · <a href="https://arxiv.org/abs/2603.17781" aria-label="source: Facts as First Class Objects: Knowledge Objects for Persistent LLM Memory">source</a></p>
+        <ul>
+          <li><strong>Finding:</strong> inside the window, the model found nearly all facts, up to 7,000 of them. But when the set of facts was summarized down by a factor of 36.7, it answered "don't know" to 12 of 20 fact questions. After three rounds of summarizing on top of each other, the share of the 20 original constraints still answered correctly fell to 46%.</li>
+          <li><strong>Conditions:</strong> synthetic facts made by the authors, and Claude Sonnet 4.5. The authors note that the model summarized on its own here, which may differ from automatic compaction in real products. The fact-summary experiment ran once; the constraint experiment is an average of five runs.</li>
+          <li><strong>What we take from it:</strong> things that must be exact, like paths, figures and constraints to follow, are written down separately instead of being left to a summary.</li>
+        </ul>
+        <h2>Writing things down outside the session</h2>
+        <h3 id="on-the-impact-of">On the Impact of AGENTS.md Files on the Efficiency of AI Coding Agents (preprint)</h3>
+        <p>Jai Lal Lulla et al. (Singapore Management University, Heidelberg University, and others) · 2026-01 (v2 2026-03) · <a href="https://arxiv.org/abs/2601.20404" aria-label="source: On the Impact of AGENTS.md Files on the Efficiency of AI Coding Agents">source</a></p>
+        <ul>
+          <li><strong>Finding:</strong> paired runs with AGENTS.md in the repository and with it removed. With the file, median time taken fell by 28.64% and median output tokens by 16.58%. Median input tokens stayed about the same.</li>
+          <li><strong>Conditions:</strong> one agent, Codex (gpt-5.2-codex), re-solving 124 small PRs from 10 repositories (100 changed lines or fewer, 5 files or fewer). Whether the results were correct was not measured (only 50 were checked by hand to see they were not empty). Not measured with Claude Code.</li>
+          <li><strong>What we take from it:</strong> structure and conventions that would otherwise be worked out again every time can go in a file in the repository, which may help the next session wander less. The authors say this explanation is their guess.</li>
+        </ul>
+        <h3 id="coding-agents-are-effective">Coding Agents are Effective Long-Context Processors (preprint)</h3>
+        <p>Weili Cao et al. (Duke University) · 2026-03-20 · <a href="https://arxiv.org/abs/2603.20432" aria-label="source: Coding Agents are Effective Long-Context Processors">source</a></p>
+        <ul>
+          <li><strong>Finding:</strong> instead of putting a long text into the context, a coding agent kept the text in files, searched it with commands, and read only the parts it needed. On four of five tasks it beat the best results published up to then. On 100 BrowseComp-Plus questions, splitting the files into folders did as well as or better than putting everything in one file.</li>
+          <li><strong>Conditions:</strong> mostly Codex (GPT-5); Claude Code was tested on only two tasks. Cost per question was higher than standard retrieval (RAG).</li>
+          <li><strong>What we take from it:</strong> instead of pasting long material into a note, write down where it is (path, lines), so the next session can pull out as much as it needs.</li>
+        </ul>
+        <h3 id="corvus-context-optimization-and">CORVUS: Context Optimization and Reduction Via Underlying Synchronization for LLM Coding Agents (preprint)</h3>
+        <p>Mingwei Zheng and 6 co-authors (Purdue University, AWS AI Labs) · 2026-07-20 · <a href="https://arxiv.org/abs/2607.22711" aria-label="source: CORVUS: Context Optimization and Reduction Via Underlying Synchronization for LLM Coding Agents">source</a></p>
+        <ul>
+          <li><strong>Finding:</strong> coding agents pile the contents of files they read into their history, and those copies go stale when the files change. In one condition, 26% of file reads were rereads of files already read. Keeping only a list of files to read and inserting their current contents once at each step cut input tokens per task by 9% to 50%, with similar solve rates.</li>
+          <li><strong>Conditions:</strong> Claude Sonnet 3.7, 4 and 4.5 and a Qwen coding model, on SWE-PolyBench_Verified (382 tasks) and a 191-task sample of SWE-Bench Pro, using an agent built on the Strands Agents framework, not Claude Code. The authors note the file-content part can change between steps, which limits prompt-cache reuse for it.</li>
+          <li><strong>What we take from it:</strong> writing paths in a handoff note instead of pasting file contents, and having the next session reopen the current contents, can be one way to avoid stale copies.</li>
+        </ul>
+        <h3 id="llm-agents-are-latent">LLM Agents Are Latent Context Managers: Eliciting Self-Managed Context via State Proprioception (preprint)</h3>
+        <p>Binyan Xu et al. (The Chinese University of Hong Kong and others) · 2026-06 (v5 2026-07) · <a href="https://arxiv.org/abs/2606.30005" aria-label="source: LLM Agents Are Latent Context Managers: Eliciting Self-Managed Context via State Proprioception">source</a></p>
+        <ul>
+          <li><strong>Finding:</strong> all four models misjudged the size of their own context badly when they had only the prompt to go on (median error 43% to 84%). Showing the size of each block and the remaining budget, and keeping removed content word for word outside the context so it could be reread, raised task success from 22.7% with a standard ReAct harness on the same model to 50.7%.</li>
+          <li><strong>Conditions:</strong> a public benchmark built to make context grow (LOCA-Bench, 75 configurations), Gemini-3-Flash, at 128K. When little context built up (8K), the gap was small (86.7% vs 84.0%), and it widened as context grew. Most tasks were run only once.</li>
+          <li><strong>What we take from it:</strong> seeing how full the context is, as a number, is the basis for choosing when to move on. A handoff note gives a summary along with the paths to the original files.</li>
+        </ul>
+        <h3 id="memory-as-infrastructure-reliability">Memory as Infrastructure: Reliability Engineering for Persistent Agent Memory in Months-Long LLM-Assisted Development (preprint)</h3>
+        <p>Mike Helwig · 2026-08 · <a href="https://arxiv.org/abs/2609.05510" aria-label="source: Memory as Infrastructure: Reliability Engineering for Persistent Agent Memory in Months-Long LLM-Assisted Development">source</a></p>
+        <ul>
+          <li><strong>Finding:</strong> one person's experience carrying an about 633,000-line project forward since January through one continuing line of Claude Code sessions. The setup had a resume point read first after compaction, an append-only work log, and a record of things tried that didn't work. Over nearly two months, all 85 failures among 78,933 hook runs were logged, and the author reports no silent failures.</li>
+          <li><strong>Conditions:</strong> a self-report from one project and one person. There is no comparison group, and whether the memory setup improved the development results was not measured.</li>
+          <li><strong>What we take from it:</strong> write down dead ends along with next steps, and in a new session check that note against the current code before using it.</li>
         </ul>
         <h2>Our own experiments</h2>
         <p>Results we measured while building baton, including rejected claims, are on the <a href="../">research page</a>.</p>
