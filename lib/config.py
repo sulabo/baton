@@ -38,6 +38,9 @@ SWITCH_KEYS += ("BATON_READ_OUTLINE",)
 # 앞서 넣은 인계서의 목표·다음 행동이 밖에서 바뀌었다는 알림(hooks/handoff-inject.py goal_shift)의 끄기
 SCALAR_KEYS += ("BATON_GOAL_SHIFT",)
 SWITCH_KEYS += ("BATON_GOAL_SHIFT",)
+# 맥락 문턱을 넘으면 새 대화로 이어 갈지 묻는 창(lib/next_chat.py, hooks/next-chat.ts)의 끄기
+SCALAR_KEYS += ("BATON_NEXT_CHAT",)
+SWITCH_KEYS += ("BATON_NEXT_CHAT",)
 # 상태 줄 맥락 게이지(lib/gauge.py)의 끄기. 상태 줄은 git을 부르지 않으려고(저장소 절 키가 git을 부른다) 전역 절만 읽는다
 SCALAR_KEYS += ("BATON_GAUGE",)
 SWITCH_KEYS += ("BATON_GAUGE",)

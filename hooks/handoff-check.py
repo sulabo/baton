@@ -172,7 +172,7 @@ if __name__ == "__main__":
     except Exception:
         sys.exit(0)
 
-import config, handoff_check, i18n, rules
+import config, handoff_check, i18n, next_chat, rules
 
 LIST_MAX = 10  # 자동 쓰기 요청에 이름을 적는 파일 수. 나머지는 개수만
 OUT_MAX = 9600  # 검사 결과(reason·additionalContext)의 상한 — 주입 훅과 같은 여유
@@ -958,6 +958,10 @@ def on_stop(data):
         person.prune()
     except Exception:
         pass
+    try:  # 새 대화로 이어 갈지 물을 대화면 지금 상태를 적어 둔다(lib/next_chat.py)
+        next_chat.on_stop(data.get("session_id"), data)
+    except Exception:
+        pass
     cwd = data["cwd"] if isinstance(data.get("cwd"), str) else None
     repo = repo_of(cwd)
     split = split_mod() if not off("BATON_SPLIT_NOTICE", repo) else None
@@ -1013,6 +1017,9 @@ def on_stop(data):
     ts = time.strftime("%Y-%m-%dT%H:%M:%S%z")
     if ask:  # 막지 않는다 — 이 대화의 다음 프롬프트에 주입 훅이 한 번 넣는다(남은 요청이 있으면 새 요청으로 덮는다)
         write_state(due_file(sid), auto_reason(files, cwd, lang, grown, draft=not off("BATON_HANDOFF_DRAFT", repo)))
+        if grown and not off("BATON_NEXT_CHAT", repo):  # 화면 모듈(hooks/next-chat.ts)이 이 턴이 끝난 뒤 한 번 묻는다
+            next_chat.offer(sid, split.band_label(lang, grown[0]), rules.repo_root(cwd), lang)
+            next_chat.on_stop(sid, data)
     else:
         msgs = ([split.notice(lang, *grown)] if grown else []) \
             + ([nudge_message(len(files), lang)] if files else [])

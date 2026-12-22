@@ -223,6 +223,16 @@ Claude는 자기 맥락을 스스로 비울 수 없지만, 서브에이전트는
 - **왜 이 문턱인가**: 만든 사람의 30일 기록으로 계산해 보니, 정찰에 넘길 수 있는 찾기는 넉넉히 잡아도 대화의 4~7%였습니다. 대화가 길고 찾기가 길게 이어질 때만 이득이 남았습니다(`DECISIONS.md` 2026-12-05). 알림은 여섯째 차례 뒤에 나오므로 정찰이 맡는 건 그 뒤에 남은 찾기뿐이고, 몫은 이보다 작습니다. 효과는 크지 않고, 실제로 얼마나 줄었는지는 아직 재지 않았습니다.
 - **바꾸기·끄기**: `BATON_SCOUT_TOKENS`(기본 200000), `BATON_SCOUT_STREAK`(기본 5, 이 수를 넘으면), `BATON_SCOUT_HINT=off`. 알림이 없어도 정찰을 직접 부를 수 있습니다. Codex에는 이 에이전트 형식이 없어 Claude Code에서만 씁니다.
 
+### 한 번 골라 새 대화로 이어 가기
+
+대화가 커져 새 대화로 넘어가려면 인계서를 저장하고, `/clear`를 입력하고, "이어서"라고 말해야 합니다. 이제 baton이 한 번 묻고, "새 대화로 이어 가기"를 고르면 이 세 가지를 차례로 합니다.
+
+- **언제 묻나**: 맥락이 커져 baton이 인계서를 남기려 할 때입니다(기본 25만·45만 토큰, `BATON_SPLIT_TOKENS`). AI가 답을 마친 뒤 한 대화에 한 번만 묻습니다. "지금은 안 함"을 고르거나 Esc를 누르면 그 대화에서는 다시 묻지 않고, 인계서는 예전처럼 다음 프롬프트 때 남깁니다.
+- **언제 비우지 않나**: 고르지 않으면 대화를 비우지 않습니다. 골랐더라도 인계서가 바뀌지 않았거나 저장 검사에 걸렸을 때, 저장을 멈췄을 때, 그사이 새 요청을 보냈거나 입력칸에 쓰던 글이 있을 때, 뒤에서 도는 작업이나 예약이 있을 때는 비우지 않습니다. 그때는 직접 넘어가는 방법을 한 줄로 알려 줍니다(직접 멈췄을 때는 알리지 않습니다).
+- **비운 대화는**: `/clear`를 직접 입력했을 때와 같습니다. baton은 대화 기록 파일을 지우지 않습니다. 인계서는 커밋하지 않은 초안으로 남습니다.
+- **어디서 되나**: 터미널에서 쓰는 Claude Code에서만 묻습니다. 2.1.355에서 돌려 봤습니다. 데스크톱 앱, VS Code, Codex에서는 묻지 않고 예전처럼 동작합니다. 새 대화로 얼마나 더 자주 넘어가게 되는지는 아직 재지 않았습니다.
+- **끄기**: `BATON_NEXT_CHAT=off`. `BATON_SPLIT_NOTICE=off`나 `BATON_HANDOFF_AUTO=off`여도 묻지 않습니다.
+
 ### 낡은 테스트 통과 알림
 
 AI가 테스트를 통과시킨 뒤 코드를 더 고치면, 그 통과는 고치기 전 결과입니다. 그래도 대화에는 "통과"가 남아 있어서, AI가 다시 돌리지 않고 끝났다고 말할 수 있습니다. 그래서 테스트가 통과한 뒤 파일을 처음 고칠 때, 훅(`hooks/stale-test.py`)이 AI에게 "그 통과는 이 수정 전 결과이니 끝내기 전에 다시 돌린다"고 한 줄 알립니다. 사람 화면에는 보이지 않습니다.
@@ -462,7 +472,7 @@ baton은 메시지를 한국어나 영어로 냅니다. 이 설정은 메시지�
 - 낡은 테스트 통과 알림은 마지막으로 통과한 테스트 명령의 첫 줄(80자까지)과 시각을 `~/.cache/baton/stale-test/`에 남깁니다(30일 넘게 안 건드리면 Stop 훅이 지움).
 - 큰 파일 목차는 보여 준 파일마다 빈 표지 파일을 `~/.cache/baton/read-outline/`에 남깁니다. 파일 이름은 경로의 해시라 경로는 남지 않습니다(30일 넘게 안 건드리면 Stop 훅이 지움).
 - `/baton-setup`은 훅보다 많이 읽고(다른 프로젝트 폴더 이름, git 작성자, 미추적 파일), 스캔 출력이 대화 기록에 남을 수 있습니다. 무엇을 읽는지와 개인 자료를 대화 밖에 두는 방법은 [내 기록으로 맞추기](#내-기록으로-맞추기-선택-한-번)에 있습니다.
-- 인계서·색인·알림 훅에는 끄는 변수가 있습니다: `BATON_HANDOFF_INJECT=off`, 인계서가 있다는 한 줄 안내를 끄는 `BATON_HANDOFF_POINTER=off`, `BATON_CONCEPT_INDEX=off`, 주의 표시가 붙은 개념의 파일을 열 때 나오는 한 줄을 끄는 `BATON_CONCEPT_CAUTION=off`, `BATON_HANDOFF_CHECK=off`, `BATON_HANDOFF_NUDGE=off`, `BATON_SPLIT_NOTICE=off`, 대화 시작의 개념 지도 알림을 끄는 `BATON_DRIFT_NOTICE=off`, AI가 개념 노트를 고친 뒤 `CONCEPTS.md`를 다시 만드는 일을 끄는 `BATON_CONCEPT_BUILD=off`, 테스트가 통과한 뒤 고치면 나오는 한 줄을 끄는 `BATON_STALE_TEST=off`, 큰 파일을 처음 통째로 읽을 때 목차를 먼저 보이는 일을 끄는 `BATON_READ_OUTLINE=off`, 인계서의 목표·다음 행동이 바뀌었다는 알림을 끄는 `BATON_GOAL_SHIFT=off`, 자동 갱신을 제안으로 되돌리는 `BATON_HANDOFF_AUTO=off`, 그리고 초안 안내와 확정 전 초안 줄을 빼는 `BATON_HANDOFF_DRAFT=off`(문턱은 `BATON_SPLIT_TOKENS="250000,450000"`, `BATON_HANDOFF_NUDGE_FILES=3`). 환경변수로 줘도 되고 `/baton-setup`이 쓰는 설정 파일에 둬도 됩니다. 0건 구분 가드에는 끄는 변수가 없어서, 멈추려면 플러그인을 끕니다. 0건 구분 가드는 baton의 검사 스크립트가 0을 냈을 때, 진짜 없는 것인지 못 센 것인지 가려 말하라고 AI에게 알리는 훅입니다.
+- 인계서·색인·알림 훅에는 끄는 변수가 있습니다: `BATON_HANDOFF_INJECT=off`, 인계서가 있다는 한 줄 안내를 끄는 `BATON_HANDOFF_POINTER=off`, `BATON_CONCEPT_INDEX=off`, 주의 표시가 붙은 개념의 파일을 열 때 나오는 한 줄을 끄는 `BATON_CONCEPT_CAUTION=off`, `BATON_HANDOFF_CHECK=off`, `BATON_HANDOFF_NUDGE=off`, `BATON_SPLIT_NOTICE=off`, 대화 시작의 개념 지도 알림을 끄는 `BATON_DRIFT_NOTICE=off`, AI가 개념 노트를 고친 뒤 `CONCEPTS.md`를 다시 만드는 일을 끄는 `BATON_CONCEPT_BUILD=off`, 테스트가 통과한 뒤 고치면 나오는 한 줄을 끄는 `BATON_STALE_TEST=off`, 큰 파일을 처음 통째로 읽을 때 목차를 먼저 보이는 일을 끄는 `BATON_READ_OUTLINE=off`, 인계서의 목표·다음 행동이 바뀌었다는 알림을 끄는 `BATON_GOAL_SHIFT=off`, 새 대화로 이어 갈지 묻는 창을 끄는 `BATON_NEXT_CHAT=off`, 자동 갱신을 제안으로 되돌리는 `BATON_HANDOFF_AUTO=off`, 그리고 초안 안내와 확정 전 초안 줄을 빼는 `BATON_HANDOFF_DRAFT=off`(문턱은 `BATON_SPLIT_TOKENS="250000,450000"`, `BATON_HANDOFF_NUDGE_FILES=3`). 환경변수로 줘도 되고 `/baton-setup`이 쓰는 설정 파일에 둬도 됩니다. 0건 구분 가드에는 끄는 변수가 없어서, 멈추려면 플러그인을 끕니다. 0건 구분 가드는 baton의 검사 스크립트가 0을 냈을 때, 진짜 없는 것인지 못 센 것인지 가려 말하라고 AI에게 알리는 훅입니다.
 
 ## 자주 묻는 것
 

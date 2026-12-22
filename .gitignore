@@ -8,3 +8,6 @@ docs/north-star/
 observer/research/cases.json
 # 옵시디언 화면 설정(사람마다 다르다) — 노트 볼트는 concepts/
 concepts/.obsidian/
+
+# Claude Code가 --plugin-dir로 이 폴더를 열 때 만드는 편집기용 설정
+/tsconfig.json

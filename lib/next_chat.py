@@ -1,0 +1,153 @@
+#!/usr/bin/env python3
+"""한 번 눌러 새 대화로 이어 가기 — 물을지, 비워도 되는지를 정하는 쪽. 묻고 /clear하는 쪽은 hooks/next-chat.ts다.
+
+맥락이 문턱(BATON_SPLIT_TOKENS)을 넘어 Stop이 인계서 갱신을 요청할 때 offer가 질문거리를 남긴다. 화면 모듈이 그 턴이 끝난 뒤 take로 꺼내
+사용자에게 한 번 묻는다. "새 대화로 이어 가기"를 고르면 모듈이 인계서를 갱신하는 턴을 돌리고, 그 턴의 Stop이 남긴 판정을 ready로 읽는다.
+맥락을 지우는 일이라 모르면 비우지 않는 쪽으로 떨어진다: 인계서가 그대로거나, 검사에 걸리거나, 뒤에서 도는 일이 있거나, 판정이 없으면 비우지 않는다.
+
+상태: <캐시>/baton/handoff-seen/<sid>/next-chat.json (30일 지나면 Stop의 prune_seen이 폴더째 지운다)
+  offered → (take) asked. 한 대화에 한 번만 묻는다. busy·sha·problems는 Stop마다 다시 적는다(on_stop).
+끄기: BATON_NEXT_CHAT=off. BATON_SPLIT_NOTICE=off나 BATON_HANDOFF_AUTO=off여도 묻지 않는다(인계서 갱신 요청이 없다).
+
+  next_chat.py take <sid>            물을 것이 있으면 문구(JSON)를 내고 물은 것으로 적는다. 없으면 아무것도 내지 않는다
+  next_chat.py ready <sid>           {"ok": true} 또는 {"ok": false, "why": "<사용자에게 보일 한 줄>"}
+  next_chat.py log <sid> <한 일>      관찰 로그에만 남긴다(yes·no·moved·kept) — 실제로 따르는 비율을 세려고
+"""
+import hashlib, json, os, sys, time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import config, i18n, runlog
+
+ACTIONS = ("yes", "no", "moved", "kept")
+
+
+def state_file(sid):
+    d = runlog.session_dir("handoff-seen", sid)
+    return os.path.join(d, "next-chat.json") if d else None
+
+
+def load(sid):
+    try:
+        with open(state_file(sid), encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, TypeError, ValueError):
+        return {}
+
+
+def save(sid, d):
+    """썼으면 True. 임시 파일에 쓴 뒤 바꿔치기한다(폴더 700·파일 600)."""
+    p = state_file(sid)
+    if not p:
+        return False
+    try:
+        os.makedirs(os.path.dirname(p), mode=0o700, exist_ok=True)
+        tmp = f"{p}.{os.getpid()}.tmp"
+        with os.fdopen(os.open(tmp, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+            json.dump(d, f, ensure_ascii=False)
+        os.replace(tmp, p)
+        return True
+    except OSError:
+        return False
+
+
+def digest(path):
+    """HANDOFF.md 내용의 해시. 파일이 없으면 빈 글, 못 읽으면 None(모름)."""
+    try:
+        with open(path, "rb") as f:
+            return hashlib.sha1(f.read()).hexdigest()
+    except FileNotFoundError:
+        return ""
+    except OSError:
+        return None
+
+
+def busy(data):
+    """이 대화가 기다리는 일이 있나 — 뒤에서 도는 셸·서브에이전트, 이 대화를 깨울 예약. Stop 입력에 목록이 없으면(옛 Claude Code) 모르니 참."""
+    return any(not isinstance(data.get(k), list) or data[k] for k in ("background_tasks", "session_crons"))
+
+
+def offer(sid, label, root, lang):
+    """물을 거리를 남긴다. 이 대화에서 이미 물었으면 그대로 둔다. label: 넘은 문턱("45만 토큰")."""
+    if load(sid).get("state") != "asked":
+        save(sid, {"state": "offered", "label": label, "root": root, "lang": lang})
+
+
+def on_stop(sid, data):
+    """Stop마다 — 물을 거리나 물은 기록이 있는 대화만. 뒤에서 도는 일과 지금 HANDOFF.md의 모양을 적어 둔다."""
+    d = load(sid)
+    if not d:
+        return
+    d["busy"] = busy(data)
+    path = os.path.join(str(d.get("root")), "HANDOFF.md")
+    d["sha"], d["problems"] = digest(path), None
+    if d.get("state") == "asked" and d["sha"]:
+        import handoff_check
+        d["problems"] = handoff_check.check_file(path, strict=False)
+    save(sid, d)
+
+
+def texts(lang, label):
+    if lang == "ko":
+        return {"question": f"대화가 {label}을 넘었어요. 인계서를 저장하고 새 대화로 이어 갈까요?",
+                "header": "새 대화", "yes": "새 대화로 이어 가기", "no": "지금은 안 함",
+                "prompt": "인계서(HANDOFF.md)를 지금 상태로 갱신해 줘. 곧 새 대화에서 이어 갈 거라, 아직 안 적은 결정과 다음 할 일도 적어 줘. "
+                          "다른 일은 하지 말고 커밋도 하지 마.",
+                "resume": "이어서",
+                "kept": "[baton] 새 요청이나 쓰던 글이 있어서 대화를 비우지 않았어요. 넘어가려면 /clear를 입력하고 \"이어서\"라고 해 보세요.",
+                "failed": "[baton] 새 대화로 넘어가지 못했어요. /clear를 입력하고 \"이어서\"라고 해 보세요.",
+                "lost": "[baton] 새 대화를 열었지만 이어 가지 못했어요. \"이어서\"라고 해 보세요."}
+    return {"question": f"This conversation passed {label}. Save a handoff and continue in a new conversation?",
+            "header": "New chat", "yes": "Continue in a new one", "no": "Not now",
+            "prompt": "Update the handoff (HANDOFF.md) to the current state. I'm about to continue in a new conversation, so include "
+                      "decisions and next steps that aren't written down yet. Don't do anything else, and don't commit.",
+            "resume": "where were we",
+            "kept": "[baton] You have a new request or a draft, so the conversation was not cleared. To move, type /clear and say "
+                    "\"where were we\".",
+            "failed": "[baton] Couldn't move to a new conversation. Type /clear and say \"where were we\".",
+            "lost": "[baton] Opened a new conversation but couldn't continue in it. Say \"where were we\"."}
+
+
+def take(sid):
+    """물을 문구(dict) 또는 None. 도는 일이 있으면 남겨 두고 다음 턴 끝에 다시 본다. 물었다고 못 적으면 묻지 않는다(한 번만이라는 약속)."""
+    d = load(sid)
+    if d.get("state") != "offered" or d.get("busy") is not False or d.get("sha") is None or config.off("BATON_NEXT_CHAT", d.get("root")):
+        return None
+    d.update(state="asked", before=d["sha"])
+    if not save(sid, d):
+        return None
+    log(sid, "asked")
+    return texts(d.get("lang"), d.get("label"))
+
+
+def ready(sid):
+    """인계서를 갱신한 턴 뒤 — 대화를 비워도 되나. 비우면 안 되면 사용자에게 보일 까닭."""
+    d = load(sid)
+    ko = d.get("lang") == "ko"
+    how = "넘어가려면 /clear를 입력하고 \"이어서\"라고 해 보세요." if ko else "To move, type /clear and say \"where were we\"."
+    if d.get("state") != "asked" or not d.get("sha") or d["sha"] == d.get("before"):
+        why = "인계서가 바뀌지 않아서" if ko else "the handoff didn't change"
+    elif d.get("problems") != []:
+        why = "인계서가 저장 검사를 통과하지 못해서" if ko else "the handoff didn't pass its check"
+    elif d.get("busy") is not False:
+        why = "뒤에서 도는 작업이 있어서" if ko else "work is still running in the background"
+    else:
+        return {"ok": True}
+    return {"ok": False, "why": f"[baton] {why} 대화를 비우지 않았어요. {how}" if ko else f"[baton] The conversation was not cleared: {why}. {how}"}
+
+
+def log(sid, action):
+    runlog.append({"ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "event": "next_chat", "session_id": sid, "action": action})
+
+
+def main(argv):
+    cmd, sid = (argv + ["", ""])[:2]
+    out = take(sid) if cmd == "take" else ready(sid) if cmd == "ready" else None
+    if out:
+        print(json.dumps(out, ensure_ascii=False))
+    if cmd == "log" and argv[2:3] and argv[2] in ACTIONS and state_file(sid):
+        log(sid, argv[2])
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
