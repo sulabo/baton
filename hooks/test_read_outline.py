@@ -139,6 +139,10 @@ class HookTest(unittest.TestCase):
         self.assertTrue(self.run_hook(self.read(self.sized("at.md", 24_000, 8))))
         self.assertEqual(self.run_hook(self.read(self.sized("over.md", 24_001, 8))), "")
 
+    def test_the_sparse_line_counts_characters_not_bytes(self):  # 한글은 바이트가 글자의 약 3배다
+        text = "".join("## 절\n" + "가" * 2_990 + "\n" for _ in range(8))
+        self.assertTrue(self.run_hook(self.read(self.write("korean.md", text))))
+
     def test_python_outline(self):
         body = [FILL.replace("filler", "# filler")] * 180
         lines = ["import os", "class Box:", "    def size(self):", "        def inner():", "            pass",
@@ -163,7 +167,7 @@ class HookTest(unittest.TestCase):
         self.assertEqual(self.run_hook(self.read(self.write("small.md", big_md(per=10)))), "")
 
     def test_files_over_the_read_limit_go_through(self):  # 256KB 넘는 파일은 Claude Code Read가 스스로 거절한다
-        self.assertEqual(self.run_hook(self.read(self.write("huge.md", big_md(per=800)))), "")
+        self.assertEqual(self.run_hook(self.read(self.write("huge.md", big_md(sections=["S"] * 40)))), "")
 
     def test_files_outside_the_repo_go_through(self):
         with tempfile.TemporaryDirectory() as other:
