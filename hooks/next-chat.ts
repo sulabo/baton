@@ -1,21 +1,29 @@
-// 한 번 눌러 새 대화로 이어 가기 — 묻고, 인계서를 갱신시키고, /clear하고, "이어서"를 보낸다.
-// 물을지·비워도 되는지는 lib/next_chat.py가 정한다(까닭과 상태는 그 파일). 여기서는 사용자가 고르기 전이나 판정이 ok가 아닐 때 절대 비우지 않는다.
+// 한 번 골라 새 대화로 이어 가기 — 묻고, 인계서를 갱신시키고, /clear하고, "이어서"를 보낸다.
+// 물을지·비워도 되는지는 lib/next_chat.py가 정한다(까닭과 상태는 그 파일). 여기서는 사용자가 고르지 않았거나, 판정이 ok가 아니거나,
+// 고른 뒤 다른 요청이 왔으면 비우지 않는다.
 // 터미널에서만 돈다 — 데스크톱·VS Code에서는 안 돌려 봤다. 모듈을 모르는 Claude Code와 Codex에서는 예전처럼 안내 한 줄만 나온다.
 import type { EngineInterface, Register } from 'claude-code'
 
 type Texts = Record<'question' | 'header' | 'yes' | 'no' | 'prompt' | 'resume' | 'kept' | 'failed' | 'lost', string>
+// "예"를 고른 때부터 /clear까지. 그사이 다른 요청이나 다른 대화로 옮기기가 오면 isCancelled가 된다
+type Job = { t: Texts; id: string; turnId?: string; isCancelled: boolean }
 
 let isTerminal = false
-let saving: Texts | undefined // 인계서를 갱신하는 턴이 도는 동안만 값이 있다
-let moving: { t: Texts; isCancelled: boolean } | undefined // 판정을 읽고 /clear하는 동안. 그사이 새 요청이 오면 취소로 바뀐다
+let job: Job | undefined
 
-async function ask<T>($: EngineInterface, ...args: string[]): Promise<T | undefined> {
+async function run<T>($: EngineInterface, ...args: string[]): Promise<T | undefined> {
   const { exitCode, stdout } = await $.process.run(['python3', `${$.plugin.root}/lib/next_chat.py`, ...args], { timeoutMs: 10_000 })
   return exitCode === 0 && stdout.trim() ? (JSON.parse(stdout) as T) : undefined
 }
 
-async function kept($: EngineInterface) {
-  await ask($, 'log', await $.session.id(), 'kept').catch(() => undefined)
+// 넘어가지 않기로 했다 — 일을 거두고, 까닭이 있으면 보인다
+function drop($: EngineInterface, why?: string) {
+  if (!job) return
+  const { id } = job
+  job.isCancelled = true
+  job = undefined
+  if (why) $.ui.log(why)
+  void run($, 'log', id, 'kept').catch(() => undefined)
 }
 
 async function hasDraft($: EngineInterface) {
@@ -23,9 +31,9 @@ async function hasDraft($: EngineInterface) {
 }
 
 async function offer($: EngineInterface) {
-  if (await hasDraft($)) return // 글을 쓰는 중에 창을 띄우지 않는다. 다음 턴 끝에 다시 본다
+  if (job || (await hasDraft($))) return // 글을 쓰는 중에 창을 띄우지 않는다. 다음 턴 끝에 다시 본다
   const id = await $.session.id()
-  const t = await ask<Texts>($, 'take', id)
+  const t = await run<Texts>($, 'take', id)
   if (!t) return
   let answer = ''
   try {
@@ -33,41 +41,47 @@ async function offer($: EngineInterface) {
   } catch {
     // Esc로 닫음 — 안 함과 같다
   }
-  await ask($, 'log', id, answer === t.yes ? 'yes' : 'no')
-  if (answer !== t.yes) return
+  if (answer !== t.yes) {
+    await run($, 'log', id, 'no')
+    return
+  }
+  const mine: Job = { t, id, isCancelled: false }
+  job = mine // 무엇을 기다리기 전에 세운다 — 이 뒤에 온 요청을 놓치지 않게
   try {
-    const sent = await $.prompt.submit({ text: t.prompt, asUser: true }) // 그 턴이 시작할 때 돌아온다
+    const begun = await run<{ ok: boolean }>($, 'begin', id)
+    if (mine.isCancelled) return
+    if (begun?.ok !== true) throw new Error('begin')
+    const sent = await $.prompt.submit({ text: t.prompt, asUser: true })
     if (sent.drop !== undefined) throw new Error(sent.drop)
-    saving = t
   } catch {
-    $.ui.log(t.failed)
+    if (!mine.isCancelled) drop($, t.failed)
   }
 }
 
-async function move($: EngineInterface, now: NonNullable<typeof moving>) {
-  const { t } = now
-  const id = await $.session.id()
+async function move($: EngineInterface, mine: Job) {
+  const { t, id } = mine
   let isMoved = false
   try {
-    const verdict = await ask<{ ok: boolean; why?: string }>($, 'ready', id)
-    if (verdict?.ok !== true) {
-      $.ui.log(verdict?.why ?? t.failed)
-      return
-    }
-    if (now.isCancelled || (await hasDraft($))) {
-      $.ui.log(t.kept)
-      return
-    }
+    const verdict = await run<{ ok: boolean; why?: string }>($, 'ready', id)
+    const isDrafting = await hasDraft($)
+    // 여기부터 /clear까지 기다리는 것이 없어야 한다 — 그사이 온 요청을 지운다.
+    // ponytail: /clear를 부탁한 뒤 실제로 돌기 전에 온 요청은 못 막는다(엔진이 자기 플러그인의 command.run 훅을 부르지 않는다, 2.1.355).
+    // 대화가 쉬는 때라 거의 바로 돈다. 엔진이 조건부 /clear를 주면 그것으로 바꾼다
+    if (mine.isCancelled) return
+    if (verdict?.ok !== true) return drop($, verdict?.why ?? t.failed)
+    if (isDrafting) return drop($, t.kept)
+    job = undefined
     await $.command.run({ command: 'clear' })
     isMoved = (await $.session.id()) !== id
-    if (!isMoved) return // 아래 clear 훅이 막았다(까닭도 그 훅이 보인다)
+    if (!isMoved) throw new Error('not cleared')
+    void run($, 'log', id, 'moved').catch(() => undefined)
     const sent = await $.prompt.submit({ text: t.resume, asUser: true })
     if (sent.drop !== undefined) throw new Error(sent.drop)
   } catch {
-    $.ui.log(isMoved ? t.lost : t.failed)
-  } finally {
-    moving = undefined
-    await ask($, 'log', id, isMoved ? 'moved' : 'kept')
+    if (mine.isCancelled) return
+    if (isMoved) return $.ui.log(t.lost)
+    job = mine
+    drop($, t.failed)
   }
 }
 
@@ -76,38 +90,30 @@ export const register: Register = on => {
     isTerminal = e.isInteractive && e.surface === 'terminal'
     return next(e)
   })
-  // 저장하는 동안이나 비우기 직전에 다른 요청이 들어오면 넘어가지 않는다 — 그 요청까지 지우지 않게
+  // 이 훅은 우리가 보낸 말에는 불리지 않거나 우리 이름으로 불린다 — 그 밖은 모두 새 요청이다(사람, 작업 알림, 다른 대화)
   on('prompt.submit', ($, e, next) => {
-    if (!(e.origin.kind === 'plugin' && e.origin.name === $.plugin.name)) {
-      if (saving) {
-        $.ui.log(saving.kept)
-        void kept($)
-      }
-      saving = undefined
-      if (moving) moving.isCancelled = true
-    }
-    return next(e)
-  })
-  on('command.run', { command: 'clear' }, ($, e, next) => {
-    if (e.origin.kind === 'plugin' && e.origin.name === $.plugin.name && moving?.isCancelled) return { text: moving.t.kept }
+    if (!(e.origin.kind === 'plugin' && e.origin.name === $.plugin.name)) drop($, job?.t.kept)
     return next(e)
   })
   on('session.end', ($, e, next) => {
-    saving = undefined // 사용자가 저장 중에 직접 /clear했다 — 새 대화를 또 비우지 않게
+    drop($) // 사용자가 직접 /clear하거나 다른 대화로 옮겼다 — 옮겨 간 대화를 비우지 않게
+    return next(e)
+  })
+  on('turn.start', ($, e, next) => {
+    if (job && job.turnId === undefined && e.agentId === undefined && e.text === job.t.prompt) job.turnId = e.turnId
     return next(e)
   })
   on('turn.complete', async ($, e, next) => {
     const done = await next(e)
     if (!isTerminal || e.agentId !== undefined) return done
-    const t = saving
-    saving = undefined
-    if (t && e.reason !== 'answer') {
-      void kept($) // 사용자가 멈췄다
+    const mine = job
+    if (mine && mine.turnId !== e.turnId) return done // 저장하는 턴이 아니다
+    if (mine && e.reason !== 'answer') {
+      drop($, e.reason === 'aborted' ? undefined : mine.t.failed) // 사용자가 멈춘 것은 알리지 않는다
       return done
     }
-    const now = t && (moving = { t, isCancelled: false })
     // $.command.run은 훅이 기다리는 동안 거절된다 — 훅을 끝내고 부른다
-    $.clock.after(50, () => void (now ? move($, now) : offer($)).catch(() => undefined))
+    $.clock.after(50, () => void (mine ? move($, mine) : offer($)).catch(() => undefined))
     return done
   })
 }

@@ -3,22 +3,25 @@
 
 맥락이 문턱(BATON_SPLIT_TOKENS)을 넘어 Stop이 인계서 갱신을 요청할 때 offer가 질문거리를 남긴다. 화면 모듈이 그 턴이 끝난 뒤 take로 꺼내
 사용자에게 한 번 묻는다. "새 대화로 이어 가기"를 고르면 모듈이 인계서를 갱신하는 턴을 돌리고, 그 턴의 Stop이 남긴 판정을 ready로 읽는다.
-맥락을 지우는 일이라 모르면 비우지 않는 쪽으로 떨어진다: 인계서가 그대로거나, 검사에 걸리거나, 뒤에서 도는 일이 있거나, 판정이 없으면 비우지 않는다.
+맥락을 지우는 일이라 모르면 비우지 않는 쪽으로 떨어진다: 이 대화가 인계서를 고치지 않았거나, 검사에 걸리거나, 뒤에서 도는 일이 있거나,
+판정이 없거나, 판정 뒤에 파일이 또 바뀌었으면 비우지 않는다.
 
 상태: <캐시>/baton/handoff-seen/<sid>/next-chat.json (30일 지나면 Stop의 prune_seen이 폴더째 지운다)
-  offered → (take) asked. 한 대화에 한 번만 묻는다. busy·sha·problems는 Stop마다 다시 적는다(on_stop).
+  offered → (take) asked → (begin, "예"를 고른 때) saving → (ready) done. 한 대화에 한 번만 묻는다.
+  offered·saving일 때만 Stop이 다시 적는다(note_stop). begin이 앞 판정을 지워, 판정은 늘 저장을 맡긴 뒤의 Stop 것이다.
 끄기: BATON_NEXT_CHAT=off. BATON_SPLIT_NOTICE=off나 BATON_HANDOFF_AUTO=off여도 묻지 않는다(인계서 갱신 요청이 없다).
 
   next_chat.py take <sid>            물을 것이 있으면 문구(JSON)를 내고 물은 것으로 적는다. 없으면 아무것도 내지 않는다
+  next_chat.py begin <sid>           "예"를 골랐다 — 지금 인계서를 기준으로 잡고 {"ok": true}. 못 적으면 아무것도 내지 않는다(넘어가지 않는다)
   next_chat.py ready <sid>           {"ok": true} 또는 {"ok": false, "why": "<사용자에게 보일 한 줄>"}
-  next_chat.py log <sid> <한 일>      관찰 로그에만 남긴다(yes·no·moved·kept) — 실제로 따르는 비율을 세려고
+  next_chat.py log <sid> <한 일>      관찰 로그에만 남긴다(no·moved·kept) — 실제로 따르는 비율을 세려고
 """
 import hashlib, json, os, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config, i18n, runlog
 
-ACTIONS = ("yes", "no", "moved", "kept")
+ACTIONS = ("no", "moved", "kept")
 
 
 def state_file(sid):
@@ -67,23 +70,33 @@ def busy(data):
     return any(not isinstance(data.get(k), list) or data[k] for k in ("background_tasks", "session_crons"))
 
 
-def offer(sid, label, root, lang):
-    """물을 거리를 남긴다. 이 대화에서 이미 물었으면 그대로 둔다. label: 넘은 문턱("45만 토큰")."""
-    if load(sid).get("state") != "asked":
-        save(sid, {"state": "offered", "label": label, "root": root, "lang": lang})
+def handoff(d):
+    return os.path.join(str(d.get("root")), "HANDOFF.md")
 
 
-def on_stop(sid, data):
-    """Stop마다 — 물을 거리나 물은 기록이 있는 대화만. 뒤에서 도는 일과 지금 HANDOFF.md의 모양을 적어 둔다."""
+def offer(sid, data, band, label, root, lang):
+    """물을 거리를 남긴다. 이 대화에서 이미 물었으면 그대로 둔다. band·label: 넘은 문턱(450000, "45만 토큰")."""
+    if load(sid).get("state") in (None, "offered"):
+        save(sid, {"state": "offered", "band": band, "label": label, "root": root, "lang": lang, "busy": busy(data)})
+
+
+def note_stop(sid, data, context, wrote):
+    """Stop마다 — 물을 거리가 남았거나 저장을 맡긴 대화만. context(): 지금 맥락 토큰 또는 None. wrote(path, since): 이 대화가 since(초) 뒤에
+    그 인계서를 썼나(다른 창이 고친 것을 이 대화가 저장한 것으로 보지 않게)."""
     d = load(sid)
-    if not d:
-        return
-    d["busy"] = busy(data)
-    path = os.path.join(str(d.get("root")), "HANDOFF.md")
-    d["sha"], d["problems"] = digest(path), None
-    if d.get("state") == "asked" and d["sha"]:
+    if d.get("state") == "offered":
+        if (context() or 0) <= d.get("band", 0):  # 미뤄 둔 사이 자동 요약됐다 — 낡은 질문은 버린다
+            d = {}
+        else:
+            d["busy"] = busy(data)
+    elif d.get("state") == "saving":
         import handoff_check
-        d["problems"] = handoff_check.check_file(path, strict=False)
+        path = handoff(d)
+        d.update(busy=busy(data), sha=digest(path), wrote=bool(wrote(path, d["since"])), problems=None)
+        if d["sha"]:  # 빈 글이나 한 줄짜리도 걸러야 해서 엄격하게 본다 — 묻는 것은 baton 형식이거나 새로 쓸 때뿐이다
+            d["problems"] = handoff_check.check_file(path, strict=True)
+    else:
+        return
     save(sid, d)
 
 
@@ -111,22 +124,37 @@ def texts(lang, label):
 def take(sid):
     """물을 문구(dict) 또는 None. 도는 일이 있으면 남겨 두고 다음 턴 끝에 다시 본다. 물었다고 못 적으면 묻지 않는다(한 번만이라는 약속)."""
     d = load(sid)
-    if d.get("state") != "offered" or d.get("busy") is not False or d.get("sha") is None or config.off("BATON_NEXT_CHAT", d.get("root")):
+    if d.get("state") != "offered" or d.get("busy") is not False or config.off("BATON_NEXT_CHAT", d.get("root")):
         return None
-    d.update(state="asked", before=d["sha"])
+    d["state"] = "asked"
     if not save(sid, d):
         return None
     log(sid, "asked")
     return texts(d.get("lang"), d.get("label"))
 
 
-def ready(sid):
-    """인계서를 갱신한 턴 뒤 — 대화를 비워도 되나. 비우면 안 되면 사용자에게 보일 까닭."""
+def begin(sid):
+    """"예"를 골랐다 — 지금 인계서를 기준으로 잡고, 저장을 맡긴 뒤의 Stop만 판정하게 한다. 못 하면 None."""
     d = load(sid)
+    before = digest(handoff(d))
+    if d.get("state") != "asked" or before is None:
+        return None
+    d.update(state="saving", before=before, since=time.time())
+    if not save(sid, d):
+        return None
+    log(sid, "yes")
+    return {"ok": True}
+
+
+def ready(sid):
+    """인계서를 갱신한 턴 뒤 — 대화를 비워도 되나. 비우면 안 되면 사용자에게 보일 까닭. 판정은 한 번만 쓴다."""
+    d = load(sid)
+    if d and not save(sid, {**d, "state": "done"}):
+        d = {}
     ko = d.get("lang") == "ko"
     how = "넘어가려면 /clear를 입력하고 \"이어서\"라고 해 보세요." if ko else "To move, type /clear and say \"where were we\"."
-    if d.get("state") != "asked" or not d.get("sha") or d["sha"] == d.get("before"):
-        why = "인계서가 바뀌지 않아서" if ko else "the handoff didn't change"
+    if d.get("state") != "saving" or not d.get("sha") or d["sha"] == d.get("before") or not d.get("wrote") or digest(handoff(d)) != d["sha"]:
+        why = "이 대화에서 인계서를 갱신했는지 확인하지 못해서" if ko else "couldn't confirm that this conversation updated the handoff"
     elif d.get("problems") != []:
         why = "인계서가 저장 검사를 통과하지 못해서" if ko else "the handoff didn't pass its check"
     elif d.get("busy") is not False:
@@ -142,7 +170,7 @@ def log(sid, action):
 
 def main(argv):
     cmd, sid = (argv + ["", ""])[:2]
-    out = take(sid) if cmd == "take" else ready(sid) if cmd == "ready" else None
+    out = {"take": take, "begin": begin, "ready": ready}.get(cmd, lambda _: None)(sid)
     if out:
         print(json.dumps(out, ensure_ascii=False))
     if cmd == "log" and argv[2:3] and argv[2] in ACTIONS and state_file(sid):

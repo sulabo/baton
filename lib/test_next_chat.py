@@ -1,5 +1,5 @@
 """lib/next_chat.py와 Stop 연결(hooks/handoff-check.py) — 모르면 비우지 않는가, 한 대화에 한 번만 묻는가."""
-import importlib.util, json, os, subprocess, sys, tempfile, unittest
+import json, os, subprocess, sys, tempfile, time, unittest
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -57,60 +57,67 @@ class Base(unittest.TestCase):
         except FileNotFoundError:
             return []
 
-    def asked(self, before=GOOD):
-        """인계서가 before일 때 물은 상태까지."""
-        self.write(before)
-        next_chat.offer(SID, "45만 토큰", self.repo, "ko")
-        next_chat.on_stop(SID, IDLE)
-        t = next_chat.take(SID)
-        self.assertIsNotNone(t)
-        return t
+    def offer(self, data=IDLE):
+        next_chat.offer(SID, data, 450_000, "45만 토큰", self.repo, "ko")
+
+    def stop_note(self, data=IDLE, context=460_000, wrote=True):
+        next_chat.note_stop(SID, data, lambda: context, lambda path, since: wrote)
+
+    def saving(self):
+        """"예"를 고른 상태까지."""
+        self.write(GOOD)
+        self.offer()
+        self.assertIsNotNone(next_chat.take(SID))
+        self.assertEqual(next_chat.begin(SID), {"ok": True})
+
+    def refused(self, word):
+        r = next_chat.ready(SID)
+        self.assertFalse(r["ok"]); self.assertIn(word, r["why"])
 
 
 class Take(Base):
     def test_asks_once_per_conversation(self):
-        t = self.asked()
-        self.assertIn("45만 토큰", t["question"])
+        self.offer()
+        self.assertIn("45만 토큰", next_chat.take(SID)["question"])
         self.assertIsNone(next_chat.take(SID))
-        next_chat.offer(SID, "90만 토큰", self.repo, "ko")  # 더 높은 문턱을 넘어도
-        next_chat.on_stop(SID, IDLE)
+        self.offer(); self.stop_note()  # 더 높은 문턱을 넘어도
         self.assertIsNone(next_chat.take(SID))
         self.assertEqual([r["action"] for r in self.log() if r["event"] == "next_chat"], ["asked"])
 
     def test_nothing_offered(self):
-        next_chat.on_stop(SID, IDLE)
+        self.stop_note()
         self.assertIsNone(next_chat.take(SID))
+        self.assertIsNone(next_chat.begin(SID))
         self.assertFalse(os.path.exists(next_chat.state_file(SID)))
 
     def test_waits_while_work_runs(self):
-        self.write(GOOD)
-        next_chat.offer(SID, "45만 토큰", self.repo, "ko")
         for data in ({**IDLE, "background_tasks": [{"id": "1"}]}, {**IDLE, "session_crons": [{"id": "1"}]}, {}, {"background_tasks": []}):
-            next_chat.on_stop(SID, data)
+            self.offer(data)
             self.assertIsNone(next_chat.take(SID), data)
-        next_chat.on_stop(SID, IDLE)  # 끝난 뒤의 턴에서 묻는다
+            self.stop_note(data)
+            self.assertIsNone(next_chat.take(SID), data)
+        self.stop_note()  # 끝난 뒤의 턴에서 묻는다
         self.assertIsNotNone(next_chat.take(SID))
 
-    def test_no_handoff_file_yet_is_fine(self):
-        next_chat.offer(SID, "45만 토큰", self.repo, "ko")
-        next_chat.on_stop(SID, IDLE)
-        self.assertIsNotNone(next_chat.take(SID))
-        self.write(GOOD)
-        next_chat.on_stop(SID, IDLE)
-        self.assertEqual(next_chat.ready(SID), {"ok": True})
+    def test_a_question_left_over_from_before_compaction_is_dropped(self):
+        for context in (80_000, None):
+            self.offer({**IDLE, "background_tasks": [{"id": "1"}]})
+            self.stop_note(context=context)
+            self.assertIsNone(next_chat.take(SID))
 
     def test_switch_off_and_unwritable_state(self):
-        self.write(GOOD)
-        next_chat.offer(SID, "45만 토큰", self.repo, "ko")
-        next_chat.on_stop(SID, IDLE)
+        self.offer()
         with mock.patch.dict(os.environ, {"BATON_NEXT_CHAT": "off"}):
             self.assertIsNone(next_chat.take(SID))
         with mock.patch.object(next_chat, "save", return_value=False):
             self.assertIsNone(next_chat.take(SID))
+        self.assertIsNotNone(next_chat.take(SID))
+        with mock.patch.object(next_chat, "save", return_value=False):
+            self.assertIsNone(next_chat.begin(SID))
 
     def test_bad_session_id(self):
         for sid in ("../x", "", None):
-            next_chat.offer(sid, "45만 토큰", self.repo, "ko")
+            next_chat.offer(sid, IDLE, 1, "x", self.repo, "ko")
             self.assertIsNone(next_chat.take(sid))
 
     def test_languages_have_the_same_texts(self):
@@ -125,56 +132,73 @@ class Take(Base):
 
 
 class Ready(Base):
-    def test_ok_only_when_changed_checked_and_idle(self):
-        self.asked()
-        self.write(GOOD.replace("- d", "- d2"))
-        next_chat.on_stop(SID, IDLE)
+    NEW = GOOD.replace("- d", "- d2")
+
+    def test_ok_once(self):
+        self.saving()
+        self.write(self.NEW); self.stop_note()
+        self.assertEqual(next_chat.ready(SID), {"ok": True})
+        self.refused("확인하지 못해서")  # 판정은 한 번만 쓴다
+
+    def test_first_handoff_of_the_repo(self):
+        self.offer(); next_chat.take(SID); next_chat.begin(SID)
+        self.write(GOOD); self.stop_note()
         self.assertEqual(next_chat.ready(SID), {"ok": True})
 
-    def test_unchanged(self):
-        self.asked()
-        next_chat.on_stop(SID, IDLE)
-        r = next_chat.ready(SID)
-        self.assertFalse(r["ok"]); self.assertIn("바뀌지 않아서", r["why"])
+    def test_unchanged_removed_or_changed_again(self):
+        self.saving(); self.stop_note()
+        self.refused("확인하지 못해서")
+        for after in (lambda: os.remove(self.handoff), lambda: self.write(GOOD)):
+            self.tearDownState(); self.saving()
+            self.write(self.NEW); self.stop_note(); after()
+            self.refused("확인하지 못해서")
 
-    def test_handoff_removed(self):
-        self.asked()
-        os.remove(self.handoff)
-        next_chat.on_stop(SID, IDLE)
-        self.assertFalse(next_chat.ready(SID)["ok"])
+    def tearDownState(self):
+        os.remove(next_chat.state_file(SID))
+
+    def test_changed_by_another_window(self):
+        self.saving()
+        self.write(self.NEW); self.stop_note(wrote=False)
+        self.refused("확인하지 못해서")
+
+    def test_changes_before_yes_do_not_count(self):
+        self.write(GOOD); self.offer(); next_chat.take(SID)
+        self.write(self.NEW)  # 질문이 떠 있는 동안 git pull
+        next_chat.begin(SID); self.stop_note()
+        self.refused("확인하지 못해서")
 
     def test_failing_check(self):
-        self.asked()
-        self.write(GOOD + "- 줄\n" * 300)
-        next_chat.on_stop(SID, IDLE)
-        r = next_chat.ready(SID)
-        self.assertFalse(r["ok"]); self.assertIn("저장 검사", r["why"])
+        for text in ("", "- 끝남\n", GOOD + "- 줄\n" * 300):
+            self.saving()
+            self.write(text); self.stop_note()
+            self.refused("저장 검사")
+            self.tearDownState()
 
     def test_background_work(self):
-        self.asked()
-        self.write(GOOD.replace("- d", "- d2"))
-        next_chat.on_stop(SID, {**IDLE, "background_tasks": [{"id": "1", "type": "shell"}]})
-        r = next_chat.ready(SID)
-        self.assertFalse(r["ok"]); self.assertIn("도는 작업", r["why"])
+        self.saving()
+        self.write(self.NEW); self.stop_note({**IDLE, "background_tasks": [{"id": "1", "type": "shell"}]})
+        self.refused("도는 작업")
 
     def test_no_verdict_after_the_save_turn(self):
-        """Stop이 못 돌았다 — 물을 때의 상태만 남아 있으면 비우지 않는다."""
-        self.asked()
-        self.write(GOOD.replace("- d", "- d2"))
-        self.assertFalse(next_chat.ready(SID)["ok"])
+        """Stop이 못 돌았다."""
+        self.saving()
+        self.write(self.NEW)
+        self.refused("확인하지 못해서")
         self.assertFalse(next_chat.ready("other")["ok"])
 
 
 class Stop(Base):
     """진짜 Stop 훅으로 — 문턱을 넘은 턴에 물을 거리가 남고, 갱신한 턴 뒤에 판정이 선다."""
 
-    def stop(self, tokens, lines=(), **env):
+    def stop(self, tokens, edits=("a.py",), **env):
         tr = os.path.join(self.home, "t.jsonl")
         use = lambda n: {"input_tokens": n, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0}
         rows = [{"type": "user", "message": {"role": "user", "content": "고쳐 줘"}},
-                {"type": "assistant", "message": {"id": "a", "model": "m", "usage": use(50_000), "content": [
-                    {"type": "tool_use", "id": "t1", "name": "Edit", "input": {"file_path": os.path.join(self.repo, "a.py")}}]}},
-                {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1", "content": "ok"}]}},
+                {"type": "assistant", "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + 1)),
+                 "message": {"id": "a", "model": "m", "usage": use(50_000), "content": [
+                     {"type": "tool_use", "id": f"t{i}", "name": "Edit", "input": {"file_path": os.path.join(self.repo, f)}}
+                     for i, f in enumerate(edits)]}},
+                {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t0", "content": "ok"}]}},
                 {"type": "assistant", "message": {"id": "b", "model": "m", "usage": use(tokens), "content": [{"type": "text", "text": "끝"}]}}]
         with open(tr, "w", encoding="utf-8") as f:
             f.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in rows)
@@ -194,11 +218,20 @@ class Stop(Base):
         self.assertEqual(self.stop(460_000), "")
         self.assertIn("45만 토큰", self.cli("take", SID)["question"])
         self.assertIsNone(self.cli("take", SID))
+        self.assertEqual(self.cli("begin", SID), {"ok": True})
         self.write(GOOD.replace("- d", "- d2"))
-        self.stop(461_000)
+        self.stop(461_000, edits=("HANDOFF.md",))
         self.assertEqual(self.cli("ready", SID), {"ok": True})
         self.cli("log", SID, "moved"); self.cli("log", SID, "rm -rf")
-        self.assertEqual([r["action"] for r in self.log() if r["event"] == "next_chat"], ["asked", "moved"])
+        self.assertEqual([r["action"] for r in self.log() if r["event"] == "next_chat"], ["asked", "yes", "moved"])
+
+    def test_handoff_changed_but_not_by_this_conversation(self):
+        self.write(GOOD)
+        self.stop(460_000)
+        self.cli("take", SID); self.cli("begin", SID)
+        self.write(GOOD.replace("- d", "- d2"))
+        self.stop(461_000, edits=("b.py",))
+        self.assertFalse(self.cli("ready", SID)["ok"])
 
     def test_below_threshold_or_switched_off(self):
         self.write(GOOD)

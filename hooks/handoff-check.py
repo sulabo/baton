@@ -940,6 +940,21 @@ def turn_end(data):
         person.saved_by_ai(path, text, handoff_check.drop_items(text))
 
 
+def note_next_chat(data):
+    """새 대화로 이어 갈지 물을 대화면 이 Stop의 모양을 적어 둔다(lib/next_chat.py note_stop)."""
+    sid, tr = data.get("session_id"), data.get("transcript_path")
+
+    def wrote(path, since):  # 편집 도구로 썼거나, 저장 검사가 Bash로 쓴 것을 보았다
+        real = os.path.realpath(path)
+        if (bash_write_ts(sid, os.path.dirname(path)) or 0) >= since:
+            return True
+        return any(ev[0] == "tool" and not ev[1] and ev[2] in EDIT_TOOLS and (ev[5] or 0) >= since
+                   and isinstance(ev[3].get("file_path"), str) and os.path.realpath(ev[3]["file_path"]) == real
+                   for ev in transcript_events(tr))
+
+    next_chat.note_stop(sid, data, lambda: split_mod().first_and_last(tr)[1], wrote)
+
+
 def on_stop(data):
     """Stop 결정 한 곳 — 까닭 둘(파일 고침 F·맥락 문턱 S)을 함께 보고 한 Stop에 많아야 한 번 묻는다.
     물을 수 있으면(BATON_HANDOFF_AUTO 켬, HANDOFF.md가 없거나 baton 형식) 요청 하나에 두 까닭을 같이 적어 그 대화의 다음
@@ -959,7 +974,7 @@ def on_stop(data):
     except Exception:
         pass
     try:  # 새 대화로 이어 갈지 물을 대화면 지금 상태를 적어 둔다(lib/next_chat.py)
-        next_chat.on_stop(data.get("session_id"), data)
+        note_next_chat(data)
     except Exception:
         pass
     cwd = data["cwd"] if isinstance(data.get("cwd"), str) else None
@@ -1018,8 +1033,7 @@ def on_stop(data):
     if ask:  # 막지 않는다 — 이 대화의 다음 프롬프트에 주입 훅이 한 번 넣는다(남은 요청이 있으면 새 요청으로 덮는다)
         write_state(due_file(sid), auto_reason(files, cwd, lang, grown, draft=not off("BATON_HANDOFF_DRAFT", repo)))
         if grown and not off("BATON_NEXT_CHAT", repo):  # 화면 모듈(hooks/next-chat.ts)이 이 턴이 끝난 뒤 한 번 묻는다
-            next_chat.offer(sid, split.band_label(lang, grown[0]), rules.repo_root(cwd), lang)
-            next_chat.on_stop(sid, data)
+            next_chat.offer(sid, data, grown[0], split.band_label(lang, grown[0]), rules.repo_root(cwd), lang)
     else:
         msgs = ([split.notice(lang, *grown)] if grown else []) \
             + ([nudge_message(len(files), lang)] if files else [])
