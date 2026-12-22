@@ -121,12 +121,13 @@ class Take(Base):
             self.assertIsNone(next_chat.take(sid))
 
     def test_languages_have_the_same_texts(self):
-        self.assertEqual(set(next_chat.texts("ko", "x")), set(next_chat.texts("en", "x")))
+        self.assertEqual(set(next_chat.texts("ko", "x", "/r/HANDOFF.md")), set(next_chat.texts("en", "x", "/r/HANDOFF.md")))
 
     def test_resume_words_bring_the_handoff_in(self):
         import rules
         for lang in ("ko", "en"):
-            t = next_chat.texts(lang, "x")
+            t = next_chat.texts(lang, "x", "/r/HANDOFF.md")
+            self.assertIn("/r/HANDOFF.md", t["prompt"])
             self.assertTrue(rules.TRIGGER.search(t["resume"]))
             self.assertFalse(rules.confirm_prompt(t["prompt"]) or rules.machine_prompt(t["prompt"]))
 
@@ -208,6 +209,13 @@ class Stop(Base):
         self.assertEqual((r.returncode, r.stderr), (0, ""))
         return r.stdout
 
+    def edited(self, sid=SID):
+        """HANDOFF.md를 편집 도구로 고친 뒤의 PostToolUse."""
+        data = {"hook_event_name": "PostToolUse", "tool_name": "Edit", "session_id": sid, "cwd": self.repo, "tool_input": {"file_path": self.handoff}}
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "hooks", "handoff-check.py")], input=json.dumps(data), text=True,
+                           capture_output=True, env=self.env)
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
+
     def cli(self, *a):
         r = subprocess.run([sys.executable, os.path.join(HERE, "next_chat.py"), *a], text=True, capture_output=True, env=self.env)
         self.assertEqual((r.returncode, r.stderr), (0, ""))
@@ -220,17 +228,20 @@ class Stop(Base):
         self.assertIsNone(self.cli("take", SID))
         self.assertEqual(self.cli("begin", SID), {"ok": True})
         self.write(GOOD.replace("- d", "- d2"))
-        self.stop(461_000, edits=("HANDOFF.md",))
+        self.edited()
+        self.stop(461_000)
         self.assertEqual(self.cli("ready", SID), {"ok": True})
         self.cli("log", SID, "moved"); self.cli("log", SID, "rm -rf")
         self.assertEqual([r["action"] for r in self.log() if r["event"] == "next_chat"], ["asked", "yes", "moved"])
 
     def test_handoff_changed_but_not_by_this_conversation(self):
         self.write(GOOD)
+        self.edited()  # 저장을 맡기기 전 것은 치지 않는다
         self.stop(460_000)
         self.cli("take", SID); self.cli("begin", SID)
         self.write(GOOD.replace("- d", "- d2"))
-        self.stop(461_000, edits=("b.py",))
+        self.edited("other-window")
+        self.stop(461_000, edits=("HANDOFF.md",))  # 거부된 편집은 PostToolUse가 없다
         self.assertFalse(self.cli("ready", SID)["ok"])
 
     def test_below_threshold_or_switched_off(self):

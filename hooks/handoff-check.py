@@ -285,6 +285,7 @@ def on_edit(data):
             runlog.append({"ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "event": "handoff_write",
                            "session_id": data.get("session_id"), "named": True})
         return
+    write_state(seen_file(data.get("session_id"), path, ".edit_ts"), repr(time.time()))  # 새 대화로 비워도 되나를 정할 때 본다(note_next_chat)
     check_handoff(path, data, time.monotonic())
 
 
@@ -942,17 +943,13 @@ def turn_end(data):
 
 def note_next_chat(data):
     """새 대화로 이어 갈지 물을 대화면 이 Stop의 모양을 적어 둔다(lib/next_chat.py note_stop)."""
-    sid, tr = data.get("session_id"), data.get("transcript_path")
+    sid = data.get("session_id")
 
-    def wrote(path, since):  # 편집 도구로 썼거나, 저장 검사가 Bash로 쓴 것을 보았다
-        real = os.path.realpath(path)
-        if (bash_write_ts(sid, os.path.dirname(path)) or 0) >= since:
-            return True
-        return any(ev[0] == "tool" and not ev[1] and ev[2] in EDIT_TOOLS and (ev[5] or 0) >= since
-                   and isinstance(ev[3].get("file_path"), str) and os.path.realpath(ev[3]["file_path"]) == real
-                   for ev in transcript_events(tr))
+    def wrote(path, since):  # 성공한 저장만 — PostToolUse가 남긴 시각이다(서브에이전트가 쓴 것도 이 대화 몫으로 온다)
+        cwd = os.path.dirname(path)
+        return max(write_ts(sid, cwd, ".edit_ts") or 0, bash_write_ts(sid, cwd) or 0) >= since
 
-    next_chat.note_stop(sid, data, lambda: split_mod().first_and_last(tr)[1], wrote)
+    next_chat.note_stop(sid, data, lambda: split_mod().first_and_last(data["transcript_path"])[1], wrote)
 
 
 def on_stop(data):
@@ -1053,8 +1050,12 @@ def on_stop(data):
 
 def bash_write_ts(sid, cwd):
     """저장소 루트 HANDOFF.md를 Bash로 쓴 것을 저장 검사가 마지막으로 검사한 시각(초, check_handoff가 <해시>.bash_ts에 남긴다). 없으면 None."""
+    return write_ts(sid, cwd, ".bash_ts")
+
+
+def write_ts(sid, cwd, ext):
     try:
-        with open(seen_file(sid, os.path.join(rules.repo_root(cwd), "HANDOFF.md"), ".bash_ts"), encoding="utf-8") as f:
+        with open(seen_file(sid, os.path.join(rules.repo_root(cwd), "HANDOFF.md"), ext), encoding="utf-8") as f:
             return float(f.read())
     except (OSError, TypeError, ValueError):
         return None

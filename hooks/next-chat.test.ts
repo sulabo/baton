@@ -136,6 +136,23 @@ test('저장하는 동안 온 새 요청을 지우지 않는다', async ($, on) 
   expect(k.did).not.toContain('/clear')
 })
 
+// `!명령`은 다른 턴으로, /compact는 사람이 친 명령으로만 보인다
+for (const [name, barge, log] of [
+  ['!명령', ($: Kit) => $.turn.start({ text: '<bash-stdout>hi</bash-stdout>', turnId: 't3' }), ['log 남김']],
+  ['/compact', ($: Kit) => $.command.run({ command: 'compact', args: '', origin: { kind: 'composer' } } as never), ['log 남김']],
+  ['직접 친 /clear', ($: Kit) => $.command.run({ command: 'clear', args: '', origin: { kind: 'composer' } } as never), []],
+] as const) {
+  test(`저장 뒤에 돈 ${name}의 결과를 지우지 않는다`, async ($, on) => {
+    const w: World = { answer: T.yes, ready: OK }
+    const k = world(on, w)
+    await first($, k)
+    w.during = { ready: () => barge($) }
+    await save($, k)
+    expect(k.did.slice(2).filter(x => !x.startsWith('/'))).toEqual([...log, 'action kept'])
+    expect(k.did).not.toContain('prompt 이어서')
+  })
+}
+
 test('다른 턴이 끝난 것을 저장으로 보지 않는다', async ($, on) => {
   const k = world(on, { answer: T.yes, ready: OK })
   await first($, k)

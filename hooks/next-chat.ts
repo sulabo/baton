@@ -99,8 +99,16 @@ export const register: Register = on => {
     drop($) // 사용자가 직접 /clear하거나 다른 대화로 옮겼다 — 옮겨 간 대화를 비우지 않게
     return next(e)
   })
+  // `!명령`과 /compact 같은 명령은 prompt.submit을 내지 않는다(2.1.355) — 저장 뒤에 시작한 다른 턴과, 사람이 친 명령으로 알아본다
   on('turn.start', ($, e, next) => {
-    if (job && job.turnId === undefined && e.agentId === undefined && e.text === job.t.prompt) job.turnId = e.turnId
+    if (job && e.agentId === undefined) {
+      if (job.turnId === undefined && e.text === job.t.prompt) job.turnId = e.turnId
+      else if (job.turnId !== undefined && job.turnId !== e.turnId) drop($, job.t.kept)
+    }
+    return next(e)
+  })
+  on('command.run', ($, e, next) => {
+    if (e.origin.kind !== 'plugin') drop($, e.command === 'clear' ? undefined : job?.t.kept) // 직접 비우는 사람에게는 말하지 않는다
     return next(e)
   })
   on('turn.complete', async ($, e, next) => {
