@@ -69,6 +69,8 @@ jobs:
         run: |
           npx --yes "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" plugin validate --strict .claude-plugin/marketplace.json
           npx --yes "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" plugin validate --strict .
+      - name: claude plugin test (hooks/*.test.ts)
+        run: npx --yes "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" plugin test .
 
   concept-refs:
     name: concept-note line references

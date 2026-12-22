@@ -172,7 +172,7 @@ if __name__ == "__main__":
     except Exception:
         sys.exit(0)
 
-import config, handoff_check, i18n, rules
+import config, handoff_check, i18n, next_chat, rules
 
 LIST_MAX = 10  # 자동 쓰기 요청에 이름을 적는 파일 수. 나머지는 개수만
 OUT_MAX = 9600  # 검사 결과(reason·additionalContext)의 상한 — 주입 훅과 같은 여유
@@ -285,6 +285,7 @@ def on_edit(data):
             runlog.append({"ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "event": "handoff_write",
                            "session_id": data.get("session_id"), "named": True})
         return
+    write_state(seen_file(data.get("session_id"), path, ".edit_ts"), repr(time.time()))  # 새 대화로 비워도 되나를 정할 때 본다(note_next_chat)
     check_handoff(path, data, time.monotonic())
 
 
@@ -940,6 +941,17 @@ def turn_end(data):
         person.saved_by_ai(path, text, handoff_check.drop_items(text))
 
 
+def note_next_chat(data):
+    """새 대화로 이어 갈지 물을 대화면 이 Stop의 모양을 적어 둔다(lib/next_chat.py note_stop)."""
+    sid = data.get("session_id")
+
+    def wrote(path, since):  # 성공한 저장만 — PostToolUse가 남긴 시각이다(서브에이전트가 쓴 것도 이 대화 몫으로 온다)
+        cwd = os.path.dirname(path)
+        return max(write_ts(sid, cwd, ".edit_ts") or 0, bash_write_ts(sid, cwd) or 0) >= since
+
+    next_chat.note_stop(sid, data, lambda: split_mod().first_and_last(data["transcript_path"])[1], wrote)
+
+
 def on_stop(data):
     """Stop 결정 한 곳 — 까닭 둘(파일 고침 F·맥락 문턱 S)을 함께 보고 한 Stop에 많아야 한 번 묻는다.
     물을 수 있으면(BATON_HANDOFF_AUTO 켬, HANDOFF.md가 없거나 baton 형식) 요청 하나에 두 까닭을 같이 적어 그 대화의 다음
@@ -956,6 +968,10 @@ def on_stop(data):
     try:  # 1.0.4 사람 판 기억 — 무엇이 터져도 Stop의 나머지는 그대로
         turn_end(data)
         person.prune()
+    except Exception:
+        pass
+    try:  # 새 대화로 이어 갈지 물을 대화면 지금 상태를 적어 둔다(lib/next_chat.py)
+        note_next_chat(data)
     except Exception:
         pass
     cwd = data["cwd"] if isinstance(data.get("cwd"), str) else None
@@ -1013,6 +1029,8 @@ def on_stop(data):
     ts = time.strftime("%Y-%m-%dT%H:%M:%S%z")
     if ask:  # 막지 않는다 — 이 대화의 다음 프롬프트에 주입 훅이 한 번 넣는다(남은 요청이 있으면 새 요청으로 덮는다)
         write_state(due_file(sid), auto_reason(files, cwd, lang, grown, draft=not off("BATON_HANDOFF_DRAFT", repo)))
+        if grown and not off("BATON_NEXT_CHAT", repo):  # 화면 모듈(hooks/next-chat.ts)이 이 턴이 끝난 뒤 한 번 묻는다
+            next_chat.offer(sid, data, grown[0], split.band_label(lang, grown[0]), rules.repo_root(cwd), lang)
     else:
         msgs = ([split.notice(lang, *grown)] if grown else []) \
             + ([nudge_message(len(files), lang)] if files else [])
@@ -1032,8 +1050,12 @@ def on_stop(data):
 
 def bash_write_ts(sid, cwd):
     """저장소 루트 HANDOFF.md를 Bash로 쓴 것을 저장 검사가 마지막으로 검사한 시각(초, check_handoff가 <해시>.bash_ts에 남긴다). 없으면 None."""
+    return write_ts(sid, cwd, ".bash_ts")
+
+
+def write_ts(sid, cwd, ext):
     try:
-        with open(seen_file(sid, os.path.join(rules.repo_root(cwd), "HANDOFF.md"), ".bash_ts"), encoding="utf-8") as f:
+        with open(seen_file(sid, os.path.join(rules.repo_root(cwd), "HANDOFF.md"), ext), encoding="utf-8") as f:
             return float(f.read())
     except (OSError, TypeError, ValueError):
         return None

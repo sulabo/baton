@@ -1044,6 +1044,7 @@ class BashHandoffCheckTest(unittest.TestCase):
         # Claude Code 기록 형식만 읽는 훅은 Codex에 등록하지 않는다(Codex에서는 울릴 수 없고 호출마다 헛돈다 — 리뷰 12-12)
         claude_only = ("scout-hint.py", "concept-build.py", "stale-test.py", "read-outline.py")   # concept-build·stale-test: apply_patch는 훅에 경로를 주지 않는다. read-outline: Codex에는 Read 도구가 없다
         keep = lambda es: [e for e in es if not any(x in h["command"] for h in e["hooks"] for x in claude_only)]
+        self.assertEqual(claude.pop("modules"), ["./next-chat.ts"])  # 화면 모듈은 Claude Code만 안다
         want = dict(claude, hooks={k: keep(v) for k, v in claude["hooks"].items() if k in codex_events and keep(v)})
         self.assertEqual(codex, want)
         self.assertTrue(any("scout-hint.py" in h["command"] for e in claude["hooks"]["PostToolUse"] for h in e["hooks"]))
