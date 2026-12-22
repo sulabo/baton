@@ -8,10 +8,13 @@
 한 번 = 대화(session_id)·에이전트(agent_id, 없으면 main)·파일 실제 경로마다 표지 하나를 O_EXCL로 만든다. 표지가 있으면 통과.
 부분 읽기(offset·limit·pages)는 표지를 쓰지 않는다. 256KB 넘는 파일은 Claude Code Read가 스스로 거절하므로 그대로 둔다.
 목차는 확장자별 줄 규칙(OUTLINES)으로 만든다. 규칙이 없는 확장자나 목차가 세 줄이 안 되는 파일은 고를 게 없어 막지 않는다.
+두 경우는 막지 않는다(출력·표지·로그 없음). 목차 항목 하나가 평균 3,000자를 넘으면 절이 너무 커 고를 게 없다. 입력의
+allow_large가 true면 AI가 전부 필요하다고 이미 밝혔다(표지를 안 만드니, 뒤에 이 표시 없이 통째로 부르면 그때 한 번 막는다).
 끄기: BATON_READ_OUTLINE=off. fail-open — 어떤 오류든 아무것도 출력하지 않고 끝난다(읽기는 그대로 진행).
 Codex에는 Read 도구가 없어 Claude Code에서만 등록한다.
 ponytail: 목차 규칙은 마크다운 제목(#~####)과 파이썬 class·def(맨 앞·한 단계 들여 씀)만 있다 — 다른 언어는 막지 않는다. 늘리려면
-OUTLINES에 확장자와 줄 규칙을 더한다. 효과(다시 읽기 대신 부분 읽기로 간 비율)는 관찰 로그(read_outline)로 본다.
+OUTLINES에 확장자와 줄 규칙을 더한다. 막은 일은 관찰 로그(read_outline)에 남는다. 효과는 "부분 읽기로 간 비율"이 아니라 결국 읽은
+몫으로 본다(나눠서 다 읽으면 줄지 않는다).
 """
 import hashlib, json, os, re, stat, sys, time
 
@@ -20,6 +23,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 THRESHOLD = 20_000      # 이보다 긴 글(문자 수)을 통째로 읽으려 하면 목차를 먼저 보인다
 MAX_BYTES = 256 * 1024  # Claude Code Read가 이보다 큰 파일은 거절한다
 MIN_ENTRIES, MAX_ENTRIES, MAX_CHARS, CUT = 3, 80, 4000, 100
+MAX_CHARS_PER_ENTRY = 3000  # 목차 항목 하나의 평균 글자 수가 이보다 크면 성겨서 막지 않는다
 PARTIAL = ("offset", "limit", "pages")
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")  # 여는 울타리 — 같은 글자로 같은 길이 이상일 때만 닫힌다(CommonMark)
 HEADING = re.compile(r"^#{1,4}\s+\S")
@@ -91,7 +95,8 @@ def main():
         return
     inp = data.get("tool_input")
     fp = inp.get("file_path") if isinstance(inp, dict) else None
-    if not isinstance(fp, str) or not fp or any(inp.get(k) is not None for k in PARTIAL):
+    if not isinstance(fp, str) or not fp or any(inp.get(k) is not None for k in PARTIAL) \
+            or inp.get("allow_large") is True:
         return
     ext = os.path.splitext(fp)[1].lower()
     if ext not in OUTLINES:
@@ -119,7 +124,7 @@ def main():
     if len(text) <= THRESHOLD:
         return
     entries = outline(text, ext)
-    if len(entries) < MIN_ENTRIES:
+    if len(entries) < MIN_ENTRIES or len(text) / len(entries) > MAX_CHARS_PER_ENTRY:
         return
     who = re.sub(r"[^\w-]", "_", str(data.get("agent_id") or "main"))[:64]
     os.makedirs(seen, mode=0o700, exist_ok=True)

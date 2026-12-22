@@ -8,10 +8,13 @@ FILL = "filler text " * 10  # 120자 한 줄
 
 
 def big_md(sections=("Install", "Usage", "Hooks"), per=60):
-    """# Guide(1줄) 뒤에 절마다 제목 한 줄 + 채움 줄 per개. 2만 자를 넘는다."""
+    """# Guide(1줄) 뒤에 절마다 제목 한 줄 + 채움 줄 per개. 2만 자를 넘는다. 채움 줄 둘은 소제목이라 목차 항목당 3,000자를 넘지 않는다."""
     lines = ["# Guide"]
     for name in sections:
-        lines += ["## " + name] + [FILL] * per
+        body = [FILL] * per
+        for i in (per // 3, 2 * per // 3):
+            body[i] = "### more"
+        lines += ["## " + name] + body
     return "\n".join(lines) + "\n"
 
 
@@ -103,10 +106,49 @@ class HookTest(unittest.TestCase):
             self.assertEqual(self.run_hook(self.read(p, **kw)), "", kw)
         self.assertTrue(self.run_hook(self.read(p, offset=None, limit=None)))  # 값이 없는 키는 통째 읽기
 
+    def sized(self, name, chars, n):
+        """정확히 chars자, 목차 항목 n개인 마크다운."""
+        head = "## s\n" * n
+        p = self.write(name, head + "x" * (chars - len(head)))
+        return p
+
+    def left_nothing(self):  # 표지도 로그도 없다
+        marks = [f for _, _, fs in os.walk(os.path.join(self.root, ".cache", "baton", "read-outline")) for f in fs]
+        self.assertEqual(marks, [])
+        self.assertFalse(os.path.exists(os.path.join(self.root, "runs.jsonl")))
+
+    def test_allow_large_goes_through_and_keeps_the_one_outline(self):
+        p = self.write("guide.md", big_md())
+        self.assertEqual(self.run_hook(self.read(p, allow_large=True)), "")
+        self.left_nothing()
+        self.assertTrue(self.run_hook(self.read(p)))  # 표시 없이 부르면 그때 한 번 막는다
+
+    def test_only_a_true_allow_large_goes_through(self):
+        p = self.write("guide.md", big_md())
+        for i, value in enumerate((False, None, "true", 1)):
+            self.assertTrue(self.run_hook(self.read(p, allow_large=value), sid=f"s{i}"), value)
+
+    def test_a_sparse_outline_goes_through(self):  # 절 하나가 평균 3,000자를 넘으면 고를 게 없다
+        self.assertEqual(self.run_hook(self.read(self.sized("sparse.md", 40_000, 5))), "")
+        self.left_nothing()
+
+    def test_a_dense_outline_of_the_same_size_blocks(self):
+        self.assertTrue(self.run_hook(self.read(self.sized("dense.md", 40_000, 20))))
+
+    def test_the_sparse_line_is_over_3000_characters_an_entry(self):
+        self.assertTrue(self.run_hook(self.read(self.sized("at.md", 24_000, 8))))
+        self.assertEqual(self.run_hook(self.read(self.sized("over.md", 24_001, 8))), "")
+
+    def test_the_sparse_line_counts_characters_not_bytes(self):  # 한글은 바이트가 글자의 약 3배다
+        text = "".join("## 절\n" + "가" * 2_990 + "\n" for _ in range(8))
+        self.assertTrue(self.run_hook(self.read(self.write("korean.md", text))))
+
     def test_python_outline(self):
         body = [FILL.replace("filler", "# filler")] * 180
         lines = ["import os", "class Box:", "    def size(self):", "        def inner():", "            pass",
                  "async def fetch():", "    pass", "def main():"] + body
+        for i in range(30, len(lines), 30):  # 목차 항목당 3,000자를 넘지 않게
+            lines[i] = "def extra():"
         text = "\n".join(lines) + "\n"
         p = self.write("lib/box.py", text)
         out = self.run_hook(self.read(p))
@@ -125,7 +167,7 @@ class HookTest(unittest.TestCase):
         self.assertEqual(self.run_hook(self.read(self.write("small.md", big_md(per=10)))), "")
 
     def test_files_over_the_read_limit_go_through(self):  # 256KB 넘는 파일은 Claude Code Read가 스스로 거절한다
-        self.assertEqual(self.run_hook(self.read(self.write("huge.md", big_md(per=800)))), "")
+        self.assertEqual(self.run_hook(self.read(self.write("huge.md", big_md(sections=["S"] * 40)))), "")
 
     def test_files_outside_the_repo_go_through(self):
         with tempfile.TemporaryDirectory() as other:
@@ -186,7 +228,7 @@ class HookTest(unittest.TestCase):
         rows = [json.loads(l) for l in raw.splitlines()]
         self.assertEqual([r["event"] for r in rows], ["read_outline"])
         self.assertEqual((rows[0]["session_id"], rows[0]["chars"], rows[0]["entries"], rows[0]["ext"], rows[0]["subagent"]),
-                         ("s1", len(text), 4, ".md", False))
+                         ("s1", len(text), 10, ".md", False))
         self.assertNotIn("secret-plan", raw)  # 경로·내용은 남기지 않는다
 
     def test_bad_input_is_silent(self):
