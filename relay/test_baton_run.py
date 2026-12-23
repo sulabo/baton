@@ -1504,6 +1504,17 @@ class Design1128(Base):
         self.assertNotIn("--strict-mcp-config", a)
         self.assertEqual(json.loads(rd(e2.settings))["enabledPlugins"], {"baton@baton": False})
 
+    def test_user_settings_follow_claude_config_dir(self):
+        def paths(**kv):
+            e = {k: v for k, v in os.environ.items() if k != "CLAUDE_CONFIG_DIR"}
+            r = subprocess.run([sys.executable, "-c", "import baton_run as b, json; print(json.dumps([b.USER_SETTINGS, b.WATCH]))"],
+                               cwd=os.path.dirname(baton_run.__file__), env=dict(e, **kv), capture_output=True, text=True, check=True)
+            return json.loads(r.stdout)
+        self.assertEqual(paths(), ["~/.claude/settings.json", ["~/.claude/settings.json", "~/.claude/plugins/installed_plugins.json",
+                                                               "~/.codex/config.toml"]])
+        self.assertEqual(paths(CLAUDE_CONFIG_DIR="/x/cfg"), ["/x/cfg/settings.json", ["/x/cfg/settings.json",
+                                                             "/x/cfg/plugins/installed_plugins.json", "~/.codex/config.toml"]])
+
     def test_p4_an_unreadable_user_settings_file_turns_nothing_off(self):
         wr(baton_run.USER_SETTINGS, "{not json")
         self.assertEqual(baton_run.user_plugins(), [])

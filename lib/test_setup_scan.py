@@ -76,6 +76,21 @@ class ScanTest(ScanFixture):
         self.assertEqual((r["sessions"]["files"], r["sessions"]["usable"]), (1, 1))
         self.assertIn("Codex 세션은 세지 않음", r["codex"])
 
+    def test_sessions_are_read_from_claude_config_dir(self):
+        cfg = os.path.join(self.home, "cfg")
+        r = self.scan()
+        self.assertIn("~/.claude/projects가 없어 다른 프로젝트 이름을 못 셈", "\n".join(r["private_terms"]["notes"]))
+        with mock.patch.dict(os.environ, CLAUDE_CONFIG_DIR=cfg):
+            out = setup_scan.render(self.scan())
+            self.assertIn("~/cfg/projects가 없다)", out)
+            self.assertIn("~/cfg/projects가 없어 다른 프로젝트 이름을 못 셈", out)
+            self.add(session(self.repo, "버그 고쳐줘", [100, 120]))
+            self.add(session(os.path.join(self.home, "other"), "버그 고쳐줘", [100, 120]), project="other")
+            os.rename(os.path.join(self.home, ".claude"), cfg)
+            r = self.scan()
+            self.assertEqual((r["sessions"]["files"], r["sessions"]["usable"]), (1, 1))
+            self.assertEqual(setup_scan.other_projects(config.repo_key(self.repo)), {"other"})
+
     def test_advice_names_only_commands_the_plugin_has(self):
         git = lambda *a: subprocess.run(["git", "-C", self.repo, *a], check=True, capture_output=True)
         git("init", "-q")

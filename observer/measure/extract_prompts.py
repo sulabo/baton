@@ -13,7 +13,7 @@ GAP_SEC = 30 * 60
 
 def main():
     pat = sys.argv[1] if len(sys.argv) > 1 else "*"
-    files = sorted(glob.glob(os.path.expanduser(f"~/.claude/projects/{pat}/*.jsonl")))
+    files = sorted(glob.glob(os.path.join(glob.escape(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")), "projects", pat, "*.jsonl")))
     raw = accepted = accepted15 = first = gap = 0
     stamps = []
     for f in files:

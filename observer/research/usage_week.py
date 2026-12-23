@@ -146,6 +146,17 @@ def session_of(path):
     }
 
 
+def projects_dir():
+    """Claude Code 대화 기록 폴더 — CLAUDE_CONFIG_DIR를 정했으면 그 아래, 아니면 ~/.claude 아래."""
+    return os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"), "projects")
+
+
+def projects_shown():
+    """화면에 보일 그 폴더 이름. 홈 경로는 ~로 줄인다."""
+    p, home = projects_dir(), os.path.expanduser("~")
+    return "~" + p[len(home):] if p.startswith(home + os.sep) else p
+
+
 def size(f):
     try: return os.path.getsize(f)
     except OSError: return -1
@@ -156,7 +167,7 @@ def collect(pat="*", since=None, files=None, until=None):
        until(포함)은 세션 시작 날짜로 자른다 — 문서에 적은 수치를 나중에 같은 기간으로 다시 재기 위해서다."""
     out, by_id = [], {}
     skipped = {"experimental": 0, "non_cli": 0, "empty": 0, "duplicate": 0, "before_since": 0, "after_until": 0, "unreadable": 0}
-    for f in files if files is not None else glob.glob(os.path.expanduser(f"~/.claude/projects/{pat}/*.jsonl")):
+    for f in files if files is not None else glob.glob(os.path.join(glob.escape(projects_dir()), pat, "*.jsonl")):
         if not os.path.isfile(f): skipped["unreadable"] += 1; continue  # 끊긴 심볼릭 링크·이름만 .jsonl인 폴더
         by_id.setdefault(os.path.basename(f), []).append(f)
     for sid in sorted(by_id):

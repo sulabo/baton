@@ -177,7 +177,7 @@ def triggers(sessions, root):
 def other_projects(root):
     """~/.claude/projects 아래 폴더마다 세션 하나의 cwd 끝 이름. 이 저장소는 뺀다."""
     names = set()
-    for d in glob.glob(os.path.expanduser("~/.claude/projects/*/")):
+    for d in glob.glob(os.path.join(glob.escape(usage_week.projects_dir()), "*", "")):
         for f in glob.glob(os.path.join(d, "*.jsonl"))[:3]:
             cwd = None
             try:
@@ -224,9 +224,9 @@ def private_candidates(root, lang=None):
     if user and user.lower() not in seen:
         seen.add(user.lower()); out.append({"term": user, "source": t("OS 사용자 이름", "OS user name"), "files": files_with(user)})
     proj = other_projects(root)
-    if not os.path.isdir(os.path.expanduser("~/.claude/projects")):
-        notes.append(t("~/.claude/projects가 없어 다른 프로젝트 이름을 못 셈",
-                       "~/.claude/projects is missing, so other project names could not be counted"))
+    if not os.path.isdir(usage_week.projects_dir()):
+        notes.append(t(f"{usage_week.projects_shown()}가 없어 다른 프로젝트 이름을 못 셈",
+                       f"{usage_week.projects_shown()} is missing, so other project names could not be counted"))
     own = os.path.basename(root).lower()
     shown = 0
     for name in sorted(proj):
@@ -372,9 +372,9 @@ def render(r):
     L.append(f"  {r['codex']}")
     if not s["files"]:
         L.append(t("  이 저장소 폴더에서 연 Claude Code 세션 기록을 못 찾았다 — 0건이 아니라 못 셈"
-                   "(다른 폴더에서 열었거나, 기록이 지워졌거나, ~/.claude/projects가 없다)",
+                   f"(다른 폴더에서 열었거나, 기록이 지워졌거나, {usage_week.projects_shown()}가 없다)",
                    "  No Claude Code session logs opened in this repo's folder were found. That means could not count, not 0 "
-                   "(the sessions were opened in another folder, the logs were deleted, or ~/.claude/projects is missing)"))
+                   f"(the sessions were opened in another folder, the logs were deleted, or {usage_week.projects_shown()} is missing)"))
     if s["usable"] < r["min_sessions"]:
         L.append(t(f"  표본 {s['usable']}개 — {r['min_sessions']}개 미만이라 문턱은 기본값을 권한다(몇 세션의 우연에 흔들린다)",
                    f"  Sample of {s['usable']}: fewer than {r['min_sessions']}, so the defaults are recommended for the thresholds "

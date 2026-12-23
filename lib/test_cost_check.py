@@ -97,6 +97,19 @@ class CostCheckTest(unittest.TestCase):
         empty = cost_check.report(cost_check.check(min_calls=10_000, today=TODAY), 30, 250_000, 10_000, ko=False)
         self.assertNotIn("issues/52", empty)  # 셀 게 없을 때는 붙이지 않는다
 
+    def test_reads_claude_config_dir_and_names_that_folder(self):
+        self.session(LONG)
+        cfg = os.path.join(self.home, "cfg")
+        os.rename(os.path.join(self.home, ".claude"), cfg)
+        self.assertIn("check ~/.claude/projects and", cost_check.report(cost_check.check(today=TODAY), 30, 250_000, 20, ko=False))
+        with mock.patch.dict(os.environ, CLAUDE_CONFIG_DIR=cfg):
+            r = cost_check.check(today=TODAY)
+            self.assertEqual(r["counted"], 1)
+            self.assertIn("session logs in ~/cfg/projects and", cost_check.report(r, 30, 250_000, 20, ko=False))
+            self.assertIn("~/cfg/projects의 세션 기록", cost_check.where_report(cost_check.where(today=TODAY), 30, ko=True))
+            self.assertTrue(cost_check.installed(os.path.join(cfg, "plugins", "cache", "baton", "baton", "1.12.0", "lib")))
+            self.assertFalse(cost_check.installed(os.path.join(self.home, "src", "baton", "lib")))
+
     def test_share_line_has_counts_and_ratio_but_no_money(self):
         self.session(LONG); self.session(SHORT_PAST[:20])
         r = cost_check.check(today=TODAY)

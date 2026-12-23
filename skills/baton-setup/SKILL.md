@@ -67,8 +67,8 @@ Run it exactly as written, with no arguments: that form is pre-approved in `allo
 plugin path when it loads this file (the plugin-root variable is not set in the shell, so don't replace the path with
 a shell variable). `apply` (step 4) writes the config file and is not pre-approved, so it still asks.
 
-What it reads: Claude Code session logs opened at this repo's top level (`~/.claude/projects`), the git author, tracked
-files and untracked files that are not ignored (`git grep --untracked`), the working-folder names in other projects'
+What it reads: Claude Code session logs opened at this repo's top level (`~/.claude/projects`, or `projects` under
+`CLAUDE_CONFIG_DIR`), the git author, tracked files and untracked files that are not ignored (`git grep --untracked`), the working-folder names in other projects'
 session logs (as project-name candidates), and `HANDOFF.md`, `DECISIONS.md`, `CONCEPTS.md`.
 What it writes: nothing. It doesn't put prompts in the observation log (`~/.cache/baton/runs.jsonl`) either.
 

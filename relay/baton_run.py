@@ -84,7 +84,8 @@ GUARD = os.path.abspath(relay_guard.__file__)
 CODEX_HOME = f"{BASE}/codex-home"  # own CODEX_HOME: minimal config.toml, no AGENTS.md/hooks/plugins, auth.json SYMLINK
 CODEX_CONFIG = 'model = "gpt-6.1-sol"\nmodel_reasoning_effort = "medium"\napproval_policy = "never"\nsandbox_mode = "workspace-write"\n'
 DOT_CODEX = os.path.expanduser("~/.codex")  # watched, never used: our Codex runs with CODEX_HOME above
-WATCH = ["~/.claude/settings.json", "~/.claude/plugins/installed_plugins.json", "~/.codex/config.toml"]
+CLAUDE_DIR = os.environ.get("CLAUDE_CONFIG_DIR") or "~/.claude"  # the claude we start reads the same folder
+WATCH = [f"{CLAUDE_DIR}/settings.json", f"{CLAUDE_DIR}/plugins/installed_plugins.json", "~/.codex/config.toml"]
 DROP = ("CLAUDE_CODE_PLUGIN_DIRS", "CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_ENTRYPOINT",
         "CLAUDE_CODE_SESSION_ATTENDED", "CLAUDE_CODE_MESSAGING_SOCKET", "CLAUDE_CODE_MESSAGING_TOKEN", "CLAUDE_CODE_SSE_PORT",
         "CLAUDE_CODE_CHILD_NOTES_DIR", "CLAUDE_CODE_EXECPATH", "CLAUDE_PID", "CLAUDE_EFFORT", "CODEX_HOME", "BATON_RELAY_DIR",
@@ -102,7 +103,7 @@ GROW = 79000  # sqrt(2 x 0.369 x 3.32e3 / 0.393e-6); the switch itself is measur
 # P4: tools of a work/handoff/fix session (the shadow has its own). MCP and web tools are left out: the guard denies them
 # anyway, so they only filled the start of every session (11-28 init: 312 tools, 9 MCP servers, 148 skills, 8 plugins).
 LEAN_TOOLS = "Bash,Read,Edit,Write,Glob,Grep,Skill"  # Task left out: 0 uses in the trials and not in --allowedTools (review 11-28)
-USER_SETTINGS = "~/.claude/settings.json"  # read for its enabledPlugins only (tests point it elsewhere)
+USER_SETTINGS = f"{CLAUDE_DIR}/settings.json"  # read for its enabledPlugins only (tests point it elsewhere)
 # P1 review 11-28: the agent's "turns left" does not decide a switch — it can save one switch (~$0.34) per task at most but,
 # kept small, it can defer the switch without end (300 steps x2.2). It is only recorded (chunk "left") to check it later.
 NEAR_LIMIT, NEAR_DEFAULT = {"seven_day": 0.97}, 0.90  # P5: per window; the 7-day one rises ~0.24x as fast as the 5-hour one
