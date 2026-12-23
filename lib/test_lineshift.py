@@ -343,6 +343,16 @@ class CliTest(RepoCase):
         self.assertIn("표시(--write가 붙인다)를 맞는 줄로 고치고 지운다", out)
         self.assertNotIn("--write 뒤", out)   # 고칠 길만 말한다
 
+    def test_marked_korean_range_stays_for_a_person(self):  # 12-23 검토: 표시를 단 다음 실행부터 "옮길 참조가 없다"고 했다
+        self.write("문서/가.md", "1\n2\n3\n4\n")
+        self.write("concepts/src/세이브.md", note(self.base, "- 범위 `문서/가.md:2-3`")); self.commit("note 2")
+        self.write("문서/가.md", "새 줄\n1\n2\n3\n4\n"); self.commit("doc")
+        self.cli("--write"); self.commit("mark")
+        self.assertIn("`문서/가.md:2 (줄 확인 필요)-3`", self.read("concepts/src/세이브.md"))
+        report, writes, count = self.plan()
+        self.assertEqual((writes, count["사람 몫"]), ({}, 1))
+        self.assertEqual(self.cli("--check")[0], 1)
+
     def test_check_fails_on_uncommitted_changes_with_that_fix(self):
         self.write("docs/g.md", "새 줄\ng1\ng2\ng3\ng4\ng5\n")
         code, out = self.cli("--check")

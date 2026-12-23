@@ -899,6 +899,29 @@ class HookOutputBudgetTest(unittest.TestCase):
                         self.assertEqual(h["lines"], h["total"])
                         self.assertLessEqual(len(out), hook.LIMIT_CHARS)
 
+    def test_subfolder_path_gives_way_before_the_handoff_end(self):
+        # 인계서 갱신 요청이 자리를 쓰면(limit) 검사기를 통과한 인계서도 빠듯하다 — 끝을 자르기 전에 경로부터 줄이고 뺀다
+        hook = self.load()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = os.path.realpath(tmp)
+            subprocess.run(["git", "init", "-q", root], check=True)
+            sub = os.path.join(root, "a" * 60, "b" * 60)
+            os.makedirs(sub)
+            for lang, prompt in (("ko", "이어서"), ("en", "where were we")):
+                text = self.must_handoff(root, hook.handoff_check.MAX_CHARS, lang)
+                head = hook.HEAD if lang == "ko" else hook.HEAD_EN
+                need = len("\n".join((head, "F" * 100, hook.handoff_check.must_read_line(text, lang)))) + len(text) + 1 + hook.TAIL_RESERVE
+                for spare, want in ((400, f" ({root}/HANDOFF.md). "), (25, " (../../HANDOFF.md). "), (0, "HANDOFF.md"), (-1, f" ({root}/HANDOFF.md). ")):
+                    with self.subTest(lang=lang, spare=spare), mock.patch.dict(os.environ, {"BATON_LANG": lang, "CLAUDE_PROJECT_DIR": sub, "BATON_HANDOFF_DRAFT": "off"}), \
+                            mock.patch.object(hook.rules, "freshness_line", return_value="F" * 100):
+                        out, h, _ = hook.inject_handoff(root, prompt, {}, limit=need + spare)
+                        self.assertIn(want, out[:120 + len(root)])
+                        if spare >= 0:
+                            self.assertEqual(h["lines"], h["total"])
+                            self.assertIn("\n\n" + text, out)
+                        else:  # 경로를 빼도 안 들어가면 경로는 남긴다
+                            self.assertLess(h["lines"], h["total"])
+
     def test_subfolder_path_leaves_room_for_the_draft_line(self):
         hook = self.load()
         with tempfile.TemporaryDirectory() as tmp:

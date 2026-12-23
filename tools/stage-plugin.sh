@@ -41,5 +41,14 @@ PY
 rm -rf "$DST"; mkdir -p "$DST"
 git -C "$SRC" rev-parse --short HEAD > "$DST/$MARK"   # 표지를 먼저 — 복사가 도중에 실패해도 다음 실행이 이 폴더를 치울 수 있다
 (cd "$SRC" && tar -c --null -T "$LIST" -f -) | tar xf - -C "$DST"
+# 저장소의 Codex 마켓플레이스는 GitHub의 codex-plugin 가지를 가리킨다(#154). 그대로 두면 이 사본으로 깔아도 내 변경 대신 릴리스 판이 깔린다
+python3 - "$DST/.agents/plugins/marketplace.json" <<'PY'
+import json, os, sys
+path = sys.argv[1]
+if os.path.exists(path):
+    with open(path, encoding="utf-8") as f: data = json.load(f)
+    for plugin in data["plugins"]: plugin["source"] = {"source": "local", "path": "./"}
+    with open(path, "w", encoding="utf-8") as f: json.dump(data, f, ensure_ascii=False, indent=2)
+PY
 n=$(find "$DST" -type f | wc -l | tr -d ' ')
 echo "사본: $DST (파일 ${n}개, $(du -sh "$DST" | cut -f1), 기준 $(cat "$DST/$MARK")$(git -C "$SRC" diff --quiet HEAD || echo ' + 커밋 안 한 변경'))"

@@ -437,6 +437,20 @@ class ExplainIndexTest(unittest.TestCase):
         self.assertIn("개념 색인 넣지 않는다 — 개념 지도(CONCEPTS.md)가 없다", rules.explain(repo({}), "x"))
         self.assertIn("넣을 개념이 없다", rules.explain(repo({"CONCEPTS.md": "# 빈 지도\n"}), "x"))
 
+    def test_explain_counts_the_index_the_hook_injects(self):
+        # 훅은 인계서가 가리키는 개념을 표시와 함께 앞에 둔다 — explain도 같은 색인을 센다(12-23)
+        files = {"src/end%d.ts" % i: "" for i in range(1, 41)}
+        big = "".join("## %d. 개념%d — 설명\n- **메타**: 상태=일치 · 파일=`src/end%d.ts`\n\n" % (i, i, i) for i in range(1, 41))
+        for handoff in ("## 관련 파일·심볼\n- `src/end39.ts`\n## 남은 리스크와 다음 행동\n- `src/end40.ts` 고치기\n", ""):
+            r = repo(dict(files, **{"CONCEPTS.md": big}, **({"HANDOFF.md": handoff} if handoff else {})))
+            env = dict(os.environ, CLAUDE_PROJECT_DIR=r, BATON_LANG="ko", BATON_HANDOFF_POINTER="off", XDG_CACHE_HOME=os.path.join(r, "cache"),
+                       BATON_LOG=os.path.join(r, "runs.jsonl"))
+            p = subprocess.run([sys.executable, HOOK], input=json.dumps({"prompt": "카메라 어디서 돌려?", "session_id": "s1"}),
+                               capture_output=True, text=True, env=env)
+            index = json.loads(p.stdout)["hookSpecificOutput"]["additionalContext"]
+            self.assertEqual("개념40 (인계서에 나옴)" in index, bool(handoff), index)
+            self.assertIn(f"개념 색인 넣는다 — {len(index):,}자·", rules.explain(r, "카메라 어디서 돌려?"))
+
     def test_explain_says_when_the_index_was_shortened(self):
         # 상한에 맞춰 요약·파일을 뗀 것은 색인에 표시가 없다 — explain이 줄이지 않은 길이와 함께 알린다
         big = "".join("## %d. 개념%d — %s\n- **메타**: 상태=일치 · 파일=`src/a%d.py`,`src/b%d.py`,`src/c%d.py`\n\n"

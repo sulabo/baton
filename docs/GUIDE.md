@@ -85,7 +85,7 @@ Ask "Build a concept map for this repo". The `driftmap` skill picks the 8–12 i
 - **Cost.** At most 1,500 characters per session, and they stay in context on every turn after that. It is on by default; `BATON_CONCEPT_INDEX=off` turns it off.
 - **When.** Once per session, and again after a compaction. Never on messages from other sessions or task notifications. Not at all when the hook can't keep its per-session memory (no session id, or an unwritable cache).
 - **With the handoff.** When the handoff goes in on the same prompt, the index comes after it and gives way. A handoff that passes the check is never cut for it. If the index doesn't fit, the subtitles go first, then all but the first file, then the last concepts, and a closing line says how many were left out.
-- **Cautions.** A concept whose state can mislead the agent gets a short note next to its name: stale doc, two sources of truth, not built yet, or undecided. When the map names the concept that decides overlapping facts, the note names it too. In Claude Code, opening a file with Read adds one line as well: for a stale doc, when you open the doc the map says is stale; otherwise, when you open one of the concept's files. The line says what disagrees and where to read (the concept's note, or its line in `CONCEPTS.md`). It comes once per concept per session; `BATON_CONCEPT_CAUTION=off` turns that line off. Codex has no Read tool, so there the note in the index is all you get.
+- **Cautions.** A concept whose state can mislead the agent gets a short note next to its name: stale doc, two sources of truth, not built yet, or undecided. When the map names the concept that decides overlapping facts, the note names it too. In Claude Code, opening a file with Read adds one line as well: for a stale doc, when you open the doc the map says is stale; otherwise, when you open one of the concept's files. The line says what disagrees, the date the concept was last checked, and where to read (the concept's note, or its line in `CONCEPTS.md`). It comes once per concept per session; `BATON_CONCEPT_CAUTION=off` turns that line off. Codex has no Read tool, so there the note in the index is all you get.
 - **Gone files.** The index lists only files that exist in the repo. When files the map lists are gone, the concept gets a note next to its name, such as `(2 files gone)`, so the agent isn't sent to them and you can tell the map needs an update.
 - **Concepts the handoff points to.** When a concept's lead file (the first file the map lists that still exists) appears in the handoff's "Files and symbols" or "Next actions" section, that concept goes first in the index with `(in handoff)` next to its name. It is the last to go when the index is shortened.
 - **Effect.** Still being measured. In 24 runs (4 everyday questions, 3 runs each, with and without the index), it helped on 2 questions and did worse on the other 2.
@@ -559,22 +559,17 @@ codex plugin remove baton@baton            # remove
 codex plugin marketplace remove baton
 ```
 
+Right after a release, if it says `already up to date` but you don't have the new version, run `codex plugin add baton@baton`. If you do nothing, Codex installs it at the first start after the next commit in the baton repo.
+
 ### Codex hook approval
 
 `plugin contents changed; hook approval required` means baton's hooks have stopped; the skills still work. Open a new `codex` in a terminal, trust the baton hooks again in `/hooks`, then start a new conversation (one that was already open may not read the new approval, [openai/codex#66711](https://github.com/openai/codex/issues/66711)).
 
-Codex checks that the whole plugin folder is the same as when you approved it. But each time it starts, it downloads the plugin again if the baton repo has a new commit, so the approval lapses even when the version hasn't changed. It also lapses once at the first restart after installing. baton's hooks don't write any file to their own folder that would undo the approval (checked on Codex 0.179.0).
+Codex checks that the whole plugin folder is the same as when you approved it, so you approve once more whenever a new version is installed. baton's hooks don't write any file to their own folder that would undo the approval (checked on Codex 0.179.0).
 
-If it happens too often, install from a folder you cloned. Then you approve again only when you update.
+Up to 1.12.1, even a docs-only commit in the baton repo undid the approval. Codex now gets the plugin from a `codex-plugin` branch that changes only at a release, so you approve again only for a new version. If you installed 1.12.1 or earlier, there is nothing to do: the first time you start Codex after this change it moves over by itself, and you approve once more.
 
-```bash
-git clone https://github.com/sulabo/baton ~/baton-codex
-codex plugin marketplace remove baton
-codex plugin marketplace add ~/baton-codex
-codex plugin add baton@baton               # then trust the hooks in /hooks
-```
-
-To update, run `git -C ~/baton-codex pull && codex plugin add baton@baton`. Don't pin a tag such as `--ref v1.12.0`: the approval then lapses at every start.
+If you installed from a folder you cloned (`~/baton-codex`), keep updating with `git -C ~/baton-codex pull && codex plugin add baton@baton`. Pinning a tag such as `--ref v1.12.0` is not recommended: with tags up to 1.12.1 the approval lapses at every start, and with later tags you get the newest release on the day you install, not the pinned one. The first start or the first `codex plugin marketplace upgrade` after installing can still move you to the newest release once. After that, only running `codex plugin add baton@baton` again does (checked on Codex 0.179.0).
 
 ## Background
 

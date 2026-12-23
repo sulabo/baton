@@ -4,7 +4,7 @@
 # PostToolUse(Write|Edit|MultiEdit): 고친 파일이 HANDOFF.md면 lib/handoff_check.py로 검사하고,
 #   문제가 있으면 모델에게 돌려준다(decision: block — 쓰기는 이미 됐고, 이유를 보고 고치게 한다).
 #   경고만 있으면(확인 표시 [V]·[?] 빠짐·필독 3개 초과·마지막 커밋판에 있던 줄이 빠짐) 막지 않고 additionalContext로 알리기만 한다.
-#   둘 다 없으면 통과 한 줄("[baton] HANDOFF.md 검사 통과(N줄·M자).")을 additionalContext로 낸다 — 아무 말이 없으면 모델이 검사기를
+#   둘 다 없으면 통과 한 줄("[baton] HANDOFF.md 검사 통과(N줄·M자).", 앞서 알린 경고가 남았으면 "검사 결과 새 문제 없음(…)")을 additionalContext로 낸다 — 아무 말이 없으면 모델이 검사기를
 #   손으로 다시 돌렸다(2026-11-24 compact 맞대기 실험 2차, 인계서 쓰기 10번 중 10번). 스킬은 이 줄이 보이면 검사기를 다시 돌리지 않게 한다.
 #   경고 규칙·빠진 줄 검사 중 하나가 오류로 못 돌았으면 통과라고 하지 않고 "검사 일부를 돌리지 못했어요" 한 줄을 붙인다 — 스킬은 이 줄을
 #   "줄 없음"처럼 보고 검사기를 직접 돌린다(리뷰 11-25).
@@ -173,7 +173,7 @@ if __name__ == "__main__":
         sys.exit(0)
 
 import config, handoff_check, i18n, next_chat, rules
-from explore import QUOTED, strip_heredocs
+from explore import QUOTED, TESTS, strip_heredocs
 
 LIST_MAX = 10  # 자동 쓰기 요청에 이름을 적는 파일 수. 나머지는 개수만
 OUT_MAX = 9600  # 검사 결과(reason·additionalContext)의 상한 — 주입 훅과 같은 여유
@@ -719,7 +719,6 @@ READ_ONLY_WORDS = ("explore", "review", "verif", "critic", "architect", "analyst
 WORK_BUDGET = 4.0  # 넘길 일 세기의 시한(초). Stop 훅 시한은 10초 — 넘으면 편집 도구만 센다
 CMD_SCAN = 16384  # Bash 명령 하나에서 보는 글자 수. 넘으면 앞뒤 8KB만(붙여 넣은 긴 글·긴 heredoc)
 PLAIN = re.compile(r"[\w./${}~+:-]*")  # 따옴표 안이 경로처럼 생겼으면 남긴다("HANDOFF.md") — 아니면 지운다('$1>3')
-TESTS = re.compile(r"\(\([^()\n]*\)\)|\[\[[^\n]*?\]\]")  # (( a > b )) · [[ a > b ]]의 >는 리다이렉트가 아니다
 REDIR = re.compile(r"(\d*|&)(>>?\|?)(?!&)[ \t]*([^\s;|&<>()]*)")
 SEGMENT = re.compile(r"\|\||&&|[;|&\n()]")
 WRAPPERS = {"sudo", "env", "xargs", "time", "nice", "nohup", "command", "exec", "rtk", "proxy"}
@@ -736,8 +735,8 @@ def bash_writes(cmd):
     명령으로 읽음), git -C 폴더 mv(mv가 바로 뒤에 와야 한다)는 못 본다. 그런 일만 한 턴은 넘길 일이 없다고 본다."""
     if len(cmd) > CMD_SCAN:
         cmd = cmd[:CMD_SCAN // 2] + "\n" + cmd[-CMD_SCAN // 2:]
-    flat = TESTS.sub(" ", QUOTED.sub(lambda m: m.group(0)[1:-1] if PLAIN.fullmatch(m.group(0)[1:-1]) else "''",
-                                     strip_heredocs(cmd)))
+    flat = TESTS.sub(r"\1 ", QUOTED.sub(lambda m: m.group(0)[1:-1] if PLAIN.fullmatch(m.group(0)[1:-1]) else "''",
+                                         strip_heredocs(cmd)))
     hit = {"write": False, "handoff": False}
 
     def target(t):

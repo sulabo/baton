@@ -95,9 +95,35 @@ class TestCommandTest(unittest.TestCase):
         self.assertFalse(st.writes("echo x > a.txt", "/r", "/tmp/s"))  # 앞 호출에서 옮겨 간 폴더
         self.assertTrue(st.writes("echo x > a.txt", "/r", "/r/lib"))
 
+    def test_comparisons_and_the_word_tee_are_not_writes(self):  # 12-23 검토: 읽기만 한 명령에 울렸다
+        for c in ("[[ $n > $(cat x) ]] && echo y", "[[ $n > $m ]] && echo y", "[[ $a == 1 && $n > $m ]] && echo y", "if (( n > 3 )); then echo y; fi",
+                  "echo $(( n > 3 ))", "grep -n 'a tee' f.py", "grep 'tee' f.py", "grep -rn tee src", "man tee", "[[ -f x ]] && ls [[:alpha:]]*"):
+            self.assertFalse(st.writes(c, "/r"), c)
+        for c in ("[[ -f x ]] && echo y > out.txt", "(( n > 3 )) && echo y > out.txt", "[[ $a > $b ]] > out.txt", "echo a | sudo tee -a out.txt", "ls | xargs tee out.txt",
+                  "if true; then echo a | tee b; fi", "ls 2>&1 | tee log", "tee out.txt < in", "echo a | /usr/bin/tee out.txt", "((cd a) && ls) > b"):
+            self.assertTrue(st.writes(c, "/r"), c)
+        self.assertTrue(st.is_test("[[ $(pytest -q) > x ]]"))
+
+    def test_tee_run_in_any_form_is_a_write(self):  # 12-23 검토: 조각 맨 앞의 tee만 세자 `|&`와 옵션 붙은 감싸개 뒤의 쓰기를 놓쳤다
+        for c in ("make |& tee f", "echo a | sudo -E tee f", "echo a | sudo -n tee -a f", "echo a | sudo -u x tee f", "echo a | nohup tee f", "echo a | nice -n 5 tee f",
+                  "echo a | stdbuf -oL tee f", "echo a | time -p tee f", "echo a | timeout -k 1 5 tee f", "echo a | { tee f; }", "f() { tee f; }", "if tee f < in; then x; fi",
+                  "if ! tee f < in; then x; fi", "while tee f; do x; done", "if a; then b; else tee f < in; fi", "sleep 1 & tee f < in", "echo a & tee f < in", "ls | xargs -0 tee f",
+                  "find . -name x -exec tee {} \\;", "grep x y |& tee f", "grep x y > tee"):
+            self.assertTrue(st.writes(c, "/r"), c)
+        for c in ("grep tee f", "/usr/bin/grep tee f", "sudo grep tee f", "if grep -q tee f; then x; fi", "! grep tee f", "a & grep tee f", "git grep tee f", "git log --grep tee f",
+                  "rg tee f", "echo tee x", "{ echo tee x; }", "printf 'x tee' f", "which tee f", "cat tee f"):
+            self.assertFalse(st.writes(c, "/r"), c)
+
+    def test_double_brackets_are_a_test_only_as_a_command(self):  # 12-23 검토: 글롭의 [[ 부터 다음 ]] 까지를 견주기로 읽어 쓰기를 놓쳤다
+        for c in ("ls a[[]* > f && [[ -f b ]]", "grep [[] a > f; ls b[]]", "echo [[ > f && [[ -f b ]]", "echo [[ a > f; echo ]]"):
+            self.assertTrue(st.writes(c, "/r"), c)
+        for c in ("[[ $a > $b ]]", "ls &&[[ $a > $b ]]", "ls\n  [[ $a > $b ]]", "if [[ $a > $b ]]; then x; fi", "while ! [[ $a > $b ]]; do x; done", "{ [[ $a > $b ]]; }",
+                  "[[ $a == [[:alpha:]] && $a > $b ]]"):
+            self.assertFalse(st.writes(c, "/r"), c)
+
     def test_long_commands_stay_fast(self):
         import time
-        for c in ("> $(" * 20000, "tee" + " " * 100000, "cd $(a) " * 20000, "X='a' " * 20000, "cd a && " * 20000, "(" * 50000, "xargs" + " -n -0" * 20000, "cat <<EOF\nx > y\nEOF\n" * 10000):
+        for c in ("> $(" * 20000, "tee" + " " * 100000, "cd $(a) " * 20000, "X='a' " * 20000, "cd a && " * 20000, "(" * 50000, "xargs" + " -n -0" * 20000, "[[ a > " * 15000, "[" * 1000000, ";[[ a" * 40000, "&&[[ a" * 40000, "&/" * 30000, "cat <<EOF\nx > y\nEOF\n" * 10000):
             t = time.monotonic()
             st.is_test(c), st.writes(c, "/r")
             self.assertLess(time.monotonic() - t, 5, c[:20])
@@ -281,6 +307,26 @@ class HookTest(unittest.TestCase):
         with ThreadPoolExecutor(6) as ex:
             out = list(ex.map(lambda i: self.run_hook(self.edit(f"p{i}.py")), range(6)))
         self.assertEqual(sum(map(bool, out)), 1, out)
+
+    def test_only_one_of_the_hooks_running_together_takes_a_pass(self):
+        # 12-23: 위 테스트가 가끔 두 번 알렸다 — macOS는 같은 파일을 동시에 지운 호출 여럿에 성공을 준다. 가져가는 순간만 맞춰 되풀이한다
+        import threading
+        state, rounds, gate, won = os.path.join(self.root, "main.0.json"), 300, threading.Barrier(6, timeout=60), []
+
+        def hook(first):
+            for i in range(rounds):
+                if first:
+                    open(state, "w").close()
+                gate.wait()
+                if st.take(state):
+                    won.append(i)
+                gate.wait()
+        threads = [threading.Thread(target=hook, args=(n == 0,)) for n in range(6)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(won, list(range(rounds)))
 
     def test_the_notice_names_the_test_not_the_first_command(self):  # 12-23 실사용: 23번 중 10번은 적힌 명령에 테스트가 없었다
         for cmd, want in ((f"cd {self.root} && git diff > /tmp/x && python3 -m unittest lib.test_a 2>&1 | tail -1", "`python3 -m unittest lib.test_a`"),

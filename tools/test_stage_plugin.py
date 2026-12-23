@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """stage-plugin.sh: 설치 사본은 git이 아는 파일만, 실패해도 다시 돌릴 수 있고, 저장소 안·중첩 저장소는 거부한다."""
+import json
 import os
 import shutil
 import subprocess
@@ -61,6 +62,13 @@ class StagePluginTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertTrue(os.path.exists(os.path.join(self.out, "plugin", "a.txt")))
         self.assertEqual(sh("bash", script, "x", cwd=self.repo).returncode, 2)  # 저장소 안은 여전히 거부
+
+    def test_codex_installs_this_copy_not_the_released_branch(self):  # 12-23 #154: 저장소의 marketplace.json은 GitHub의 codex-plugin 가지를 가리킨다
+        folder = os.path.join(self.repo, ".agents", "plugins"); os.makedirs(folder)
+        shutil.copy(os.path.join(os.path.dirname(SCRIPT), "..", ".agents", "plugins", "marketplace.json"), folder)
+        self.assertEqual(self.run_(self.out).returncode, 0)
+        with open(os.path.join(self.out, ".agents", "plugins", "marketplace.json"), encoding="utf-8") as f: plugin = json.load(f)["plugins"][0]
+        self.assertEqual((plugin["name"], plugin["source"]), ("baton", {"source": "local", "path": "./"}))
 
     def test_refuses_foreign_folder_but_reruns_over_own_copy(self):
         os.makedirs(self.out); self._w(os.path.join(self.out, "keep"), "k")

@@ -4,7 +4,7 @@
   "plugins": [
     {
       "name": "baton",
-      "source": { "source": "local", "path": "./" },
+      "source": { "source": "git-subdir", "url": "https://github.com/sulabo/baton.git", "path": "plugin", "ref": "codex-plugin" },
       "policy": { "installation": "AVAILABLE", "authentication": "ON_USE" },
       "category": "Productivity"
     }
