@@ -1266,6 +1266,24 @@ class HandoffPointerTest(unittest.TestCase):
         self.assertIn("하위 다음 행동", out)
         self.assertNotIn("최상위 다음 행동", out)
 
+    def test_trigger_word_deep_in_a_long_prompt_gets_the_pointer_not_the_full_handoff(self):
+        # 12-23 기록: 하루 두 번 도는 2,144자 지시문 끝의 "글 준비가 이어서 돈다"에 전문(약 9,300자)이 10번 들어갔다
+        self.write(self.root, "HANDOFF.md", "# Session Handoff\n다음 행동\n")
+        n = [0]
+        def ctx(prompt, **env):
+            n[0] += 1
+            return self.run_hook(self.root, prompt, env, session_id=f"long{n[0]}", transcript_path=self.tr).stdout
+        for prompt in ("# 소식 수집 (자동 실행용 지시)\n" + "가" * 2080 + "\n알림은 보내지 않는다(글 준비가 이어서 돈다).",
+                       "가" * 1100 + "\n이어서 해 줘"):  # 사람이 긴 글 뒤에 부탁한 것도 첫 프롬프트의 한 줄은 받는다
+            out = ctx(prompt)
+            self.assertNotIn("다음 행동", out)
+            self.assertIn("HANDOFF.md가 있다", out)
+        self.assertNotIn("다음 행동", ctx("가" * 1100 + " 마저 하자", BATON_HANDOFF_TRIGGERS_EXTRA="마저 하자"))  # 사용자가 더한 말도 같다
+        for prompt in ("이어서 해 줘. 참고 자료:\n" + "가" * 2000,  # 앞머리에서 부르면 긴 글이어도 전문
+                       "가" * 990 + "\n이어서",  # 1,000자까지는 예전 그대로
+                       "[Orca: 새 메시지]\n<<<\n" + "가" * 1100 + "\n>>>\n이어서 해 줘"):  # 오르카가 붙인 자료 칸은 사람 글이 아니다
+            self.assertIn("다음 행동", ctx(prompt))
+
     def test_no_pointer_after_full_handoff_and_again_after_compaction(self):
         self.write(self.root, "HANDOFF.md", "다음 행동\n")
         self.assertIn("다음 행동", self.run_hook(self.root, "이어서", **self.d).stdout)

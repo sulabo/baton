@@ -116,8 +116,18 @@ def phrases(prompt):
     return out
 
 
+LONG_PROMPT = 1000  # 이보다 긴 프롬프트는 붙여 넣은 글·자동 실행 지시문으로 보고 앞 TRIGGER_HEAD자에서만 트리거 말을 찾는다
+TRIGGER_HEAD = 200
+
+
 def trigger_words(repo, prompt):
-    """프롬프트에서 맞은 인계 트리거 말(중복 없이 정렬). 기본 TRIGGER + 설정의 추가 말(대소문자 무시 부분 문자열)."""
+    """프롬프트에서 맞은 인계 트리거 말(중복 없이 정렬). 기본 TRIGGER + 설정의 추가 말(대소문자 무시 부분 문자열).
+    긴 글(오르카 머리말을 뗀 뒤 LONG_PROMPT자 넘음)은 앞머리만 본다 — 하루 두 번 도는 2,144자 지시문 끝의 "글 준비가 이어서 돈다"에
+    인계서 전문이 들어갔다(12-23 기록). 거기서 빠진 "이어서 해 줘"도 대화에 한 번 나오는 안내 한 줄(handoff_pointer)은 받는다."""
+    if len(prompt) > LONG_PROMPT:
+        head = ORCA_HEAD.match(prompt)
+        prompt = prompt[head.end():] if head else prompt
+        prompt = prompt[:TRIGGER_HEAD] if len(prompt) > LONG_PROMPT else prompt
     p = prompt.casefold()
     extra = {w for w in config.terms("BATON_HANDOFF_TRIGGERS_EXTRA", repo) if w.casefold() in p}
     return sorted(set(TRIGGER.findall(prompt)) | extra)  # 반복은 한 번만 — 로그 한 줄이 커지지 않게
