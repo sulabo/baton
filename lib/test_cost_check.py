@@ -436,14 +436,56 @@ class CostCheckTest(unittest.TestCase):
         ko = cost_check.where_report(w, 30, ko=True)
         for s in ("실리는데 안 부른 것: 가장 최근 세션 1개의 목록", "- 스킬: 목록 13개 중 10개 — 묶음별(안 부른 수/실린 수) omc 9/9 · 묶음 없음 1/1", "- 에이전트 종류(기본 제공 제외): 목록 2종 중 1종 — omc:planner",
                   "- MCP 서버: 2개 중 1개 — easel", "훅이 반복해 넣은 글", '- PreToolUse:Bash "Use parallel execution x" 20번', "해 볼 것(계산이 아니라 제안)",
-                  "플러그인을 끄거나", "훅은 끄거나", "자동 검사(린트·테스트·훅)로", "프롬프트 감사와 하네스 감사", "- 안 부른 것: 서브에이전트가 부른", "- 훅 글은 기록에"):
+                  "플러그인을 끄거나", "훅은 끄거나", "자동 검사(린트·테스트·훅)로", "프롬프트 감사와 하네스 감사", "- 부른 횟수: 이 기간에 시작한", "- 훅 글은 기록에"):
             self.assertIn(s, ko)
         self.assertLess(ko.index("해 볼 것"), ko.index("\n가정"))
         en = cost_check.where_report(w, 30, ko=False)
         for s in ("Listed but never called: on the list in the 1 most recent session,", "- Skills: 10 of 13 listed; by plugin (not called/listed): omc 9/9, no plugin 1/1", "- Agent kinds (built-in ones left out): 1 of 2 listed: omc:planner",
                   "- MCP servers: 1 of 2: easel", "20 times, about", "Things to try (suggestions, not a calculation)", "turn their plugin off", "a lint rule, a test or a hook",
-                  "a prompt audit and a harness audit", "- Never called: calls made by subagents"):
+                  "a prompt audit and a harness audit", "- Calls: only sessions started in this window"):
             self.assertIn(s, en)
+
+    def test_where_puts_size_beside_real_calls_by_plugin(self):
+        att = lambda **a: {"type": "attachment", "attachment": a}
+        names = ["big:a", "big:b", "small:main", "small:c", "mine", "srv:s"]
+        listing = "- big:a: " + "x" * 300 + "\n둘째 줄\n- big:b: y\n- small:main (small:old): z\n- small:c: z\n- mine: z\n- srv:s: z"
+        typed = {"type": "user", "timestamp": "2026-11-28T05:00:00Z", "message": {"content": "<command-name>/small:old</command-name>"}}
+        copied = {"type": "assistant", "message": {"id": "m", "model": "claude-x", "usage": {"input_tokens": 5}, "content": [
+            {"type": "tool_use", "id": "same", "name": "Skill", "input": {"skill": "c"}}]}}  # 앞의 "small:"을 떼고 부름
+        before = [att(type="skill_listing", content=listing, names=names),
+                  att(type="agent_listing_delta", addedTypes=["big:ag"], addedLines=["- big:ag: " + "k" * 90], builtInTypes=[]),
+                  att(type="mcp_instructions_delta", addedNames=["plugin:big:t"], addedBlocks=["i" * 100]),
+                  att(type="deferred_tools_delta", addedNames=["mcp__plugin_big_t__do", "mcp__srv__do"], addedLines=["mcp__plugin_big_t__do", "mcp__srv__do"]),
+                  typed]
+        side = {**copied, "isSidechain": True}
+        self.tool_session([(1000, []), (3000, [])], before=before, between={0: [copied, copied, att(
+            type="deferred_tools_delta", addedNames=[], addedLines=[], surfacedDefinitions=[{"name": "mcp__plugin_big_t__do", "definition": "d" * 9000}])]},  # 도중에 불러온 정의는 시작 맥락이 아니다
+                          subagent={"f": ("fork", [500], [side, typed]),  # fork는 본선 줄을 복사해 들고 있다
+                                    "g": ("x", [500], [{**side, "message": {**copied["message"], "content": [
+                                        {"type": "tool_use", "id": "own", "name": "mcp__srv__do", "input": {}}]}}])})
+        self.tool_session([(1000, []), (3000, [])], before=before[-1:], between={0: [copied]})  # 이어 받은 세션도 앞 줄을 복사한다
+        r = area.rough_tokens
+        rows = cost_check.where(today=TODAY)["idle"]["bundles"]
+        self.assertEqual([(g, n, dict(c)) for g, _, n, c in rows], [
+            ("big", 0, {"skill": 2, "agent": 1, "mcp": 1}), ("", 0, {"skill": 1}),  # 안 부른 것 먼저, 큰 순
+            ("small", 2, {"skill": 2}), ("srv", 1, {"skill": 1, "mcp": 1})])  # 별칭으로 친 명령 1 + Skill 도구 1, 서브에이전트의 MCP 호출 1
+        self.assertAlmostEqual(rows[0][1], r("- big:a: " + "x" * 300 + "\n둘째 줄\n") + r("- big:b: y\n") + r("- big:ag: " + "k" * 90) + r("i" * 100) + r("mcp__plugin_big_t__do"))
+        w = cost_check.where(today=TODAY)
+        self.assertRegex(cost_check.where_report(w, 30, ko=True), r"- big: 약 \d+토큰 · 0번 \(스킬 2 · 에이전트 1 · MCP 1\)")
+        self.assertRegex(cost_check.where_report(w, 30, ko=False), r"- big: about \d+ tokens, 0 calls \(2 skills, 1 agent, 1 MCP server\)")
+
+    def test_where_counts_workflow_agents_and_does_not_guess_a_size_it_cannot_split(self):
+        att = lambda **a: {"type": "attachment", "attachment": a}
+        self.tool_session([(1000, []), (3000, [])], before=[att(type="skill_listing", content="- p:a: x\n- 설명 안의 목록\n- p:b: y", names=["p:a", "p:b"]),
+                                                            att(type="agent_listing_delta", addedTypes=["wf:ag"], addedLines=["- wf:ag: x"], builtInTypes=[])])
+        d = os.path.join(self.home, ".claude", "projects", "-Users-x-repo", f"t{self.n}", "subagents", "workflows", "wf_1")
+        os.makedirs(d)
+        for name, text in (("agent-a.jsonl", "{}\n"), ("agent-a.meta.json", '{"agentType": "wf:ag"}')):
+            with open(os.path.join(d, name), "w", encoding="utf-8") as f: f.write(text)
+        w = cost_check.where(today=TODAY)
+        self.assertEqual([(g, t is None, n) for g, t, n, _ in w["idle"]["bundles"]], [("p", True, 0), ("wf", False, 1)])
+        self.assertIn("- p: 크기 못 나눔 · 0번", cost_check.where_report(w, 30, ko=True))
+        self.assertIn("- p: size could not be split, 0 calls", cost_check.where_report(w, 30, ko=False))
 
     def test_where_suggests_nothing_below_the_thresholds_and_reads_the_recent_lists_only(self):
         self.idle_session(on=TODAY - timedelta(days=9), skills=[f"gone:s{i}" for i in range(30)])  # 그 뒤에 끈 스킬 — 다시 꺼내지 않는다
