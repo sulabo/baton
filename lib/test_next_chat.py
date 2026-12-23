@@ -99,15 +99,18 @@ class Take(Base):
         self.stop_note()  # 끝난 뒤의 턴에서 묻는다
         self.assertIsNotNone(next_chat.take(SID))
 
-    def test_a_question_left_over_from_before_compaction_is_dropped(self):
+    def test_compaction_while_waiting_only_puts_the_question_off(self):
+        """미뤄 둔 사이 요약되면 묻지 않고, 다시 문턱을 넘으면 묻는다 — split의 문턱 표시가 남아 offer는 다시 오지 않는다."""
+        self.offer({**IDLE, "background_tasks": [{"id": "1"}]})
         for context in (80_000, None):
-            self.offer({**IDLE, "background_tasks": [{"id": "1"}]})
             self.stop_note(context=context)
             self.assertIsNone(next_chat.take(SID))
+        self.stop_note(context=460_000)
+        self.assertIsNotNone(next_chat.take(SID))
 
     def test_switch_off_and_unwritable_state(self):
         self.offer()
-        for key in ("BATON_NEXT_CHAT", "BATON_HANDOFF_INJECT"):  # 주입을 껐으면 새 대화의 "이어서"에 인계서가 안 들어간다
+        for key in ("BATON_NEXT_CHAT", "BATON_HANDOFF_INJECT", "BATON_HANDOFF_AUTO", "BATON_SPLIT_NOTICE"):  # 주입을 껐으면 새 대화의 "이어서"에 인계서가 안 들어간다
             with mock.patch.dict(os.environ, {key: "off"}):
                 self.assertIsNone(next_chat.take(SID), key)
         with mock.patch.object(next_chat, "save", return_value=False):
@@ -192,7 +195,7 @@ class Ready(Base):
 class Stop(Base):
     """진짜 Stop 훅으로 — 문턱을 넘은 턴에 물을 거리가 남고, 갱신한 턴 뒤에 판정이 선다."""
 
-    def stop(self, tokens, edits=("a.py",), **env):
+    def stop(self, tokens, edits=("a.py",), tasks=(), **env):
         tr = os.path.join(self.home, "t.jsonl")
         use = lambda n: {"input_tokens": n, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0}
         rows = [{"type": "user", "message": {"role": "user", "content": "고쳐 줘"}},
@@ -204,7 +207,8 @@ class Stop(Base):
                 {"type": "assistant", "message": {"id": "b", "model": "m", "usage": use(tokens), "content": [{"type": "text", "text": "끝"}]}}]
         with open(tr, "w", encoding="utf-8") as f:
             f.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in rows)
-        data = {"hook_event_name": "Stop", "session_id": SID, "transcript_path": tr, "cwd": self.repo, "stop_hook_active": False, **IDLE}
+        data = {"hook_event_name": "Stop", "session_id": SID, "transcript_path": tr, "cwd": self.repo, "stop_hook_active": False, **IDLE,
+                "background_tasks": list(tasks)}
         r = subprocess.run([sys.executable, os.path.join(ROOT, "hooks", "handoff-check.py")], input=json.dumps(data), text=True,
                            capture_output=True, env={**self.env, **env})
         self.assertEqual((r.returncode, r.stderr), (0, ""))
@@ -244,6 +248,50 @@ class Stop(Base):
         self.edited("other-window")
         self.stop(461_000, edits=("HANDOFF.md",))  # 거부된 편집은 PostToolUse가 없다
         self.assertFalse(self.cli("ready", SID)["ok"])
+
+    def only_the_date_line(self, edits, between=lambda: None):
+        """뒤에서 도는 일로 질문을 미룬 턴 → 인계서를 쓴 턴(edits 순서로 고침) → 묻고 "예" → 첫 줄만 고친 턴. 판정을 낸다."""
+        import rules
+        first = GOOD.splitlines()[0]
+        self.write(GOOD); self.stop(460_000, tasks=[{"id": "1"}])
+        self.assertIsNone(self.cli("take", SID))
+        self.write(GOOD.replace("- d", "- d2")); self.edited()
+        self.stop(461_000, edits=edits)
+        between()
+        prompt = self.cli("take", SID)["prompt"]
+        self.cli("begin", SID)
+        with open(self.handoff, encoding="utf-8") as f:
+            new = f.read().replace("2026-12-22", "2026-12-24 14:05")
+        self.assertEqual(rules.WRITTEN.search(new.splitlines()[0]).group(1), "2026-12-24")
+        self.write(new); self.edited()
+        self.stop(462_000, edits=("HANDOFF.md",))
+        ok = self.cli("ready", SID)["ok"]
+        self.assertEqual("오늘 날짜와 지금 시각(HH:MM)" in prompt, ok)  # 날짜만 바꾸라는 말은 그래도 통과할 때만 한다
+        return ok
+
+    def test_only_the_date_line_changed_and_nothing_was_left_out(self):
+        self.assertTrue(self.only_the_date_line(("a.py", "HANDOFF.md")))
+
+    def test_only_the_date_line_changed_but_work_came_after_the_save(self):
+        self.assertFalse(self.only_the_date_line(("HANDOFF.md", "a.py")))
+
+    def test_only_the_date_line_changed_but_a_later_turn_worked(self):
+        self.assertFalse(self.only_the_date_line(("HANDOFF.md",), lambda: self.stop(461_500)))
+
+    def test_work_in_a_turn_stopped_before_its_stop_hook_counts(self):
+        """Esc로 멈춘 턴은 Stop이 없다 — 저장 뒤 그 턴에서 고친 것도 다음 Stop에서 남은 일로 본다."""
+        self.stop(460_000, edits=("HANDOFF.md",))
+        tr = os.path.join(self.home, "t.jsonl")
+        data = {"transcript_path": tr}
+        self.assertEqual(next_chat.work_left(SID, data, self.repo), [])
+        with open(tr, encoding="utf-8") as f:
+            rows = f.read()
+        with open(tr, "a", encoding="utf-8") as f:
+            f.write(rows.replace("HANDOFF.md", "b.py") + json.dumps({"type": "user", "message": {"role": "user", "content": "멈춘 까닭은?"}}) + "\n")
+        self.assertTrue(next_chat.work_left(SID, data, self.repo))
+
+    def test_only_the_date_line_changed_but_another_window_wrote_the_rest(self):
+        self.assertFalse(self.only_the_date_line(("HANDOFF.md",), lambda: self.write(GOOD.replace("- d", "- d3"))))
 
     def test_below_threshold_or_switched_off(self):
         self.write(GOOD)

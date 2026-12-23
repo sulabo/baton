@@ -124,9 +124,9 @@ class TestCommandTest(unittest.TestCase):
     def test_long_commands_stay_fast(self):
         import time
         for c in ("> $(" * 20000, "tee" + " " * 100000, "cd $(a) " * 20000, "X='a' " * 20000, "cd a && " * 20000, "(" * 50000, "xargs" + " -n -0" * 20000, "[[ a > " * 15000, "[" * 1000000, ";[[ a" * 40000, "&&[[ a" * 40000, "&/" * 30000, "cat <<EOF\nx > y\nEOF\n" * 10000):
-            t = time.monotonic()
+            t = time.process_time()  # CPU 시간 — 벽시계는 컴퓨터가 바쁘면 넘는다(12-24)
             st.is_test(c), st.writes(c, "/r")
-            self.assertLess(time.monotonic() - t, 5, c[:20])
+            self.assertLess(time.process_time() - t, 5, c[:20])
 
     def test_many_redirect_targets_stay_fast(self):
         import time

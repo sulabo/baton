@@ -3,6 +3,7 @@
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -64,6 +65,21 @@ class DriftNoticeTest(DriftNoticeBase):
     def test_silent_without_map(self):
         self.commit({"a.txt": "a\n"})
         self.assertIsNone(self.run_hook())
+
+    def test_starts_python_once_and_not_at_all_without_map(self):
+        # 대화 시작마다 돈다 — 스위치·언어·개념 수·메타 줄 수를 파이썬 네 번으로 나눠 셌다(12-24). 둘째 것은 알림 JSON
+        shim, log = os.path.join(self.tmp.name, "bin"), os.path.join(self.tmp.name, "calls")
+        os.makedirs(shim)
+        with open(os.path.join(shim, "python3"), "w", encoding="utf-8") as f:
+            f.write('#!/bin/sh\necho x >> "%s"\nexec "%s" "$@"\n' % (log, sys.executable))
+        os.chmod(os.path.join(shim, "python3"), 0o755)
+        env = {"PATH": shim + os.pathsep + os.environ["PATH"]}
+        self.assertIsNone(self.run_hook(**env))
+        self.assertFalse(os.path.exists(log))
+        self.commit({"CONCEPTS.md": "# 개념\n\n## 1. 세이브\n본문\n"})
+        self.assertIn("(개념 1개)", self.run_hook(**env))
+        with open(log, encoding="utf-8") as f:
+            self.assertEqual(len(f.readlines()), 2)
 
     def test_missing_meta_is_reported_not_silent(self):
         self.commit({"CONCEPTS.md": "## 1. 세이브 — 저장\n본문\n"})
@@ -142,6 +158,7 @@ class DriftNoticeTest(DriftNoticeBase):
     def test_off_switch_from_env_or_config(self):
         self.commit({"CONCEPTS.md": STALE_MAP, "a.txt": "a\n"})
         self.assertIsNone(self.run_hook(BATON_DRIFT_NOTICE="off"))
+        self.assertIsNotNone(self.run_hook(BATON_DRIFT_NOTICE="on\noff", XDG_CACHE_HOME=os.path.join(self.tmp.name, "c2")))  # 줄바꿈이 든 값이 언어·개념 수 자리를 밀지 않는다
         cfg = os.path.join(self.tmp.name, "cfg")
         os.makedirs(os.path.join(cfg, "baton"))
         with open(os.path.join(cfg, "baton", "config.json"), "w", encoding="utf-8") as f:

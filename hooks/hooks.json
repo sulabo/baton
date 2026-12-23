@@ -42,7 +42,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/handoff-check.py\"",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/run.py\" \"${CLAUDE_PLUGIN_ROOT}/hooks/handoff-check.py\"",
             "timeout": 10
           }
         ]
@@ -94,7 +94,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/handoff-check.py\"",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/run.py\" \"${CLAUDE_PLUGIN_ROOT}/hooks/handoff-check.py\"",
             "timeout": 10
           }
         ]
@@ -116,7 +116,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/handoff-check.py\"",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/run.py\" \"${CLAUDE_PLUGIN_ROOT}/hooks/handoff-check.py\"",
             "timeout": 10
           }
         ]

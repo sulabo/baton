@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """fresh.sh 로드맵 7단계: 확인 이후 새 결정의 '관련' 줄이 가리킨 개념을 재확인 대상으로 올린다."""
 import os
+import re
 import subprocess
 import tempfile
 import unittest
@@ -742,7 +743,7 @@ class LocaleFallbackTest(RepoCase):
 
 class VerdictDocsTest(unittest.TestCase):
     """fresh.sh가 내는 판정 이름이 문서 판정 표에 모두 있다 — 한국어 이름은 docs/GUIDE.ko.md, 영어 이름은 docs/GUIDE.md와
-    skills/driftmap/SKILL.md(영어 정본). 이름은 fresh.sh의 언어별 메시지 묶음에서 읽는다. 수가 든 판정은 수 자리를 N으로 둔다."""
+    skills/driftmap/FRESHNESS.md(영어 정본). 이름은 fresh.sh의 언어별 메시지 묶음에서 읽는다. 수가 든 판정은 수 자리를 N으로 둔다."""
     ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
     def read(self, rel):
@@ -773,7 +774,7 @@ class VerdictDocsTest(unittest.TestCase):
         self.assertEqual(len(ko), 9)
         self.assertEqual(len(en), 9)
         for rel, labels in (("docs/GUIDE.ko.md", ko | {t["ko"]["V_RC"] + " — " + ko_docgone}),
-                            ("skills/driftmap/SKILL.md", en | {t["en"]["V_RC"] + " — " + en_docgone}),
+                            ("skills/driftmap/FRESHNESS.md", en | {t["en"]["V_RC"] + " — " + en_docgone}),
                             # docs/GUIDE.md는 문서 판정 둘을 한 칸에 'N doc commits · doc paths gone'으로 적는다
                             ("docs/GUIDE.md", en | {"doc paths gone"})):
             text = self.read(rel)
@@ -782,16 +783,29 @@ class VerdictDocsTest(unittest.TestCase):
                     self.assertIn(label, text)
 
     def test_verdict_count_matches_across_docs(self):
-        self.assertIn("nine verdicts", self.read("skills/driftmap/SKILL.md"))
+        self.assertIn("nine verdicts", self.read("skills/driftmap/FRESHNESS.md"))
         self.assertIn("nine verdicts", self.read("docs/GUIDE.md"))
         self.assertIn("판정은 아홉 가지", self.read("docs/GUIDE.ko.md"))
         self.assertIn("outside the current history", self.read("docs/GUIDE.md"))
 
     def test_rule_concept_without_hash_reason_is_written(self):  # 해시 미상 규칙 개념이 알림을 안 내는 이유
         self.assertIn("A rule concept whose recorded commit is unknown does not trigger the notice",
-                      self.read("skills/driftmap/SKILL.md"))
+                      self.read("skills/driftmap/FRESHNESS.md"))
         self.assertIn("미상인 규칙 개념은 알림을 내지 않습니다", self.read("docs/GUIDE.ko.md"))
         self.assertIn("A rule concept whose commit is unknown does not trigger the notice", self.read("docs/GUIDE.md"))
+
+    def test_driftmap_skill_points_to_its_mode_files(self):
+        # SKILL.md는 부를 때마다 통째로 실리고 그 뒤 모든 호출에서 다시 읽힌다(가르기 전 49KB). 모드별 글은 옆 파일에 두고 여기서 가리킨다
+        folder = os.path.join(self.ROOT, "skills", "driftmap")
+        skill = self.read("skills/driftmap/SKILL.md")
+        self.assertLess(len(skill.encode("utf-8")), 8000)
+        table = [l for l in skill.split("## What to read", 1)[1].split("\n") if l.startswith("| ")]
+        named = set(re.findall(r"`([A-Z_]+\.md)`", "\n".join(table)))
+        self.assertEqual(named, set(f for f in os.listdir(folder) if f != "SKILL.md"))
+        for mode in "①②③④⑤":
+            self.assertEqual(sum(l.startswith("| " + mode) for l in table), 1, mode)
+        # 옆 파일은 Read로 읽혀 플러그인 경로가 채워지지 않는다 — 채워지는 SKILL.md가 실제 폴더를 알려 준다
+        self.assertIn("The plugin folder is `${CLAUDE_PLUGIN_ROOT}`", skill)
 
 
 class GuideOutputTest(RepoCase):

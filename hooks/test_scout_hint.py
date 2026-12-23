@@ -52,6 +52,18 @@ class Base(unittest.TestCase):
 
 
 class ScoutHintTest(Base):
+    def test_quiet_calls_skip_heavy_modules(self):
+        # Bash·Read마다 돈다 — 탐색이 아니면 설정을, 어느 때도 개념 지도 모듈(rules·concepts)을 부르지 않는다
+        self.add(READ, 2)
+        code = ("import runpy, sys\nrunpy.run_path(sys.argv[1], run_name='__main__')\n"
+                "print(','.join(m for m in ('config', 'concepts', 'rules') if m in sys.modules))")
+        env = dict(os.environ, CLAUDE_PROJECT_DIR=self.root, XDG_CACHE_HOME=os.path.join(self.root, ".cache"))
+        for (tool, inp), want in ((TEST, ""), (READ, "config")):
+            with self.subTest(tool=tool):
+                data = {"session_id": "s1", "transcript_path": self.tr, "tool_name": tool, "tool_input": inp}
+                r = subprocess.run([sys.executable, "-c", code, HOOK], input=json.dumps(data), capture_output=True, text=True, env=env)
+                self.assertEqual((r.stdout.strip(), r.stderr), (want, ""))
+
     def test_fires_past_the_streak_with_a_large_context(self):
         self.add(EDIT)
         self.add(READ, 5)

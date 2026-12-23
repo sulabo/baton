@@ -226,6 +226,7 @@ WHERE_TOP = 3
 RUN_TOP = 5
 SUB_TOP = 5
 IDLE_TOP = 5   # 안 부른 것을 묶음·이름으로 보일 개수
+BUNDLE_TOP = 3  # 묶음별 크기·횟수를 안 부른 것과 부른 것에서 큰 순으로 각각 이만큼
 IDLE_RECENT = 5  # 목록은 가장 최근 세션 이만큼의 것을 합친다 — 세션 하나만 보면 다른 폴더의 세션(에이전트·MCP 구성이 다르다)이 걸린다
 HOOK_HEAD_SHOW = 24  # 훅 글 첫머리를 보일 글자 수. 경로는 가리고, 비밀값·개인 자료 단어가 있으면 첫머리를 보이지 않는다
 HOOK_TOP = 3
@@ -255,6 +256,20 @@ def where_labels(ko):
             area.R_REST: "not separated", area.NO_KIND: "kind not recorded"}
 
 
+def bundle_rows(now, size, calls_of):
+    """실린 것을 끌 수 있는 묶음으로 모은 줄 [(묶음, 어림 토큰 또는 None, 부른 횟수, {종류: 실린 수})]. 0번 부른 것 먼저, 그 안에서 큰 순.
+    크기를 못 나눈 이름이 하나라도 있으면 그 묶음의 토큰은 None(0이 아니다)."""
+    import area
+    tok, rows = collections.Counter(), {}
+    for (k, n, _), v in size.items(): tok[k, n] += v
+    for k, names in now.items():
+        for n in names:
+            r = rows.setdefault(area.bundle(k, n), [0, 0, collections.Counter()])
+            r[0] = None if r[0] is None or (k, n) not in tok else r[0] + tok[k, n]
+            r[1] += calls_of[k, n]; r[2][k] += 1
+    return sorted(((g, *r) for g, r in rows.items()), key=lambda r: (r[2] > 0, -(r[1] or 0), r[0]))
+
+
 def where(days=30, today=None):
     """한도가 어디서 쌓이나: {"since", "seen", "counted", "calls", "top": [(범주, 몫)], "subs": (개수, 본선 대비 몫, 시작 맥락 중앙값,
     호출 수 중앙값) 또는 None, "reads", "rereads", "partial",
@@ -267,7 +282,7 @@ def where(days=30, today=None):
     since = (today or date.today()) - timedelta(days=days - 1)
     sessions, _ = usage_week.collect("*", since)
     parts, subs, calls, total = [], [], 0, 0
-    lists, called, hooks = [], {}, {}  # (시작 시각, 그 세션의 목록), 기간 안에 부른 것, 훅이 넣은 글
+    lists, loaded, events, hooks = [], set(), set(), {}  # (시작 시각, 그 세션의 목록, 크기·별칭), 불러 둔 기록이 있는 스킬, 기간 안의 호출(복사된 줄은 하나로), 훅이 넣은 글
     st, st_first, st_total = {}, [], 0
     wt, wparts, wmodels, wseen = collections.Counter(), collections.Counter(), collections.Counter(), False  # 한도 무게 나누기
     lg_n, lg_models, lg_w, lg_main = 0, collections.Counter(), 0.0, 0.0  # 릴레이 다리 비교
@@ -276,13 +291,17 @@ def where(days=30, today=None):
         rows = explore_cost.calls(s["file"])
         u = area.usage(s["file"])  # 호출이 하나뿐인 세션에서 부른 것도 부른 것이다 — 아래 건너뛰기보다 먼저 센다
         if u:
-            if any(u[0].values()) and s["start"]: lists.append((s["start"], u[0]))
-            for k, v in u[1].items(): called.setdefault(k, set()).update(v)
+            if any(u[0].values()) and s["start"]: lists.append((s["start"], u[0], area.carried(s["file"])))
+            loaded |= u[1]["skill"]
             for k, (n, t) in u[2].items():
                 e = hooks.setdefault(k, [0, 0]); e[0] += n; e[1] += t
         mains = area.weights(s["file"])
-        for f in [s["file"]] + sorted(glob.glob(os.path.join(glob.escape(s["file"][:-len(".jsonl")]), "subagents", "*.jsonl"))):
+        events.update(area.file_calls(s["file"]))
+        side = os.path.join(glob.escape(s["file"][:-len(".jsonl")]), "subagents")
+        for f in glob.glob(os.path.join(side, "workflows", "*", "*.jsonl")): events.update(area.file_calls(f))
+        for f in [s["file"]] + sorted(glob.glob(os.path.join(side, "*.jsonl"))):
             x = mains if f == s["file"] else area.weights(f)
+            if f != s["file"]: events.update(area.file_calls(f))  # weights가 방금 파싱한 것을 다시 쓴다
             if x:
                 wseen = True; wt.update(x["tokens"]); wparts.update(x["out_parts"]); wmodels.update(x["models"])
         main_ratio = model_ratio(collections.Counter(mains["models"]).most_common(1)[0][0]) if mains and mains["models"] else MODEL_RATIO_DEFAULT
@@ -325,13 +344,23 @@ def where(days=30, today=None):
            [(k, v / r_total) for k, v in rk.most_common(RUN_TOP) if v > 0], sum(v > 0 for v in rk.values())) if r_total and sum(rp.values()) > 0 else None
     idle = None
     if lists:  # 지금 실리는 것만 본다 — 기간 중에 이미 끈 스킬을 "안 부른 것"으로 다시 꺼내지 않게
-        recent = [u for _, u in sorted(lists, key=lambda x: x[0])[-IDLE_RECENT:]]
-        now = {k: set().union(*(u[k] for u in recent)) for k in area.USE_KINDS}
-        gone = {k: sorted(v - called.get(k, set())) for k, v in now.items()}
+        recent = sorted(lists, key=lambda x: x[0])[-IDLE_RECENT:]
+        now = {k: set().union(*(u[k] for _, u, _ in recent)) for k in area.USE_KINDS}
+        heavy, alias, tails = {}, {}, {}
+        for _, _, (sz, al) in recent:  # 같은 이름은 그 이름이 실린 가장 최근 세션의 크기 — 세션끼리 조각을 섞으면 부푼다
+            newer = {k[:2] for k in sz}
+            heavy = {**{k: v for k, v in heavy.items() if k[:2] not in newer}, **sz}; alias.update(al)
+        for n in now["skill"]: tails.setdefault(n.split(":")[-1], []).append(n)
+        for t, ns in tails.items():  # 앞의 "플러그인:"을 떼고 부른 것 — 가리키는 스킬이 하나일 때만
+            if t not in now["skill"] and len(ns) == 1: alias.setdefault(t, ns[0])
+        calls_of = collections.Counter((k, alias.get(n, n) if k == "skill" else n) for k, n, _ in events)
+        for n in {alias.get(n, n) for n in loaded}: calls_of["skill", n] = calls_of["skill", n] or 1  # 불러 둔 기록만 있으면 적어도 한 번
+        gone = {k: sorted(n for n in v if not calls_of[k, n]) for k, v in now.items()}
         groups = collections.Counter(x.split(":", 1)[0] if ":" in x else "" for x in gone["skill"])
         size = collections.Counter(x.split(":", 1)[0] if ":" in x else "" for x in now["skill"])
         idle = {"skill": (len(now["skill"]), len(gone["skill"]), [(g, n, size[g]) for g, n in groups.most_common(IDLE_TOP)]),
-                "agent": (len(now["agent"]), gone["agent"]), "mcp": (len(now["mcp"]), gone["mcp"]), "sessions": len(recent)}
+                "agent": (len(now["agent"]), gone["agent"]), "mcp": (len(now["mcp"]), gone["mcp"]), "sessions": len(recent),
+                "bundles": bundle_rows(now, heavy, calls_of)}
     again = {k: v for k, v in hooks.items() if v[0] > 1}  # 한 번 들어온 글은 반복이 아니다
     hook_top = [(k[0], k[1], n, t / n) for k, (n, t) in sorted(again.items(), key=lambda kv: (-kv[1][1], kv[0]))][:HOOK_TOP]
     weights = {"tokens": dict(wt), "out_parts": dict(wparts), "models": wmodels} if wseen and sum(wt.values()) else None
@@ -360,8 +389,8 @@ def idle_lines(w, ko):
     if idle:
         (sn, sg, groups), (an, ag), (mn, mg) = idle["skill"], idle["agent"], idle["mcp"]
         ns = idle["sessions"]
-        out.append(f"  실리는데 안 부른 것: 가장 최근 세션 {ns}개의 목록에 있는데, 이 기간 주 대화에서 한 번도 부르지 않았다" if ko else
-                   f"  Listed but never called: on the list in the {ns} most recent session{'' if ns == 1 else 's'}, and not called once from the main thread in this window")
+        out.append(f"  실리는데 안 부른 것: 가장 최근 세션 {ns}개의 목록에 있는데, 이 기간에 한 번도 부르지 않았다(서브에이전트가 부른 것까지 셈)" if ko else
+                   f"  Listed but never called: on the list in the {ns} most recent session{'' if ns == 1 else 's'}, and not called once in this window, by you, the main thread or a subagent")
         if sn:
             bunch = " · ".join(f"{g or ('묶음 없음' if ko else 'no plugin')} {n}/{t}" for g, n, t in groups)
             out.append((f"    - 스킬: 목록 {sn}개 중 {sg}개" + (f" — 묶음별(안 부른 수/실린 수) {bunch}" if sg else "")) if ko else
@@ -372,6 +401,18 @@ def idle_lines(w, ko):
         if mn:
             out.append((f"    - MCP 서버: {mn}개 중 {len(mg)}개" + (f" — {names(mg)}" if mg else "")) if ko else
                        (f"    - MCP servers: {len(mg)} of {mn}" + (f": {names(mg)}" if mg else "")))
+        every = idle.get("bundles") or []
+        rows = [r for r in every if not r[2]][:BUNDLE_TOP] + [r for r in every if r[2]][:BUNDLE_TOP]
+        if rows:
+            unit = {"skill": ("스킬", "skill"), "agent": ("에이전트", "agent"), "mcp": ("MCP", "MCP server")}
+            out.append("    플러그인·MCP 서버별 크기와 부른 횟수(안 부른 것과 부른 것에서 큰 순으로 셋씩). 끄면 시작 맥락에서 많아야 이만큼 빠진다(계산)" if ko else
+                       "    Size and calls by plugin or MCP server (the three largest never called, then the three largest called). Turning one off takes at most this much out of the starting context (calculated)")
+            for g, t, n, c in rows:
+                has = " · ".join(f"{unit[k][0]} {c[k]}" for k in area.USE_KINDS if c[k]) if ko else ", ".join(many(c[k], unit[k][1]) for k in area.USE_KINDS if c[k])
+                out.append(f"    - {g or '플러그인에 속하지 않은 것(하나씩 끈다)'}: {'크기 못 나눔' if t is None else f'약 {t:,.0f}토큰'} · {n:,}번 ({has})" if ko else
+                           f"    - {g or 'not in a plugin (turned off one by one)'}: {'size could not be split' if t is None else f'about {t:,.0f} tokens'}, {many(n, 'call')} ({has})")
+            if len(every) > len(rows):
+                out.append(f"    작은 {len(every) - len(rows)}개는 줄였다" if ko else f"    {len(every) - len(rows)} smaller ones not shown")
         if sg >= ADVISE_IDLE_SKILLS:
             tips.append("안 부른 스킬 묶음은 그 플러그인을 끄거나 스킬을 지우면 시작 맥락에서 빠진다. 서브에이전트도 같은 목록을 안고 시작한다." if ko else
                         "Skills you never call leave the starting context when you turn their plugin off or remove them. Subagents start with the same list.")
@@ -508,7 +549,9 @@ def where_report(w, days, ko):
                   *(["  - 한도 무게: 입력 1 · 캐시 읽기 0.1 · 쓰기 1.25(1시간은 2) · 출력 5의 비로 센 어림이다(입력은 캐시 읽기의 10배). 측정이 아니다."] if w.get("weights") else []),
                   *(["  - 서브에이전트의 종류는 기록 옆 메타 파일에 적힌 이름이다(이름을 붙여 부른 에이전트는 원래 종류로 묶고, 원래 종류가 안 적혀 있으면 그 이름으로 나온다). 출처별 크기는 주 대화에"
                      " 맞춘 글자 수 계수를 그대로 쓴 어림이다."] if w["sub_start"] else []),
-                  *(["  - 안 부른 것: 서브에이전트가 부른 스킬·도구는 세지 않았고, 다른 이름(별칭)으로 부른 것은 놓칠 수 있다. 0번은 이 기간·이 기록에서의 0번이다."] if w.get("idle") else []),
+                  *(["  - 부른 횟수: 이 기간에 시작한 세션 중 기록에 남은 것만 센다. 지워진 기록, 빠진 세션(아래), 다른 컴퓨터에서 쓴 것은 모른다. 훅이나 상태 줄만 쓰는"
+                     " 플러그인도 0번으로 나온다. 끄기 전에 다른 데서 쓰는지 확인한다.",
+                     "  - 묶음별 크기는 최근 목록의 글자 수 어림이다. 스킬 목록은 자리가 모자라면 설명을 줄여 싣기 때문에, 하나를 끄면 다른 설명이 길어져 실제로는 덜 줄 수 있다."] if w.get("idle") else []),
                   *(["  - 훅 글은 기록에 어느 플러그인의 것인지가 없어 훅 이름과 첫머리로 묶었다. 보이는 첫머리에서 경로는 가렸다."] if w.get("hooks") else []),
                   "  - 임시 폴더(/tmp 등)나 .data/ 아래에서 연 세션, claude -p·SDK 실행, Codex 세션은 빠진다.",
                   "", privacy]
@@ -586,8 +629,10 @@ def where_report(w, days, ko):
                   *(["  - A subagent's kind is the name in the metadata file next to its log (an agent started under a name is grouped under the kind it was "
                      "started from, or under that name when the kind is not recorded). Its sources are sized with the same character-count factors that were fitted to the main thread."]
                     if w["sub_start"] else []),
-                  *(["  - Never called: calls made by subagents are not counted, and a call made under another name (an alias) can be "
-                     "missed. Zero means zero in this window and these records."] if w.get("idle") else []),
+                  *(["  - Calls: only sessions started in this window whose records are still here. Deleted records, the sessions left out below and other "
+                     "computers are unknown. A plugin used only for its hooks or status line also shows 0. Check that nothing else needs it before turning it off.",
+                     "  - Size by plugin is a character-count estimate from the recent lists. The skill list shortens descriptions when it runs out of "
+                     "room, so with one plugin off the others may get longer and the real drop may be smaller."] if w.get("idle") else []),
                   *(["  - Hook text carries no plugin name in the record, so it is grouped by hook name and opening words. Paths are "
                      "hidden in the opening words shown."] if w.get("hooks") else []),
                   "  - Sessions opened in a temp folder (/tmp and the like) or under .data/, claude -p and SDK runs, and Codex "

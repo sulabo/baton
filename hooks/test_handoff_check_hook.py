@@ -121,18 +121,65 @@ class HandoffCheckHookTest(unittest.TestCase):
             post = json.load(f)["hooks"]["PostToolUse"]
         self.assertEqual([m["matcher"].split("|") for m in post for h in m["hooks"] if h["command"].endswith('handoff-check.py"')],
                          [["Write", "Edit", "MultiEdit", "Bash", "Read"]])
+        self.heavy_after("Read", (("README.md", False), ("lib/handoff_check.py", False), ("HANDOFF_x.md", False), ("HANDOFF.md", True)))
+
+    def test_edit_fast_path_skips_heavy_modules(self):
+        # 인계서가 아닌 파일의 편집도 검사 모듈을 다 불러오고 아무 일 없이 끝났다(12-24: 빈 파이썬보다 88ms 더). 이름 붙은 인계서는 쓴 것을 적는다
+        self.heavy_after("Edit", (("README.md", False), ("lib/handoff_check.py", True), ("HANDOFF_x.md", True), ("HANDOFF.md", True)))
+        with open(self.log, encoding="utf-8") as f:
+            self.assertEqual([json.loads(l).get("named") for l in f if "handoff_write" in l][:1], [True])
+
+    def heavy_after(self, tool, cases):
         self.handoff(GOOD)
         code = ("import runpy, sys\ntry:\n    runpy.run_path(sys.argv[1], run_name='__main__')\nexcept SystemExit:\n    pass\n"
                 "print(sorted(m for m in ('config', 'handoff_check', 'rules', 'i18n', 'split_notice', 'candidates') if m in sys.modules))")
         env = dict(os.environ, XDG_CACHE_HOME=os.path.join(self.root, "cache"), BATON_LOG=self.log, CLAUDE_PROJECT_DIR=self.root)
-        for name, heavy in (("README.md", False), ("lib/handoff_check.py", False), ("HANDOFF_x.md", False), ("HANDOFF.md", True)):
+        for name, heavy in cases:
             with self.subTest(name=name):
-                payload = {"hook_event_name": "PostToolUse", "tool_name": "Read", "session_id": "s1", "cwd": self.root,
+                payload = {"hook_event_name": "PostToolUse", "tool_name": tool, "session_id": "s1", "cwd": self.root,
                            "tool_input": {"file_path": os.path.join(self.root, name)}}
                 r = subprocess.run([sys.executable, "-c", code, HOOK], input=json.dumps(payload), text=True, capture_output=True, env=env)
                 self.assertEqual(r.stderr, "")
                 loaded = json.loads(r.stdout.strip().splitlines()[-1].replace("'", '"'))
                 self.assertEqual(bool(loaded), heavy, loaded)
+
+    def test_cached_launcher_runs_the_same_hook(self):
+        # hooks/run.py — 큰 훅을 부를 때마다 다시 컴파일하지 않게(handoff-check.py만 약 20ms). 답은 직접 돌린 것과 같아야 한다
+        path = self.handoff("# Session Handoff\n")
+        payload = json.dumps({"hook_event_name": "PostToolUse", "tool_name": "Edit", "session_id": "s1", "cwd": self.root,
+                              "tool_input": {"file_path": path}})
+        pyc = os.path.join(self.root, "pyc")
+        env = dict(os.environ, XDG_CACHE_HOME=os.path.join(self.root, "cache"), BATON_LOG=self.log, CLAUDE_PROJECT_DIR=self.root,
+                   PYTHONPYCACHEPREFIX=pyc)
+        env.pop("PYTHONDONTWRITEBYTECODE", None)
+        run = lambda *a: subprocess.run([sys.executable, *a], input=payload, text=True, capture_output=True, env=env)
+        direct = run(HOOK)
+        self.assertEqual(json.loads(direct.stdout)["decision"], "block")
+        for _ in range(2):  # 캐시를 만드는 첫 번과 읽는 둘째 번
+            r = run(os.path.join(HERE, "run.py"), HOOK)
+            self.assertEqual((r.returncode, r.stdout, r.stderr), (0, direct.stdout, ""))
+        self.assertTrue([f for _, _, fs in os.walk(pyc) for f in fs if f.startswith("handoff-check.")])
+        env["PYTHONPYCACHEPREFIX"] = "/dev/null/x"  # 캐시를 못 쓰는 설치 폴더
+        self.assertEqual(run(os.path.join(HERE, "run.py"), HOOK).stdout, direct.stdout)
+
+    def test_launcher_survives_a_broken_cache(self):
+        # 잘린 .pyc에서 죽으면 저장 검사가 조용히 꺼진다(별도 검토 12-24) — 원본으로 돌아야 한다
+        with tempfile.TemporaryDirectory() as d:
+            script = os.path.join(d, "hook.py")
+            with open(script, "w") as f:
+                f.write("print('ran')\n")
+            env = {k: v for k, v in os.environ.items() if k != "PYTHONDONTWRITEBYTECODE"}
+            env["PYTHONPYCACHEPREFIX"] = os.path.join(d, "pyc")
+            go = lambda: subprocess.run([sys.executable, os.path.join(HERE, "run.py"), script], capture_output=True, text=True, env=env).stdout
+            self.assertEqual(go(), "ran\n")
+            pyc = [os.path.join(r, n) for r, _, ns in os.walk(d) for n in ns if n.startswith("hook.") and n.endswith(".pyc")]
+            self.assertEqual(len(pyc), 1)
+            with open(pyc[0], "rb") as f:
+                good = f.read()
+            for bad in (good[:30], good[:16] + b"\0" * 40):
+                with open(pyc[0], "wb") as f:
+                    f.write(bad)
+                self.assertEqual(go(), "ran\n")
 
     def test_bad_handoff_returns_reason_to_model(self):
         out = self.post(self.handoff("# Session Handoff\n"))
@@ -1217,8 +1264,8 @@ class BashHandoffCheckTest(unittest.TestCase):
         # 버려지는지 확인하지 못해 Codex는 그 이벤트만 뺀 파일을 쓴다. 두 파일이 어긋나지 않게 여기서 묶는다.
         codex_events = {"PreToolUse", "PermissionRequest", "PostToolUse", "PreCompact", "PostCompact", "SessionStart",
                         "SessionEnd", "UserPromptSubmit", "SubagentStart", "SubagentStop", "Stop"}
-        with open(os.path.join(HERE, "hooks.json"), encoding="utf-8") as f:
-            claude = json.load(f)
+        with open(os.path.join(HERE, "hooks.json"), encoding="utf-8") as f:  # run.py는 Claude Code만 쓴다 — Codex는 명령이 바뀌면 승인을 다시 받는다
+            claude = json.loads(f.read().replace('\\"${CLAUDE_PLUGIN_ROOT}/hooks/run.py\\" ', ""))
         with open(os.path.join(HERE, "hooks.codex.json"), encoding="utf-8") as f:
             codex = json.load(f)
         # Claude Code 기록 형식만 읽는 훅은 Codex에 등록하지 않는다(Codex에서는 울릴 수 없고 호출마다 헛돈다 — 리뷰 12-12)
@@ -1241,7 +1288,7 @@ class BashHandoffCheckTest(unittest.TestCase):
         with open(os.path.join(HERE, "hooks.json"), encoding="utf-8") as f:
             reg = _json.load(f)["hooks"]["PostToolUseFailure"]
         self.assertEqual([(m["matcher"], h["command"]) for m in reg for h in m["hooks"]],
-                         [("Bash", 'python3 "${CLAUDE_PLUGIN_ROOT}/hooks/handoff-check.py"')])
+                         [("Bash", 'python3 "${CLAUDE_PLUGIN_ROOT}/hooks/run.py" "${CLAUDE_PLUGIN_ROOT}/hooks/handoff-check.py"')])
         self.session(1000)
         self.at(self.handoff("# Session Handoff\n"), 2000)
         out = self.bash(PY_WRITE + " && git commit -m h -- HANDOFF.md", event="PostToolUseFailure")

@@ -22,16 +22,37 @@ emit() {
 }
 
 ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
-# 끄기 스위치는 다른 훅처럼 lib/config.py로 읽는다(환경변수 > 저장소 절 > 전역 절). 못 읽으면 켠 것으로 본다
-SW=$(python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import config; print(config.get("BATON_DRIFT_NOTICE", sys.argv[2]).strip().lower())' \
-     "$CLAUDE_PLUGIN_ROOT/lib" "$ROOT" 2>/dev/null)
-case "$SW" in off|0|false|no) exit 0 ;; esac
 MAP=$(find "$ROOT" -maxdepth 2 -name CONCEPTS.md -not -path "*/node_modules/*" 2>/dev/null | head -1)
 [ -n "$MAP" ] || exit 0
+# 파이썬은 한 번만 띄운다(전에는 네 번 — 띄우는 값이 하는 일보다 크다). 네 줄: 끄기 스위치 · 언어 · 개념 수 · 메타 줄 수. 못 구한 줄은 빈 줄이다.
+# 스위치는 다른 훅처럼 lib/config.py로 읽는다(환경변수 > 저장소 절 > 전역 절). 못 읽으면 켠 것으로 본다.
+# 개념·메타 줄 수는 파서로 센다 — grep은 코드 펜스 안의 예시 제목·메타 줄까지 세어 "개념 2개 중 메타 줄 1개" 같은 거짓 알림을 냈다(재현 저장소 t6)
+{ read -r SW; read -r L; read -r CONC; read -r META; } < <(python3 -I -c '
+import contextlib, io, sys
+lib, root, path = sys.argv[1:]
+sys.path.insert(0, lib)
+def switch():
+    import config
+    return " ".join(config.get("BATON_DRIFT_NOTICE", root).lower().split())  # 값에 줄바꿈이 있어도 한 줄로
+def lang():
+    import i18n
+    return i18n.lang(root)
+def count(cmd):
+    import concepts
+    with contextlib.redirect_stdout(io.StringIO()) as out:
+        getattr(concepts, cmd)(concepts.read(path))
+    return out.getvalue().count("\n")
+for f in (switch, lang, lambda: count("cmd_sections"), lambda: count("cmd_meta")):
+    try:
+        print(f())
+    except Exception:
+        print()
+' "$CLAUDE_PLUGIN_ROOT/lib" "$ROOT" "$MAP" 2>/dev/null)
+case "$SW" in off|0|false|no) exit 0 ;; esac
 # 메시지 언어는 한 번만 정하고 자식(concepts.py·fresh.sh)에게 BATON_LANG으로 넘긴다. 순서는 lib/i18n.py,
 # python3가 없으면 lib/lib.sh의 baton_lang_sh(환경변수·로캘)
 . "$CLAUDE_PLUGIN_ROOT/lib/lib.sh" 2>/dev/null
-L=$(python3 "$CLAUDE_PLUGIN_ROOT/lib/i18n.py" "$ROOT" 2>/dev/null) || L=$(baton_lang_sh 2>/dev/null)
+[ -n "$L" ] || L=$(baton_lang_sh 2>/dev/null)
 [ "$L" = ko ] || L=en
 export BATON_LANG="$L"
 # 전용 하위 폴더 — baton/ 바로 아래에는 관찰 로그·알림 상태·설치 사본(stage-plugin.sh 기본값)이 있다.
@@ -39,15 +60,11 @@ export BATON_LANG="$L"
 CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/baton/drift"
 SEEN="$CACHE_DIR/shown-$(printf '%s|%s' "$L" "$MAP" | cksum | tr -d ' ')"
 
-# 개념·메타 줄 수는 파서로 센다 — grep은 코드 펜스 안의 예시 제목·메타 줄까지 세어 "개념 2개 중 메타 줄 1개" 같은 거짓 알림을 냈다(재현 저장소 t6)
-PARSER="$CLAUDE_PLUGIN_ROOT/lib/concepts.py"
-if ! SECS=$(python3 "$PARSER" "$MAP" sections 2>/dev/null) || ! METAS=$(python3 "$PARSER" "$MAP" meta 2>/dev/null); then
+if [ -z "$CONC" ] || [ -z "$META" ]; then
   if [ "$L" = ko ]; then emit "[baton] 개념 지도를 읽지 못해서 바뀐 개념을 셀 수 없어요. /drift로 직접 확인해 보세요."
   else emit "[baton] Couldn't read the concept map, so baton can't tell which concepts changed. Try /drift to check it directly."; fi
   exit 0
 fi
-CONC=$(printf '%s' "$SECS" | grep -c . | tr -cd '0-9'); CONC=${CONC:-0}
-META=$(printf '%s' "$METAS" | grep -c . | tr -cd '0-9'); META=${META:-0}
 [ "$CONC" -eq 0 ] && exit 0
 
 # 메타 줄이 없으면 신선도를 못 센다. 이걸 침묵으로 두면 지도가 무용지물인 줄 모른다.

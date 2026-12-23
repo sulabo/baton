@@ -143,6 +143,7 @@ class DraftTest(SeedFixture):
         self.commit("init")
         self.git("checkout", "-q", "--detach")
         self.assertIn("브랜치 없음(분리된 HEAD)", seed.build(self.repo, today=TODAY)[0])
+        self.assertIn("브랜치 없음(분리된 HEAD))", self.cli().stdout)
 
     def test_korean_file_names_are_written_as_they_are(self):
         self.write("src/하위/a.py")
@@ -152,12 +153,39 @@ class DraftTest(SeedFixture):
         text, _ = seed.build(self.repo, today=TODAY)
         self.assertEqual(self.section(text, "## 관련 파일·심볼"),
                          ["- `src/하위/a.py`: 커밋하지 않은 변경 (git status)",
-                          "- `src/하위/b.py`: 최근 커밋 5개에서 바뀜 (git log --name-only)"])
+                          "- `src/하위/b.py`: 최근 커밋 1개에서 바뀜 (git log --name-only)"])
 
     def test_one_commit_and_one_file_are_singular_in_english(self):
         self.write("a.py")
         self.commit("init")
-        self.assertIn("[V] 1 commit, 1 tracked file (", seed.build(self.repo, lang="en", today=TODAY)[0])
+        en = seed.build(self.repo, lang="en", today=TODAY)[0]
+        self.assertIn("[V] 1 commit, 1 tracked file (", en)
+        self.assertIn("`a.py`: changed in the last commit (", en)  # 커밋 1개인 저장소에서 "last 5 commits"라고 했다
+
+    def test_new_files_are_not_sent_to_git_diff(self):
+        # git diff에는 새 파일이 안 나온다 — 빈 출력을 '바뀐 것 없음'으로 읽게 된다
+        self.write("a.py")
+        text = seed.build(self.repo, today=TODAY)[0]
+        self.assertNotIn("git diff", text)
+        self.assertIn("변경 1개를 확인한다(새 파일은 직접 연다)", text)
+        self.git("add", "a.py")  # 커밋 전 스테이징 — git diff는 비고 HEAD는 없다
+        self.assertIn("확인한다(`git diff --cached`)", seed.build(self.repo, today=TODAY)[0])
+        self.commit("init")
+        self.write("a.py", "y\n")
+        self.write("b.py")
+        self.assertIn("확인한다(`git diff HEAD`, 새 파일은 직접 연다)", seed.build(self.repo, today=TODAY)[0])
+        self.assertIn("with `git diff HEAD`, and open the new files", seed.build(self.repo, lang="en", today=TODAY)[0])
+
+    def test_folder_without_git_skips_installed_files_and_does_not_state_the_cap_as_the_count(self):
+        self.repo = os.path.join(self.home, "plain")
+        os.makedirs(self.repo)
+        for n in ("a.py", "b.py", "c.py", "node_modules/x/new.js"):
+            self.write(n)
+        self.assertNotIn("new.js", seed.build(self.repo, today=TODAY)[0])
+        with mock.patch.object(seed, "MAX_WALK", 3):
+            self.assertIn("파일 3개 (", seed.build(self.repo, today=TODAY)[0])
+        with mock.patch.object(seed, "MAX_WALK", 2):
+            self.assertIn("파일 2개 넘음 (", seed.build(self.repo, today=TODAY)[0])
 
     def test_folder_without_git_uses_file_names_and_times(self):
         self.repo = os.path.join(self.home, "plain")

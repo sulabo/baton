@@ -19,11 +19,11 @@
 #   명령이 인계서 파일 이름(MENTION)을 말했고, 저장소 루트 HANDOFF.md의 내용 해시가 이 대화에서 마지막으로 검사한(또는 본) 것과 다르고,
 #   그 변화가 이 호출 중에 생겼을 때만(call_start) "이 Bash 호출 뒤 바뀌어 있었다"며 검사한다. 말하지 않은 호출 뒤의 변화(git checkout·pull·
 #   stash)와 호출 전에 다른 창·사람이 고친 것은 기억만 한다(리뷰 11-26). 말하지 않은 호출은 설정·검사 모듈을 불러오지 않는 빠른 길로 끝난다(quiet_bash). 실측(11-26, 이 기계,
-#   20번 중앙값): Bash 한 번에 67ms → 43ms, 빈 python3 실행이 30ms — 남은 몫은 이 스크립트 컴파일(약 6ms, 스크립트는 .pyc가 없다)과
+#   20번 중앙값): Bash 한 번에 67ms → 43ms, 빈 python3 실행이 30ms — 남은 몫은 이 스크립트 컴파일(약 6ms, 12-24에는 20ms — Claude Code에서는 hooks/run.py가 캐시로 없앤다)과
 #   hashlib import(약 4ms). 무거운 모듈을 안 부르는지는 hooks/test_handoff_check_hook.py test_bash_fast_path_skips_heavy_modules가 지킨다.
 #   스킬은 HANDOFF.md를 편집 도구로 고치게 한다 — Bash로 쓴 것은 쓴 뒤에야 검사된다.
 # PostToolUse(Read): 저장 검사가 보는 HANDOFF.md를 읽으면 상한까지 남은 줄·글자를 한 줄로 알린다(on_read). 다른 파일의 Read는 설정·검사
-#   모듈을 불러오지 않는 빠른 길로 끝난다(other_read). Codex에는 Read 도구가 없어 돌지 않는다(hooks/concept-caution.py 머리 주석과 같다).
+#   모듈을 불러오지 않는 빠른 길로 끝난다(other_file). Codex에는 Read 도구가 없어 돌지 않는다(hooks/concept-caution.py 머리 주석과 같다).
 # Stop: 이 세션이 마지막으로 인계서(HANDOFF.md 또는 HANDOFF_*.md)를 쓴 뒤 다른 파일을 N개(기본 3) 이상 고쳤으면, 세션에 한 번
 #   모델에게 인계서를 쓰라고 한다(BATON_HANDOFF_AUTO, 기본 켬 — 소유자 결정 2026-11-23). 1.6.0부터(소유자 결정 12-12 "답 전에 고치게")
 #   Stop은 막지 않고 아무것도 내지 않는다 — 요청 글을 그 대화 몫 <캐시>/baton/handoff-seen/<sid>/due(due_file)에 남기면 그 대화의
@@ -66,6 +66,7 @@ import person, reporoot, runlog  # 가볍다(설정 모듈은 runlog.append 안�
 # Bash 명령이 인계서 파일을 말하나(HANDOFF.md·HANDOFF_트랙.md·handoff-x.md) — 말했을 때만 그 뒤 바뀐 HANDOFF.md를 검사한다. 낱말 handoff만
 # 보던 것은 너무 넓었다(리뷰 11-26: baton 저장소 실제 Bash 명령의 37%가 handoff_check·테스트 이름으로 걸렸다)
 MENTION = re.compile(r"(?i)handoff[\w-]*\.md")
+EDIT_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}  # 제안 문턱에 세는 편집. 검사 matcher에 NotebookEdit가 없는 것은 HANDOFF.md를 못 고쳐서다
 BASH_EVENTS = ("PostToolUse", "PostToolUseFailure")  # 0이 아닌 코드로 끝난 Bash는 PostToolUseFailure로만 온다(리뷰 11-26: 쓰고 실패한 호출)
 
 
@@ -158,16 +159,17 @@ def tool_path(data):
     return path
 
 
-def other_read(data):
-    """Read 빠른 길 — HANDOFF.md가 아닌 파일을 읽었으면 True. 설정·검사 모듈을 불러오지 않고 끝낸다(Read 뒤마다 돈다)."""
-    return data.get("tool_name") == "Read" and not is_handoff(tool_path(data))
+def other_file(data):
+    """Read·편집 빠른 길 — 인계서가 아닌 파일이면 True. 설정·검사 모듈 없이 끝낸다. 편집은 이름 붙은 인계서(NAMED)도 남겨 on_edit이 기록하게 한다."""
+    tool, name = data.get("tool_name"), os.path.basename(tool_path(data) or "")
+    return tool == "Read" and name != "HANDOFF.md" or tool in EDIT_TOOLS and not name.lower().startswith("handoff")
 
 
 # 훅으로 돌 때는 stdin을 먼저 읽고, Bash·Read 빠른 길이면 아래 무거운 import 없이 끝낸다(main은 DATA를 받는다)
 if __name__ == "__main__":
     try:
         DATA = json.load(sys.stdin)
-        if not isinstance(DATA, dict) or quiet_bash(DATA) or other_read(DATA):
+        if not isinstance(DATA, dict) or quiet_bash(DATA) or other_file(DATA):
             sys.exit(0)
     except Exception:
         sys.exit(0)
@@ -180,8 +182,6 @@ OUT_MAX = 9600  # 검사 결과(reason·additionalContext)의 상한 — 주입 
 # 저장 검사의 시한(훅 시작부터). 훅 시한은 10초(hooks.json)이고 죽은 훅은 아무것도 내지 않는다 — 그러면 비밀값 막기도 사라진다.
 # 그래서 막아야 할 문제(check_file)를 먼저 다 만들고, 빠진 줄 검사는 이 시한까지 남은 시간(최대 handoff_check.DROP_BUDGET초)만 쓴다
 HOOK_DEADLINE = 8.0
-
-EDIT_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}  # 제안 문턱에 세는 편집. 검사 matcher에 NotebookEdit가 없는 것은 HANDOFF.md를 못 고쳐서다
 _mods = {}  # hook_mod가 한 번 불러온 다른 훅(또는 None)
 
 
