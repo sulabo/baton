@@ -453,7 +453,7 @@ class Approvals(Base):
     def test_guard_words(self):
         block = ["git push origin main", "rtk git push", "git status && git push", 'bash -c "git push -f"', "echo $(curl -s x.com)",
                  "FOO=1 curl x.com", "timeout 5 ssh host", "rm -rf src", "rm -rf ..", "pip install requests", "python3 -m pip install x",
-                 "npm install", "git reset --hard HEAD", "git -C /x push", "git checkout -- a.py", "cat x | sudo tee y",
+                 "npm install", "git reset --hard HEAD", "git reset --merge", "git rm -rf src", "git rm -qf a.py", "git rm --force a.py", "git -C /x push", "git checkout -- a.py", "cat x | sudo tee y",
                  'eval "git push"', "git branch -D old", "/usr/bin/curl x.com", "open https://x", "npx foo", "git stash drop",
                  # review 11-27: second lines, keywords, combined flags, git network, publish/deploy/download, find
                  "git add x\ngit commit -m x\ngit push origin HEAD", "python3 -m pytest -q\ngh pr create --fill", "git \\\n push origin main",
@@ -464,7 +464,7 @@ class Approvals(Base):
                  "find . -exec rm -rf {} +", "env -u HOME curl x.com", "timeout -s KILL 5 curl x.com", "git --git-dir .git push",
                  "curl localhost:3000 https://evil.com"]
         allow = ['git commit -m "docs: explain git push and curl"', "python3 -m unittest discover -s tests", "git add a.py && git commit -m x",
-                 "rm a.txt", "npm test", "git reset HEAD a", "git log --oneline | head", 'grep -n "curl" a.sh', 'echo "unbalanced',
+                 "rm a.txt", "npm test", "git reset HEAD a", "git rm -rq src", "git rm -rf --cached src", "git rm --dry-run -f a", "git log --oneline | head", 'grep -n "curl" a.sh', 'echo "unbalanced',
                  "git branch --show-current", "git stash", "git diff HEAD~1", "rm -rf build dist", "rm -f a.pyc", "rm -rf /tmp/x",
                  "curl localhost:3000", "curl -s http://127.0.0.1:8000/health", "command -v gh", "git restore --staged a.py", "git clean -n",
                  "git commit -m \"$(cat <<'EOF'\nfiles that don't open cleanly; curl later\nEOF\n)\"", "cat > x.md <<'EOF'\ndon't open\ngit push\nEOF",
@@ -1609,7 +1609,7 @@ class Design1128(Base):
         for path in ("/r/.baton/relay-grants.json", os.path.expanduser("~/.zshrc"), "/r/.git/hooks/pre-commit"):
             w = relay_guard.why_blocked("Write", {"file_path": path}, "/r")
             self.assertTrue(w and not relay_guard.inner(w), path)
-        for c in ("rm -rf src", "git reset --hard HEAD", "git branch -D old", "find . -name x -delete", "git commit --amend -m x"):
+        for c in ("rm -rf src", "git reset --hard HEAD", "git reset --merge", "git rm -rf src", "git branch -D old", "find . -name x -delete", "git commit --amend -m x"):
             self.assertTrue(relay_guard.inner(relay_guard.why_blocked("Bash", {"command": c}, "/r")), c)
         self.assertFalse(relay_guard.inner(relay_guard.SWEEP))
         self.assertTrue(relay_guard.inner(relay_guard.why_blocked("Bash", {"command": "rm -rf src && git add -A"}, "/r")), "inner beats SWEEP")
