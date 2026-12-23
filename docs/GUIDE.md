@@ -487,7 +487,7 @@ All numbers come from one person's use (the author), on their own repositories. 
 
 ## Limitations
 
-- Handoff loading answers a few English phrases ("where were we", "pick up where we left off", "catch me up", "how far did we get", "from the last session"), but not a bare "continue". Add your own words with `/baton-setup` (`BATON_HANDOFF_TRIGGERS_EXTRA`).
+- Handoff loading answers a few English phrases ("where were we", "pick up where we left off", "catch me up", "how far did we get", "from the last session"), but not a bare "continue". Add your own words with `/baton-setup` (`BATON_HANDOFF_TRIGGERS_EXTRA`). In a prompt longer than 1,000 characters, only the first 200 are searched for these phrases.
 - The auto-write counts edited files, not finished work. Editing 3 files in the middle of a task also triggers it (once per session).
 - Freshness is tracked per file, so an unrelated edit in a listed file still marks the concept for a re-check.
 - Only committed history counts. Uncommitted changes are invisible to `/drift` and to the handoff's commit count.

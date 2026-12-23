@@ -445,7 +445,7 @@ baton은 메시지를 한국어나 영어로 냅니다. 이 설정은 메시지�
 
 ## 한계
 
-- 인계서 주입은 "where were we"·"pick up where we left off"·"catch me up" 같은 영어 구에 반응합니다. 단 "continue"처럼 단어 하나에는 반응하지 않습니다(붙여 넣은 지시문·SQL에 흔해서). `/baton-setup`(`BATON_HANDOFF_TRIGGERS_EXTRA`)으로 말을 더할 수 있습니다.
+- 인계서 주입은 "where were we"·"pick up where we left off"·"catch me up" 같은 영어 구에 반응합니다. 단 "continue"처럼 단어 하나에는 반응하지 않습니다(붙여 넣은 지시문·SQL에 흔해서). `/baton-setup`(`BATON_HANDOFF_TRIGGERS_EXTRA`)으로 말을 더할 수 있습니다. 1,000자가 넘는 프롬프트는 앞 200자에서만 이런 말을 찾습니다.
 - 자동 갱신은 끝난 일이 아니라 고친 파일 수를 셉니다. 작업 중간에 파일 3개를 고쳐도 걸립니다(대화에 한 번).
 - 신선도는 **파일 단위**로만 계산합니다. 같은 파일의 무관한 줄이 바뀌어도 잡힙니다.
 - **커밋된 이력만** 봅니다. 미커밋 변경은 `/drift`에도, 인계서의 커밋 수에도 안 잡힙니다.
