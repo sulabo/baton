@@ -1,0 +1,72 @@
+{
+  "description": "baton — 개념 지도 신선도 알림, 낡은 개념 파일을 열 때 한 줄, 개념 노트를 고치면 지도 다시 만들기, 인계서 on-demand 주입, 0건 구분 가드, 인계서 검사·자동 갱신(파일 수·맥락 문턱), 긴 탐색에 정찰 권유, 테스트 통과 뒤 고치면 다시 돌리라는 한 줄, 큰 파일을 처음 통째로 읽을 때 목차 먼저, 맥락 문턱을 넘으면 한 번 물어 새 대화로 이어 가기",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/drift-notice.sh\"",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/zero-guard.sh\"",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Write|Edit|MultiEdit|Bash|Read",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/handoff-check.py\"",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Read",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/concept-caution.py\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/handoff-inject.py\"",
+            "timeout": 10,
+            "additionalContextLimit": 9600
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/handoff-check.py\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
