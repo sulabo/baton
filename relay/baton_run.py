@@ -522,8 +522,8 @@ class Engine:
         if dirty:
             more = L(f" 외 {len(dirty) - 5}개", f" and {len(dirty) - 5} more") if len(dirty) > 5 else ""
             self.start_notes.append(
-                L(f"⚠ 시작 전부터 커밋 안 된 파일 {len(dirty)}개는 커밋하지 않음(AI가 이제부터 고치면 담김): ",
-                  f"⚠ {len(dirty)} files uncommitted before the start are not committed (unless the AI changes them from now on): ")
+                L("⚠ 시작 전부터 커밋 안 된 파일은 커밋하지 않음(AI가 이제부터 고치면 담김): ",
+                  "⚠ Uncommitted before the start, so not committed (unless the AI changes them from now on): ")
                 + ", ".join(dirty[:5]) + more
                 + (L(" — 지난 실행이 갑자기 꺼져서, 그때 AI가 쓰던 것일 수 있음", " (the last run was cut off, so these may be what its AI was writing)")
                    if old.get("status") == "running" else ""))
@@ -1493,8 +1493,10 @@ class Engine:
         new = sorted(set(self._changed()) - set(mine) - set(told))
         if new:  # once per path: it is in the working tree only, and a merge of the work branch will not bring it
             told += new
-            print(L("  · 커밋하지 않음(안에 따로 있는 git 저장소이거나 읽을 수 없는 파일, 작업 폴더에는 그대로 있음): ",
-                    "  · not committed (a git repo inside this one, or a file that cannot be read; still in the working tree): ") + ", ".join(new[:5]), flush=True)
+            with contextlib.suppress(OSError):  # a closed terminal must not stop the commit below
+                print(L("  · 커밋하지 않음(안에 따로 있는 git 저장소이거나 읽을 수 없는 파일, 작업 폴더에는 그대로 있음): ",
+                        "  · not committed (a git repo inside this one, or a file that cannot be read; still in the working tree): ")
+                      + ", ".join(new[:5]), flush=True)
         here = [p for p in mine if os.path.lexists(os.path.join(self.repo, p))]
         gone = [p for p in mine if p not in here]
         in_head = lambda p: subprocess.run(["git", "-C", self.repo, "cat-file", "-e", f"HEAD:{p}"], capture_output=True).returncode == 0

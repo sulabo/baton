@@ -2420,6 +2420,16 @@ class Starting(Base):
                     e._commit(e.seg(), "x")
                 self.assertEqual((out.getvalue().count("v/"), again.getvalue()), (1, ""))
 
+    def test_a_closed_terminal_does_not_stop_the_commit_that_leaves_something_out(self):
+        class Closed(io.StringIO):
+            def write(self, s):
+                raise OSError(5, "Input/output error")
+        self.set_plan([dict(ctx=1000, tools=[dict(tool="Bash", input=dict(command="mkdir v && git -C v init -q; echo 1 > real.py"))])])
+        e = self.engine(grow=10 ** 6)
+        e.send("일")
+        with contextlib.redirect_stdout(Closed()):
+            self.assertEqual(e.salvage(), ["real.py"])
+
     def test_a_submodule_is_committed_only_when_its_own_head_moved(self):
         git(self.tmp, "init", "-q", "-b", "main", "lib")
         git(f"{self.tmp}/lib", "-c", "user.name=t", "-c", "user.email=t@e.invalid", "commit", "-q", "--allow-empty", "-m", "a")
