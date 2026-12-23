@@ -610,12 +610,12 @@ WORK_BUDGET = 4.0  # 넘길 일 세기의 시한(초). Stop 훅 시한은 10초 
 CMD_SCAN = 16384  # Bash 명령 하나에서 보는 글자 수. 넘으면 앞뒤 8KB만(붙여 넣은 긴 글·긴 heredoc)
 HEREDOC_OPEN = re.compile(r"(?<!<)<<(?!<)-?[ \t]*['\"]?(\w+)['\"]?")
 QUOTED = re.compile(r"'[^']*'|\"(?:[^\"\\]|\\.)*\"")
-PLAIN = re.compile(r"[\w./${}~+-]*")  # 따옴표 안이 경로처럼 생겼으면 남긴다("HANDOFF.md") — 아니면 지운다('$1>3')
+PLAIN = re.compile(r"[\w./${}~+:-]*")  # 따옴표 안이 경로처럼 생겼으면 남긴다("HANDOFF.md") — 아니면 지운다('$1>3')
 TESTS = re.compile(r"\(\([^()\n]*\)\)|\[\[[^\n]*?\]\]")  # (( a > b )) · [[ a > b ]]의 >는 리다이렉트가 아니다
 REDIR = re.compile(r"(\d*|&)(>>?\|?)(?!&)[ \t]*([^\s;|&<>()]*)")
 SEGMENT = re.compile(r"\|\||&&|[;|&\n()]")
 WRAPPERS = {"sudo", "env", "xargs", "time", "nice", "nohup", "command", "exec", "rtk", "proxy"}
-SCRATCH = ("/dev/", "/tmp/", "/private/tmp/", "/var/folders/", "/private/var/folders/", "$TMPDIR", "${TMPDIR}")
+SCRATCH = ("/dev/", "/tmp/", "/private/tmp/", "/var/folders/", "/private/var/folders/", "$TMPDIR", "${TMPDIR}", "${TMPDIR:-")
 HANDOFF_FILE = re.compile(r"HANDOFF(?:[_-][^/]+)?\.md")
 
 
@@ -987,7 +987,8 @@ def on_stop(data):
     if not isinstance(path, str) or not os.path.isfile(path) or not isinstance(sid, str) or not re.fullmatch(r"[\w-]{1,128}", sid):
         return  # sid는 상태 파일 이름이 된다 — 경로 문자가 섞인 값은 받지 않는다
     state = os.path.join(runlog.cache_dir(), "handoff-nudge", sid)
-    written = bash_write_ts(sid, cwd)  # 기록에 안 보이는 인계서 쓰기(Bash 안 python 등)도 쓴 것으로 — with_handoff_mark
+    # 메인 기록에 안 보이는 인계서 쓰기도 쓴 것으로 — Bash 안 python 등(.bash_ts), 서브에이전트가 편집 도구로 쓴 것(.edit_ts). with_handoff_mark
+    written = max(bash_write_ts(sid, cwd) or 0, write_ts(sid, cwd, ".edit_ts") or 0) or None
     files = []
     if nudge_on and not os.path.exists(state):  # F는 세션에 한 번(제안이든 자동 쓰기든)
         try:

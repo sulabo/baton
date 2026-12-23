@@ -1328,6 +1328,15 @@ class StopSeesBashHandoffTest(unittest.TestCase):
         self.mark(135, sid="other")  # 다른 대화가 Bash로 쓴 것도 이 대화의 인계서 쓰기가 아니다
         self.assertIn("파일 3개를 고쳤다", self.stop("s2")["reason"])
 
+    def test_a_subagent_that_saved_the_handoff_counts_as_a_write(self):
+        # 12-23 기록: 서브에이전트가 편집 도구로 인계서를 저장한 직후의 Stop이 "인계서부터 고쳐라"를 또 남겼다(76번 중 2번)
+        r, now = self.root, time.time()
+        self.turn(edit(f"{r}/a.py"), edit(f"{r}/b.py"), edit(f"{r}/c.py"), tool("Agent", subagent_type="fork"), base=now - 100)
+        self.run_hook({"hook_event_name": "PostToolUse", "tool_name": "Edit", "session_id": "s1", "agent_id": "a1", "cwd": r,
+                       "tool_input": {"file_path": self.handoff(GOOD)}})
+        self.assertIsNone(self.stop())
+        self.assertIn("파일 3개를 고쳤다", self.stop("s2")["reason"])  # 저장하지 않은 대화에는 그대로 묻는다
+
     def test_work_after_the_bash_write_still_counts(self):
         r = self.root
         self.turn(edit(f"{r}/a.py"), edit(f"{r}/b.py"), tool("Bash", command=PY_WRITE), edit(f"{r}/c.py"), ctx=260000)
@@ -1361,7 +1370,9 @@ class BashWritesTest(unittest.TestCase):
             "rtk proxy git mv a b": (True, False), "echo x | tee -a log.txt": (True, False),
             "cat <<A <<B\nbody a > x\nA\nbody b > y\nB\necho z > real.txt": (True, False),
             "python3 x.py 2> err.log": (False, False), 'python3 x.py > "$TMPDIR/o.txt"': (False, False),
-            "python3 x.py > ${TMPDIR}/o.txt": (False, False), "python3 x.py > /tmp/o.txt": (False, False),
+            "python3 x.py > ${TMPDIR}/o.txt": (False, False),
+            'make test > "${TMPDIR:-/tmp}/baton-relay-check.log" 2>&1': (False, False),  # 릴레이 스킬의 검사 명령(12-23)
+            "make test > ${TMPDIR:-/tmp}/x.log": (False, False), 'echo x > "a:b.txt"': (True, False), "python3 x.py > /tmp/o.txt": (False, False),
             "cat tee.txt; echo cp mv": (False, False), "(( a > 3 )) && echo ok": (False, False), "[[ $a > b ]] && echo ok": (False, False),
             "awk '$1>3' f.txt": (False, False), "python3 - <<'EOF'\nprint(1 > 2)\nEOF": (False, False), "ls 2>&1 | head": (False, False),
             "sed -n '1,5p' f": (False, False), "cat HANDOFF.md": (False, False), "cat <<<'here > x'": (False, False),
