@@ -516,7 +516,8 @@ class Engine:
             # switch, not checkout -b: checkout drops a merge in progress without a word, switch refuses
             r = subprocess.run(["git", "-C", self.repo, "-c", "core.hooksPath=/dev/null", "switch", "-q", "-c", branch], capture_output=True, text=True)
             if r.returncode:
-                raise Stop(f"could not create work branch {branch}: {r.stderr.strip()[-200:]}")
+                why = next((x for x in r.stderr.splitlines() if x.startswith("fatal:")), r.stderr.strip()[-200:])  # not git's `--quit` hint: it drops the merge
+                raise Stop(f"could not create work branch {branch}: {why}" + (" (finish or abort it first)" if "cannot switch branch while" in why else ""))
         self.user_dirty = self._dirty()  # the person's uncommitted files when the run started: not ours unless changed again
         dirty = sorted(p for p in self.user_dirty if not p.startswith(TOOL_STATE))
         if dirty:

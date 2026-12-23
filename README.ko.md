@@ -128,12 +128,12 @@ Codex에서는 플러그인 훅을 '신뢰함'으로 직접 표시해 줘야 훅
 
 1.1.0에서 새로 생겼어요. `relay/baton`은 저장소에서 `claude` 대신 실행하는 대화창이에요. 맥락이 무거워지면 Claude에게 인계서를 쓰게 하고, 그 인계서로 시작하는 새 세션을 열어요. Claude가 사용 한도에 걸리면 같은 인계서를 Codex에 넘기고, 나중에 새 Claude 세션으로 돌아와요. 나는 같은 창에 계속 입력하면 돼요.
 
-`git`, `python3` 3.9 이상, `claude` CLI가 필요해요. Codex는 없어도 돼요(쓰려면 먼저 `codex login`으로 로그인해요). Codex 없이 쓸 땐 `--solo`를 붙여요.
+`git`, `python3` 3.9 이상, `claude` CLI가 필요해요. Codex는 없어도 돼요(쓰려면 먼저 `codex login`으로 로그인해요). Codex가 없으면 Claude만으로 돌아요.
 
 ```bash
 git clone https://github.com/sulabo/baton ~/baton-relay
 cd 내-저장소-경로
-~/baton-relay/relay/baton          # Codex 없이: ~/baton-relay/relay/baton --solo
+~/baton-relay/relay/baton          # Codex가 있어도 Claude만 쓰려면 --solo
 ```
 
 진짜 한도 없이 넘기는 장면을 직접 볼 수 있는 한 화면 안내: [릴레이 빠른 시작](relay/README.ko.md).

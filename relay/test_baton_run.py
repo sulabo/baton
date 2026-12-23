@@ -2358,6 +2358,8 @@ class Starting(Base):
         rc, out = self.run_main("chat", "--repo", self.repo)
         self.assertEqual(rc, 1)
         self.assertIn("merging", out)
+        self.assertIn("finish or abort it first", out)
+        self.assertNotIn("--quit", out)  # git suggests it, and it drops the merge
         self.assertEqual(git(self.repo, "symbolic-ref", "--short", "HEAD"), "main")
         git(self.repo, "commit", "-q", "-m", "merged")
         self.assertEqual(len(git(self.repo, "log", "-1", "--format=%p").split()), 2, "still a merge commit")
