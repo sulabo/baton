@@ -67,6 +67,29 @@ class TestCommandTest(unittest.TestCase):
         self.assertTrue(st.writes("ls *.py | xargs sed -i '' 's/a/b/'", "/r"))
         self.assertFalse(st.writes("cat > /tmp/x <<'EOF'\nsed -i s/a/b/ a.py\nx > y\nEOF\ncat /tmp/x", "/r"))
 
+    def test_shell_writes_outside_the_repository(self):  # 12-23: 아직 울리던 10번 중 7번이 저장소 밖을 쓴 것이었다
+        for c in ('python3 x.py > "${TMPDIR:-/tmp}/baton-relay-check.log" 2>&1', "python3 x.py > $TMPDIR/leg.log 2>&1",
+                  "S=${TMPDIR:-/tmp}/s; echo x > $S/a", "cd /private/tmp/s && echo a > b.txt", "S=/tmp/s; mkdir -p $S && cd $S && git init -q && echo a > b.txt",
+                  "D=$(mktemp -d); cd $D && echo a > b.txt && git checkout -q -- .", "cd /tmp/s && cat > a.py <<'EOF'\nx\nEOF",
+                  "E=/private/tmp/e; sed -i '' 's/a/b/' $E/run.py", "E=/tmp/e; sed -i '' 's/a|b/c/' \"$E/run.py\" 2>/dev/null",
+                  "perl -pi -e 's/a/b/' /tmp/a.py > /tmp/log", "sed -i '' \\\n  's/a/b/' \\\n  /tmp/a.py", "cd /other && sed -i '' 's/x/y/' f.py",
+                  "cd /other && git checkout -- a.py", "git -C /other checkout -- a.py", "cd /other && patch -p1 < p.diff"):
+            self.assertFalse(st.writes(c, "/r"), c)
+        for c in ("(cd /tmp && echo a > b.txt); echo x > a.py", "D=$(cd /tmp && pwd); echo x > a.py", "cd /tmp && sed -i '' 's/a/b/' /r/a.py",
+                  "cd /tmp; cd /r/lib && echo x > a.py", "cd lib && sed -i '' 's/a/b/' a.py", "git -C sub checkout -- a.py", "sed -i '' 's/a/b/' \"my file.py\"",
+                  'cd "$SOMEWHERE" && echo x > a.py', "cd - && echo x > a.py", 'cd "/r/my dir" && echo x > a.py', "TMPDIR=lib; echo x > $TMPDIR/a.py",
+                  "echo x > $TMPDIR_NOT/a.py", 'echo x > "$(git rev-parse --show-toplevel)/a.py"', "for f in a.py; do sed -i '' 's/a/b/' $f; done"):
+            self.assertTrue(st.writes(c, "/r"), c)
+        self.assertFalse(st.writes("echo x > a.txt", "/r", "/tmp/s"))  # 앞 호출에서 옮겨 간 폴더
+        self.assertTrue(st.writes("echo x > a.txt", "/r", "/r/lib"))
+
+    def test_long_commands_stay_fast(self):
+        import time
+        for c in ("X='a' " * 20000, "cd a && " * 20000, "(" * 50000, "xargs" + " -n -0" * 20000, "cat <<EOF\nx > y\nEOF\n" * 10000):
+            t = time.monotonic()
+            st.is_test(c), st.writes(c, "/r")
+            self.assertLess(time.monotonic() - t, 5, c[:20])
+
     def test_many_redirect_targets_stay_fast(self):
         import time
         t = time.monotonic()
@@ -199,13 +222,42 @@ class HookTest(unittest.TestCase):
         self.assertEqual(self.run_hook(self.edit()), "")
         self.assertTrue(self.run_hook(self.edit(), agent="agent1"))
 
+    def repo(self, *parts):
+        d = os.path.join(self.root, *parts)
+        subprocess.run(["git", "init", "-q", d], check=True)
+        return d
+
     def test_a_worktree_outside_the_project_folder(self):
-        wt = os.path.join(self.root, "wt")
-        os.makedirs(wt)
-        subprocess.run(["git", "init", "-q", wt], check=True)
+        wt, env = self.repo("wt"), {"CLAUDE_PROJECT_DIR": os.path.join(self.root, "proj")}
+        for cwd in (wt, self.root):  # 그 작업 사본에 들어가 있거나, 테스트 명령만 `cd`로 들어갔거나
+            with self.subTest(cwd=cwd):
+                self.run_hook(("Bash", {"command": f"cd {wt} && pytest -q"}), cwd=cwd, env=env)
+                self.assertTrue(self.run_hook(("Edit", {"file_path": os.path.join(wt, "a.py")}), cwd=cwd, env=env))
+
+    def test_editing_another_worktree_is_not_an_edit_after_that_pass(self):  # 12-18 실사용: 테스트는 이 사본, 고친 곳은 저 사본
+        proj, other, nested = self.repo("proj"), self.repo("other"), self.repo("proj", ".claude", "worktrees", "w")
+        env = {"CLAUDE_PROJECT_DIR": proj}
+        self.run_hook(("Bash", {"command": "pytest -q"}), cwd=proj, env=env)
+        for d in (other, nested):
+            self.assertEqual(self.run_hook(("Bash", {"command": f"cd {d} && sed -i '' 's/x/y/' f.py"}), cwd=proj, env=env), "", d)
+            self.assertEqual(self.run_hook(("Edit", {"file_path": os.path.join(d, "a.py")}), cwd=proj, env=env), "", d)
+        self.run_hook(("Bash", {"command": f"cd {other} && python3 -m unittest t"}), cwd=proj, env=env)  # 다른 사본의 통과가 앞 통과를 덮지 않는다
+        self.assertIn("pytest -q", self.run_hook(("Edit", {"file_path": os.path.join(proj, "lib", "a.py")}), cwd=proj, env=env))
+        self.assertEqual(self.run_hook(("Edit", {"file_path": os.path.join(proj, "b.py")}), cwd=proj, env=env), "")
+        self.assertTrue(self.run_hook(("Bash", {"command": f"cd {other} && echo x > a.py"}), cwd=proj, env=env))
+
+    def test_a_pass_in_a_temp_folder_is_not_a_pass_of_the_repository(self):
+        self.run_hook(("Bash", {"command": "D=$(mktemp -d); cd $D && pytest -q"}))
+        self.assertEqual(self.run_hook(self.edit()), "")
+        self.run_hook(("Bash", {"command": "cd tests && pytest -q"}))  # git이 아닌 프로젝트의 아래 폴더 — 프로젝트 전체의 통과로 본다
+        self.assertTrue(self.run_hook(self.edit()))
+
+    def test_parallel_edits_tell_once(self):
         self.run_hook(PASS)
-        self.assertTrue(self.run_hook(("Edit", {"file_path": os.path.join(wt, "a.py")}), cwd=wt,
-                                      env={"CLAUDE_PROJECT_DIR": os.path.join(self.root, "proj")}))
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(6) as ex:
+            out = list(ex.map(lambda i: self.run_hook(self.edit(f"p{i}.py")), range(6)))
+        self.assertEqual(sum(map(bool, out)), 1, out)
 
     def test_sessions_are_kept_apart(self):
         self.run_hook(PASS, sid="s1")
@@ -236,7 +288,16 @@ class HookTest(unittest.TestCase):
         self.assertNotIn("command", rows[0])  # 명령 원문은 남기지 않는다
 
     def test_bad_input_is_silent(self):
-        for raw in ("", "[]", "{", json.dumps({"tool_name": "Edit", "session_id": "../x"})):
+        self.run_hook(PASS)
+        seen = os.path.join(self.root, ".cache", "baton", "stale-test", "s1")
+        for name, text in (("main.0.json", "{"), ("main.1.json", "[]"), ("main.json", '{"id": "x", "cmd": "pytest", "ts": "1"}')):  # 깨진 상태·옛 판 상태
+            with open(os.path.join(seen, name), "w") as f:
+                f.write(text)
+        self.assertTrue(self.run_hook(self.edit()))
+        self.assertEqual(self.run_hook(self.edit()), "")
+        ev = lambda **k: json.dumps({"tool_name": "Bash", "session_id": "s1", **k})
+        for raw in ("", "[]", "{", json.dumps({"tool_name": "Edit", "session_id": "../x"}), ev(tool_input={"command": ["pytest"]}),
+                    ev(tool_input={"command": "cd 'x\" && ((( pytest"}, cwd=3), ev(tool_input={"command": "echo > \0"}), ev(tool_input="x")):
             r = subprocess.run([sys.executable, HOOK], input=raw, capture_output=True, text=True, timeout=20,
                                env={**os.environ, "XDG_CACHE_HOME": os.path.join(self.root, ".cache")})
             self.assertEqual((r.returncode, r.stdout), (0, ""), raw)
