@@ -391,10 +391,30 @@ def named_handoffs(cmd, cwd):
     return out[:5]
 
 
+# 읽기만 하는 것이 확실한 명령인가(reads_only). 정찰 알림의 is_explore는 놓쳐도 되는 셈이라 느슨하다(awk·sed 스크립트 안의 쓰기, 뒤에서 도는 &,
+# find-and-fix.sh를 find로 봄) — 여기서 틀리면 그 쓰기가 끝내 검사되지 않으므로 따로 좁게 본다
+READ_CMD = re.compile(r"(?:rtk\s+(?:proxy\s+)?)?(?:/usr/bin/|/bin/)?(?:cat|head|tail|grep|rg|find|ls|wc|nl|cd|echo|true"
+                      r"|git\s+(?:log|show|diff|status|grep|ls-files|blame))(?!\S)")
+SED_PRINT = re.compile(r"\bsed[ \t]+-n[ \t]+(?:'[\d,$;p ]+'|\"[\d,;p ]+\"|[\d,]+p)(?!\S)")  # sed -n '1,20p' — 줄을 보이기만 한다
+NO_WRITE = re.compile(r"(?:\d?>&\d|\d?>[ \t]*/dev/null)(?![^\s;|&)])")
+WRITE_OPT = re.compile(r"(?<![\w-])-(?:exec|ok|delete|fprint|fls|O)|--(?:out|pre\b|open|ext-)")  # find·git diff --output·git grep -O·rg --pre
+UNSURE = re.compile(r"[&<>\\#'\"()]|\$_")  # 뒤에서 돌리기·리다이렉트·함수·주석·짝 없는 따옴표·$'…'
+
+
 def reads_only(cmd):
-    """읽기만 한 명령인가(cat·grep·wc·git diff …) — 그 호출이 HANDOFF.md를 바꿨을 수 없다."""
-    from explore import is_explore
-    return is_explore("Bash", {"command": cmd}) and not bash_writes(cmd)[0]
+    """읽기만 한 것이 확실한 명령인가(cat·grep·wc·git diff …) — 그 호출이 HANDOFF.md를 바꿨을 수 없다. 모르면 False(쓰기로 보고 검사한다).
+    CMD_SCAN자를 넘는 명령도 모르는 것이다."""
+    if len(cmd) > CMD_SCAN or "$(" in cmd or "`" in cmd or WRITE_OPT.search(cmd):
+        return False
+    flat = NO_WRITE.sub(" ", QUOTED.sub("_", SED_PRINT.sub("cat", cmd)))
+    parts = [p.strip() for p in re.split(r"&&|\|\||[;|\n]", flat) if p.strip()]
+    return bool(parts) and all(READ_CMD.match(p) and not UNSURE.search(p) for p in parts)
+
+
+def scratch(path):
+    """임시 폴더 아래의 파일인가 — 검사기 시험용 인계서 같은 것."""
+    real, tmp = os.path.realpath(path), os.path.realpath(os.environ.get("TMPDIR") or "/tmp")
+    return real.startswith(SCRATCH) or tmp != "/" and real.startswith(tmp + "/")
 
 
 def on_bash(data):
@@ -404,8 +424,10 @@ def on_bash(data):
     호출 전에 다른 창이나 사람이 고친 것을 "이 Bash 호출 뒤 바뀌었다"로 막지 않으려고(리뷰 11-26). 서브에이전트 안의 호출은 그 서브에이전트
     기록에서 찾는다. 시작을 못 찾으면 명령이 말했는지만 본다.
     처음 보는 파일은 그때 대화가 시작된 뒤에 바뀌었을 때만 검사한다. 셸 명령은 해석하지 않는다.
-    명령이 경로로 말한 다른 저장소의 HANDOFF.md(named_handoffs)도 같은 검사를 받는다 — `cd ~/other && python3 …`로 고친 인계서가 상한을 넘은 채
-    8번 잘려 들어갔다(12-23 기록). 읽기만 한 명령(reads_only)은 바꿨을 수 없으니 기억만 한다. 한 호출이 둘을 바꿨으면 앞의 하나만 검사한다.
+    명령이 경로로 말한 다른 저장소의 HANDOFF.md(named_handoffs)도 검사한다 — `cd ~/other && python3 …`로 고친 인계서가 상한을 넘은 채
+    8번 잘려 들어갔다(12-23 기록). 단 이 호출이 바꾼 것이 확실할 때만(시작 시각을 찾았을 때 — Codex는 못 찾는다), 막지 않고 알리기만 한다: 다른
+    창이나 사람이 거기서 일하고 있을 수 있다. 임시 폴더의 것(scratch)은 보지 않는다.
+    읽기만 한 명령(reads_only)은 바꿨을 수 없으니 기억만 한다. 한 호출이 둘을 바꿨으면 앞의 하나만 검사한다.
     ponytail: 같은 호출 안의 쓰기와 커밋(python … && git commit)은 커밋한 뒤에야 검사된다.
     대화 시작은 세션 기록 첫 줄들의 timestamp — 못 읽으면 처음 본 파일은 검사하지 않는다. 같은 대화의 Bash 둘이 동시에 끝나면 같은 내용을
     두 번 검사할 수 있다."""
@@ -420,9 +442,11 @@ def on_bash(data):
     cmd = ti.get("command") if isinstance(ti, dict) and isinstance(ti.get("command"), str) else ""
     said = bool(MENTION.search(cmd)) and not reads_only(cmd)
     others = named_handoffs(cmd, data["cwd"] if isinstance(data.get("cwd"), str) else None)
-    real, called = os.path.realpath(own), []
-    for path in [own] + [p for p in others if os.path.realpath(p) != real]:
-        try:
+    called = []
+    for path in [own] + others:
+        try:  # 이상한 경로(NUL·홀로 선 서러게이트)는 그 경로만 버린다
+            if path is not own and (os.path.realpath(path) == os.path.realpath(own) or scratch(path)):
+                continue
             mtime, text = os.stat(path).st_mtime, handoff_check.read(path)
         except (OSError, ValueError):
             continue
@@ -432,15 +456,15 @@ def on_bash(data):
         if said and not called:
             called.append(call_start(data.get("transcript_path"), data.get("tool_use_id"), data.get("agent_id")))
         start = called[0] if said else None
-        if start is None and said and "sha" not in prev:
-            start = session_start(data.get("transcript_path"))
-            start = start if start is not None else float("inf")  # 대화 시작도 모르면 처음 본 파일은 기억만
+        if start is None and said and (path is not own or "sha" not in prev):
+            start = session_start(data.get("transcript_path")) if path is own else None
+            start = start if start is not None else float("inf")  # 대화 시작도 모르면 처음 본 파일은, 다른 저장소의 것은 늘 기억만
         if not said or (start is not None and mtime < start):  # 바꿨을 수 없거나, 이 호출(또는 대화) 전에 바뀐 파일 — 기억만
             remember(sid, path, text)
-            if path == own:  # 1.0.4: AI 턴 안의 변화는 AI 것. 다른 저장소의 것은 거기서 일하는 사람이 고쳤을 수 있다 — 건드리지 않는다
+            if path is own:  # 1.0.4: AI 턴 안의 변화는 AI 것. 다른 저장소의 것은 거기서 일하는 사람이 고쳤을 수 있다 — 건드리지 않는다
                 person.saved_by_ai(path, text, handoff_check.drop_items(text))
             continue
-        check_handoff(path, data, t0, text=text, bash=True, name="HANDOFF.md" if path == own else path)
+        check_handoff(path, data, t0, text=text, bash=True, other=path is not own)
         return
 
 
@@ -469,9 +493,10 @@ def untold(data, path, warned):
     return [w for w, h in zip(warned, now) if h not in told]
 
 
-def check_handoff(path, data, t0, text=None, bash=False, name="HANDOFF.md"):
+def check_handoff(path, data, t0, text=None, bash=False, other=False):
     """HANDOFF.md 하나를 검사해 모델에게 돌려준다(막기·경고·통과 한 줄). 편집 도구(on_edit)와 Bash(on_bash)가 같이 쓴다.
-    같은 경고는 다시 적지 않고 몇 개가 그대로인지만 말한다(untold) — 막는 문제와 크기 경고는 늘 다시 말한다. name은 Bash 문장에 적을 파일 이름.
+    같은 경고는 다시 적지 않고 몇 개가 그대로인지만 말한다(untold) — 막는 문제와 크기 경고는 늘 다시 말한다.
+    other는 다른 저장소의 인계서(on_bash) — 막지 않고 알리기만 하고, 이 대화의 기억(턴에 한 번 막기·Bash 쓰기 시각)과 AI 판(lib/person.py)을 건드리지 않는다.
     검사한 내용은 이 대화·이 파일의 기억에 남긴다(remember). bash면 쓰기를 본 것이 아니라 호출 뒤에 바뀐 것을 본 것이라 그대로 말하고
     (리뷰 11-26), 그 시각을 <해시>.bash_ts로 남긴다(Stop이 인계서 쓰기로 센다). 그 기억을 못 남기면 아무 말도 하지 않는다 — 한 번만이라는
     약속을 못 지키면 말하지 않는다(split.mark·version_notice와 같은 규칙)."""
@@ -479,7 +504,8 @@ def check_handoff(path, data, t0, text=None, bash=False, name="HANDOFF.md"):
     if off("BATON_HANDOFF_CHECK", repo):  # 검사는 꺼도 AI 판은 남긴다 — Stop 없이 끝난 턴에서 AI가 지운 줄이 사람 몫이 되지 않게(1.0.4)
         try:
             t_ = handoff_check.read(path) if text is None else text
-            person.saved_by_ai(path, t_, handoff_check.drop_items(t_))
+            if not other:
+                person.saved_by_ai(path, t_, handoff_check.drop_items(t_))
         except OSError:
             pass
         return
@@ -495,8 +521,9 @@ def check_handoff(path, data, t0, text=None, bash=False, name="HANDOFF.md"):
     prev = seen(sid, path)
     if not remember(sid, path, text) and bash:
         return
-    person.saved_by_ai(path, text, handoff_check.drop_items(text))  # 1.0.4: 다음 프롬프트 때 이 판과 다르면 사람이 고친 것(lib/person.py)
-    if bash:  # Stop이 인계서 쓰기로 센다(bash_write_ts). 못 남기면 그 시각만 빠진다
+    if not other:
+        person.saved_by_ai(path, text, handoff_check.drop_items(text))  # 1.0.4: 다음 프롬프트 때 이 판과 다르면 사람이 고친 것(lib/person.py)
+    if bash and not other:  # Stop이 인계서 쓰기로 센다(bash_write_ts). 못 남기면 그 시각만 빠진다
         write_state(seen_file(sid, path, ".bash_ts"), repr(time.time()))
     # 상한을 넘은 채 줄여 가는 편집(머리 주석): 직전 검사보다 짧아졌거나 이번 턴에 이미 크기로 막았으면 크기 문제만 경고로 낮춘다.
     # 비밀값·필수 절 같은 다른 문제는 그대로 막는다
@@ -506,7 +533,7 @@ def check_handoff(path, data, t0, text=None, bash=False, name="HANDOFF.md"):
         if isinstance(prev.get("chars"), int) and len(text) < prev["chars"]:
             soft = [t("경고(직전 검사보다 짧아져 막지 않음): ", "warning (shorter than at the last check, so not blocking): ") + p
                     for p in sized]
-        elif not block_once(sid):
+        elif not other and not block_once(sid):
             soft = [t("경고(이번 턴에 이미 한 번 막아 다시 막지 않음): ", "warning (already blocked once this turn, so not blocking "
                       "again): ") + p for p in sized]
         problems = [p for p in problems if p not in sized] if soft else problems
@@ -534,6 +561,7 @@ def check_handoff(path, data, t0, text=None, bash=False, name="HANDOFF.md"):
         note = "\n".join(x for x in (t(f"[baton] 앞서 알린 경고 {kept}개는 그대로다.",
                                        f"[baton] {kept} warning{'' if kept == 1 else 's'} from an earlier check still "
                                        f"appl{'ies' if kept == 1 else 'y'}."), note) if x)
+    name = path if other else "HANDOFF.md"
     if bash:  # 스킬 규칙을 한 번 더(도구 이름은 쓰지 않는다 — Codex의 편집 도구는 apply_patch다)
         note = "\n".join(x for x in (note, t("[baton] HANDOFF.md는 편집 도구로 고친다 — Bash로 쓰면 쓴 뒤에야 검사된다.",
                                               "[baton] Change HANDOFF.md with your file-editing tool; a Bash write is checked "
@@ -554,7 +582,7 @@ def check_handoff(path, data, t0, text=None, bash=False, name="HANDOFF.md"):
     rec.update({"tool": "Bash"} if bash else {}, **({"softened": len(soft)} if soft else {}), **({"repeated": kept} if kept else {}),
                **({"failed_call": True} if event == "PostToolUseFailure" else {}))
     runlog.append(rec)
-    if problems and event == "PostToolUseFailure":  # 이미 실패한 호출이라 막아도 얻는 게 없고, 이 이벤트의 block은 문서가 엇갈린다
+    if problems and (other or event == "PostToolUseFailure"):  # 이미 실패한 호출이라 막아도 얻는 게 없고, 이 이벤트의 block은 문서가 엇갈린다
         reason = lead[0] + "\n- ".join(problems + warned) + ("\n" + note if note else "")
         print(json.dumps({"hookSpecificOutput": {"hookEventName": event, "additionalContext": capped(reason, t)}},
                          ensure_ascii=False))
