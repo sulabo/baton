@@ -346,6 +346,16 @@ class PromoteStatusTest(PromoteFixture, unittest.TestCase):
                 self.assertTrue(ls[0].startswith("## "), ls)
                 self.assertEqual(ls[1], '?? "sub dir/"')  # 상태도 루트 기준 경로
 
+    def test_a_subfolder_with_its_own_handoff_is_reviewed_there(self):
+        r = self.repo([handoff_en(["[V] One fact"], ["None"])] * 2)
+        sub = os.path.join(r, "pkg")
+        os.mkdir(sub)
+        with open(os.path.join(sub, "HANDOFF.md"), "w") as f:
+            f.write(handoff_en(["[V] Sub fact"], ["None"]))
+        self.git(r, "add", "pkg"); self.git(r, "commit", "-q", "-m", "sub")
+        self.assertIn("1 day reviewed", self.run_promote(sub, "en", brief=True))
+        self.assertIn("2 days reviewed", self.run_promote(r, "en", brief=True))
+
     def test_unreadable_handoff_says_so(self):
         r = self.repo([handoff_en(["[V] One fact"], ["None"], ["Retry loop / 2026-10-01 / no"])] * 3)
         os.chmod(os.path.join(r, "HANDOFF.md"), 0)

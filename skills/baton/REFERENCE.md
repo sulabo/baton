@@ -208,6 +208,10 @@ not checked) and about more than 3 must-read marks. On Claude Code, saving with 
 checker and add one line to the context: "check passed (N lines, M chars)", or the problems and warnings. Codex's
 `apply_patch` gives the hook no path, so no check line appears there.
 
+**In a subfolder.** The hooks look for `HANDOFF.md` in the folder the conversation was opened in, then at the git
+top level. When the gate runs in a subfolder, the checker says where the repo's handoff is (for example
+`../HANDOFF.md`): use that path in all three places of the gated command.
+
 **Why commit.** The `-- HANDOFF.md` keeps files the user had already staged out of this commit. Outside a git
 repository there is nothing to commit: the skill then runs only the checker. Without a commit, the
 next version cannot see this one, and the promotion review does not work. The commit prints one line,

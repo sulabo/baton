@@ -21,7 +21,7 @@ from datetime import date
 sys.dont_write_bytecode = True  # 읽고 한 번 쓰는 명령 — 플러그인 폴더에 __pycache__를 남기지 않는다
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import config, handoff_check, i18n  # noqa: E402
+import config, handoff_check, i18n, reporoot  # noqa: E402
 
 GIT_TIMEOUT = 10
 RECENT_COMMITS = 5   # 최근에 바뀐 파일을 볼 커밋 수
@@ -44,12 +44,12 @@ def git(root, *args):
 
 
 def root_of(path):
-    """(저장소 루트, git 저장소인가). git이 없거나 저장소가 아니면 받은 폴더를 그대로 쓴다."""
+    """(인계서를 둘 저장소 루트, git 저장소인가)."""
     p = os.path.abspath(path)
     if os.path.isfile(p):
         p = os.path.dirname(p)
-    top = git(p, "rev-parse", "--show-toplevel")
-    return (top, True) if top else (p, False)
+    root = reporoot.of(p)  # 주입 훅이 찾는 자리와 같게 — 하위 폴더의 인계서, 홈이 git 저장소인 경우도
+    return root, bool(reporoot.top(p)) and git(root, "rev-parse", "--show-toplevel") is not None
 
 
 def short(text, n=SUBJECT):

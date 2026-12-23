@@ -758,7 +758,10 @@ def check_file(path, strict=True, text=None, lang=None, terms=None):
 if __name__ == "__main__":
     p = sys.argv[1] if len(sys.argv) > 1 else "HANDOFF.md"
     if not os.path.isfile(p):
-        print(tr(None)(f"{p}: 파일 없음", f"{p}: no such file"))
+        alt = os.path.join(rules.repo_root(), "HANDOFF.md")  # 저장소 하위 폴더에서 돌렸다 — 있는 자리를 알려 준다
+        hint = os.path.relpath(os.path.realpath(alt)) if p == "HANDOFF.md" and os.path.isfile(alt) else ""
+        print(tr(None)(f"{p}: 파일 없음" + (f" — 이 저장소의 인계서는 {hint}이다. 그 경로로 다시 돌린다" if hint else ""),
+                       f"{p}: no such file" + (f" — this repo's handoff is {hint}: run it again with that path" if hint else "")))
         sys.exit(2)
     repo = repo_of(p)
     lang = i18n.lang(repo)

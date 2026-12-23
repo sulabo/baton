@@ -8,10 +8,10 @@ user's language.
 
 ```bash
 git rev-parse --show-toplevel                                    # is this a git repo
-find . -maxdepth 2 -name CONCEPTS.md                             # is there a concept map
+find "$(git rev-parse --show-toplevel || pwd)" -maxdepth 2 -name CONCEPTS.md   # is there a concept map
 grep -c -E '^- \*\*(메타|Meta)\*\*:' <that file>                 # does it have metadata lines (none: freshness can't be computed)
-git ls-files --error-unmatch HANDOFF.md                          # is the handoff tracked (not tracked: no promotion review)
-ls DECISIONS.md                                                  # is there a decision log
+git ls-files HANDOFF.md :/HANDOFF.md                             # is the handoff tracked, here or at the repo root (no output: not tracked, no promotion review)
+ls "$(git rev-parse --show-toplevel || pwd)/DECISIONS.md"        # is there a decision log
 python3 ${CLAUDE_PLUGIN_ROOT}/lib/config.py                      # was /baton-setup run, can the config file be read, output language
 ls -d "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/skills/{handoff,ontology,baton-setup,relay} 2>/dev/null   # personal skills with the plugin's skill names
 ```

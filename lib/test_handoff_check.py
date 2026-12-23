@@ -1083,5 +1083,22 @@ class InjectBudgetTest(unittest.TestCase):
                 self.assertNotIn("went in (limit", ctx)
 
 
+class SubfolderCliTest(unittest.TestCase):
+    def test_missing_file_in_a_subfolder_names_the_repo_handoff(self):
+        # 12-23: 스킬의 커밋 명령을 하위 폴더에서 돌리면 "no such file"만 나왔다
+        with tempfile.TemporaryDirectory() as d:
+            subprocess.run(["git", "init", "-q", d], check=True)
+            os.mkdir(os.path.join(d, "pkg"))
+            env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PROJECT_DIR"}
+            run = lambda: subprocess.run([sys.executable, os.path.join(HERE, "handoff_check.py"), "HANDOFF.md"], cwd=os.path.join(d, "pkg"),
+                                         capture_output=True, text=True, env=dict(env, BATON_LANG="en"))
+            self.assertEqual((run().returncode, run().stdout), (2, "HANDOFF.md: no such file\n"))
+            with open(os.path.join(d, "HANDOFF.md"), "w", encoding="utf-8") as f:
+                f.write(GOOD)
+            r = run()
+            self.assertEqual((r.returncode, r.stdout),
+                             (2, "HANDOFF.md: no such file — this repo's handoff is ../HANDOFF.md: run it again with that path\n"))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -31,7 +31,8 @@ rejected list first.**
 
 ### 2. Write and commit the handoff
 
-Write `HANDOFF.md` at the repo root (with no repository, in the current folder), keeping only the latest copy.
+Write `HANDOFF.md` at the repo root (no repository, or the current folder has its own: there), keeping only
+the latest copy.
 **Update, do not rewrite:** start from the existing file, not from memory — carry forward every line that is still
 true, move finished next actions to "Changes made", and delete only what you know is obsolete. Lines under "Failed
 approaches", "Promotion candidates" and "Rejected" are meant to survive across sessions.

@@ -260,6 +260,27 @@ class HandoffCheckHookTest(unittest.TestCase):
         self.assertIsNone(self.stop())  # 자동 쓰기를 했으면 같은 세션에 제안도 없다
         self.assertIn("reason", self.auto(sid="s2"))
 
+    def test_opened_in_a_subfolder_uses_the_handoff_at_the_git_top(self):
+        # 12-23: 하위 폴더에서 열면 최상위에 있는 팀 인계서를 못 보고 "HANDOFF.md가 없으니 새로 쓰라"고 했다
+        subprocess.run(["git", "init", "-q", self.root], check=True)
+        pkg = os.path.join(self.root, "pkg")
+        os.makedirs(pkg)
+        env = {"CLAUDE_PROJECT_DIR": pkg, "BATON_HANDOFF_AUTO": "on"}
+        self.write([edit("/r/a.py"), edit("/r/b.py"), edit("/r/c.py")])
+        self.handoff("# Our team handoff\n\nfree notes\n")
+        self.assertIn("파일을 3개 고쳤는데", self.stop(extra_env=env))  # 남의 형식 — 제안만
+        top = self.handoff(GOOD)
+        self.assertIn(f"대로 {os.path.realpath(top)}를 쓰거나 갱신한다", self.auto(sid="s2", extra_env=env)["reason"])  # 어느 파일인지 경로로
+        with open(os.path.join(pkg, "HANDOFF.md"), "w", encoding="utf-8") as f:  # 하위 폴더에 따로 두면 그 파일
+            f.write(GOOD)
+        self.assertIn("/pkg/HANDOFF.md를 쓰거나 갱신한다", self.auto(sid="s3", extra_env=env)["reason"])
+        os.remove(os.path.join(pkg, "HANDOFF.md"))
+        # Bash 빠른 길도 같은 파일을 본다 — 인계서를 말하지 않은 명령 뒤에 최상위 파일을 기억한다
+        self.assertIsNone(self.run_hook({"hook_event_name": "PostToolUse", "tool_name": "Bash", "session_id": "s4", "cwd": pkg,
+                                         "tool_input": {"command": "git pull"}}, extra_env=env))
+        with mock.patch.dict(os.environ, {"XDG_CACHE_HOME": os.path.join(self.root, "cache")}):
+            self.assertIn("sha", load_hook().seen("s4", top))
+
     def stop_quietly(self, sid, **env):
         """파일 3개를 고친 대화 sid의 Stop — 막지도 알리지도 않아야 한다(아무것도 내지 않는다)."""
         self.assertIsNone(self.run_hook({"hook_event_name": "Stop", "transcript_path": self.transcript, "session_id": sid,

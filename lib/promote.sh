@@ -85,8 +85,8 @@ if ! git -C "$R" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   die "$(t "git 저장소가 아니다: $R" "Not a git repository: $R")" \
       "$(t "사용법: promote.sh [--brief] <저장소 경로> [판수]" "Usage: promote.sh [--brief] <repo path> [versions (default 8)]")"
 fi
-# 인계서는 저장소 루트에 있다(주입 훅도 루트에서 찾는다). 스킬은 대화 폴더에서 "."로 부르므로 하위 폴더면 루트로 올린다
-R=$(git -C "$R" rev-parse --show-toplevel 2>/dev/null) || R="${ARGS[0]:-.}"
+# 주입 훅과 같은 자리(lib/reporoot.py): 받은 폴더에 인계서가 있으면 그것, 아니면 저장소 루트. 스킬은 대화 폴더에서 "."로 부른다
+[ -f "$R/HANDOFF.md" ] || R=$(git -C "$R" rev-parse --show-toplevel 2>/dev/null) || R="${ARGS[0]:-.}"
 status   # 상태를 먼저 — 아래 셈이 시한에 끊겨도 남는다
 
 [ -f "$R/HANDOFF.md" ] || die \
@@ -110,7 +110,7 @@ real() { grep -Ev '^- *(\*\*)?(없음|[Nn]one|N/A|-)?(\*\*)?[.。]? *$' || true;
 #   `## E. 실패한 접근법` 처럼 절 기호가 붙어도 잡힌다. 표제는 확장 정규식 — 한국어|영어 템플릿을 둘 다 받는다.
 #   확인 표시 [V]·[?]는 떼고 비교한다 — [?]가 [V]로 바뀐 같은 사실을 탈락으로 세지 않으려고.
 section() {   # $1=커밋 $2=시작 표제 $3=끝 표제
-  git -C "$R" show "$1:HANDOFF.md" 2>/dev/null \
+  git -C "$R" show "$1:./HANDOFF.md" 2>/dev/null \
     | sed -En "/^#.*($2)/,/^#.*($3)/p" | grep '^- ' | sed 's/^- \[[V?]\] /- /' | cut -c1-"$WIDTH"
 }
 FAILED="실패한 접근법|[Ff]ailed approach"; AFTER_FAILED="검증|[Vv]erification"

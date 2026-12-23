@@ -498,7 +498,7 @@ All numbers come from one person's use (the author), on their own repositories. 
 - Named handoffs (`HANDOFF_*.md`) count for the auto-write and the nudge but are not checked or injected. A doc named like `handoff-design.md` also counts as a handoff write, which can suppress a nudge.
 - The handoff checker misses `postgres://user:pw@host` style URLs, `npm_` and `hf_` tokens, and non-JWT Bearer values. It wrongly flags long `sk-` branch names, CI runner home paths, and secret assignments whose value is a timestamp string.
 - If the agent writes `HANDOFF.md` in several `Edit` steps, every intermediate save comes back with "required section missing".
-- Handoff loading looks for `HANDOFF.md` at the git top level of the folder the hook runs in. Claude Code runs hooks in the project folder, so this is normally the repo you opened.
+- The hooks look for `HANDOFF.md` in the folder you opened the conversation in, then at its git top level. If a subfolder has its own `HANDOFF.md`, conversations opened there use only that one. If your home folder is itself a git repo, conversations opened in other folders below it don't use the handoff in your home folder.
 - On Codex, the context-growth notice, the handoff auto-write and nudge, and the save-time check don't run (different session log format, and `apply_patch` gives no file path). The skill runs the checker itself instead.
 - The relay engine has limits of its own: see [its limits](#limits).
 

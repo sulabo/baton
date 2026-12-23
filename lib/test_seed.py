@@ -110,6 +110,15 @@ class DraftTest(SeedFixture):
         self.assertIn("`lib/b.py`: 새 파일(커밋 안 함)", text)
         self.assertIn("`lib/a.py`: 커밋하지 않은 변경", text)
 
+    def test_writes_where_the_hooks_look(self):
+        # 하위 폴더에서 부르면 git 최상위에, 하위 폴더에 따로 인계서가 있으면 그것을 건드리지 않고, 홈이 git 저장소면 부른 폴더에
+        self.write("pkg/a.py"); self.write("own/HANDOFF.md", "mine\n")
+        self.commit("init")
+        self.assertEqual(seed.root_of(os.path.join(self.repo, "pkg")), (self.repo, True))
+        self.assertEqual(seed.root_of(os.path.join(self.repo, "own")), (os.path.join(self.repo, "own"), True))
+        subprocess.run(["git", "init", "-q", self.home], check=True)
+        self.assertEqual(seed.root_of(os.path.join(self.home, "work")), (os.path.join(self.home, "work"), False))
+
     def test_branch_name_guides_the_goal(self):
         self.write("a.py")
         self.commit("init")

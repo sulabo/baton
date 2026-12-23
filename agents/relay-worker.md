@@ -15,9 +15,9 @@ what is out of scope, and whether you may commit. If the brief has no "done when
 
 ## Do
 
-1. **Read `HANDOFF.md` at the repo root first** (with no repository, in the current folder), if it exists. It is
-   what the earlier legs left you. Open a file it marks `(must read)` only if this chunk touches it. Trust the brief
-   over the handoff where they disagree, and note the disagreement in your report.
+1. **Read `HANDOFF.md` at the repo root first** (the current folder if it has its own, or with no repository), if it
+   exists. It is what the earlier legs left you. Open a file it marks `(must read)` only if this chunk touches it. Trust
+   the brief over the handoff where they disagree, and note the disagreement in your report.
 2. **Do this chunk and nothing else.** Something broken outside the chunk goes into the handoff's next actions, not
    into a fix. Do not start the next chunk, even when you have room left.
 3. **Prove it.** Run the "done when" command yourself, after your last edit. Keep its exact command line, exit code

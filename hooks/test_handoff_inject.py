@@ -578,6 +578,10 @@ class ConceptIndexHookTest(unittest.TestCase):
             out = self.run_hook(app, "세이브 어디서 해?", session_id="s1").stdout
             self.assertIn("1. 저장 슬롯 · 파일: app/src/save.ts\n", out)
             self.assertNotIn("없는 파일", out)
+            self.write(top, "CONCEPTS.md", "## 1. 카메라\n- **메타**: 상태=일치 · 파일=`app/src/save.ts`\n")
+            self.write(top, "web/x", "")
+            self.assertIn("1. 카메라", self.run_hook(os.path.join(top, "web"), "세이브", session_id="s2").stdout)  # 12-23: 최상위 지도도 찾는다
+            self.assertIn("1. 저장 슬롯", self.run_hook(app, "세이브", session_id="s3").stdout)  # 연 폴더에 둔 지도가 먼저다
 
     def test_off_switch_and_no_map(self):
         with tempfile.TemporaryDirectory() as root:
@@ -1248,6 +1252,19 @@ class HandoffPointerTest(unittest.TestCase):
         self.assertIn("다음 행동", self.run_hook(self.root, "이어서 해줘", **self.d).stdout)  # 트리거가 걸리면 전문은 그대로
         other = dict(self.d, session_id="s2")
         self.assertIn("HANDOFF.md가 있다", self.run_hook(self.root, "README 고쳐줘", **other).stdout)  # 새 세션에는 다시
+
+    def test_opened_in_a_subfolder_finds_the_handoff_at_the_git_top(self):
+        # 12-23: 저장소 하위 폴더에서 열면 "where were we?"에도 아무것도 안 들어갔고, 인계서가 있다는 한 줄도 없었다
+        subprocess.run(["git", "init", "-q", self.root], check=True)
+        self.write(self.root, "HANDOFF.md", "# Session Handoff\n최상위 다음 행동\n")
+        self.write(self.root, "pkg/a.py", "")
+        self.write(self.root, "own/HANDOFF.md", "# Session Handoff\n하위 다음 행동\n")
+        pkg, own = os.path.join(self.root, "pkg"), os.path.join(self.root, "own")
+        self.assertIn(f"인계서 {os.path.realpath(self.root)}/HANDOFF.md가 있다", self.run_hook(pkg, "README 고쳐줘", **self.d).stdout)
+        self.assertIn("최상위 다음 행동", self.run_hook(pkg, "이어서", **self.d).stdout)
+        out = self.run_hook(own, "이어서", session_id="s2").stdout  # 하위 폴더에 따로 둔 인계서가 먼저다
+        self.assertIn("하위 다음 행동", out)
+        self.assertNotIn("최상위 다음 행동", out)
 
     def test_no_pointer_after_full_handoff_and_again_after_compaction(self):
         self.write(self.root, "HANDOFF.md", "다음 행동\n")

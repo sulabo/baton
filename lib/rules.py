@@ -11,7 +11,7 @@
 import json, os, re, subprocess, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import concepts, config, i18n
+import concepts, config, i18n, reporoot
 
 VERSION = "rules-v1"
 
@@ -143,10 +143,16 @@ def title_words(title):
 
 
 def concept_path(repo):
-    for rel in ("CONCEPTS.md", os.path.join("docs", "CONCEPTS.md")):
-        path = os.path.join(repo, rel)
-        if os.path.isfile(path):
-            return path, rel
+    """(지도 경로, repo 기준 상대 경로), 없으면 ("", ""). 대화를 연 하위 폴더에 지도를 따로 두었으면 그것이 먼저다."""
+    opened = os.environ.get("CLAUDE_PROJECT_DIR")
+    dirs = [""]
+    if opened and reporoot.of(opened) == repo and opened != repo:
+        dirs.insert(0, os.path.relpath(os.path.realpath(opened), os.path.realpath(repo)))
+    for d in dirs:
+        for rel in (os.path.join(d, "CONCEPTS.md"), os.path.join(d, "docs", "CONCEPTS.md")):
+            path = os.path.join(repo, rel)
+            if os.path.isfile(path):
+                return path, rel
     return "", ""
 
 
@@ -295,8 +301,8 @@ def explain(repo, prompt):
 WRITTEN = re.compile(r"(?i)(?:작성일?|written|date)\s*[:：]?\s*(\d{4}-\d{2}-\d{2})|(\d{4}-\d{2}-\d{2})")
 STALE_DAYS = 7  # ponytail: 근거 없는 기본값. 인계서 나이 분포(관찰 로그 handoff_days)를 보고 조정
 # 신선도 git 호출 전체 시한(초). 훅은 여기에 훅 전체 시한(시작 + 8.5초, hooks/handoff-inject.py HOOK_DEADLINE)을 겹쳐
-# deadline으로 넘긴다 — 신선도는 그보다 늦게 끝나지 않는다. 그 앞의 repo_root(Codex만)·config.repo_key(설정에 저장소 절이
-# 있을 때)는 git 시한이 각 5초라, git이 멈추면 그 둘만으로 훅 시한 10초에 닿을 수 있다(이 기능 전부터, PR #16 기준 10.1초 실측)
+# deadline으로 넘긴다 — 신선도는 그보다 늦게 끝나지 않는다. 그 앞의 config.repo_key(설정에 저장소 절이
+# 있을 때)는 git 시한이 5초라, git이 멈추면 그것만으로 훅 시한 10초의 절반을 쓴다(repo_root는 12-23부터 git을 부르지 않는다)
 GIT_BUDGET = 3.0
 FRESHNESS_MAX = 460  # (11-24 500 → 460: 주입 머리말에 소유자 확인 문장을 더한 몫) 신선도 한 줄의 상한(자). 함께 나올 수 없는 까닭까지 전부 붙인 과대 추정이 448자다(hooks/test_handoff_inject.py HookOutputBudgetTest) — 실제 줄은 자르지 않는다
 # 영어 줄의 상한. 영어 머리말(hooks/handoff-inject.py HEAD_EN)이 더 길어 같은 9,600자 예산 안에 검사기 상한 8,700자를 지키려면 이만큼만 남는다.
@@ -483,14 +489,8 @@ def safe_freshness(repo, text, deadline=None, lang=None):
 
 
 def repo_root(start=None):
-    d = os.environ.get("CLAUDE_PROJECT_DIR")
-    if d: return d
-    try:
-        r = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, cwd=start, timeout=5)
-        top = r.stdout.strip()
-    except Exception:  # git이 없거나 멈춤 — 조용히 폴더 기준으로 (훅은 fail-open)
-        top = ""
-    return top or start or os.getcwd()
+    """이 대화의 저장소 루트(lib/reporoot.py of) — 대화를 연 폴더(CLAUDE_PROJECT_DIR), 없으면 start, 없으면 지금 폴더에서 찾는다."""
+    return reporoot.of(os.environ.get("CLAUDE_PROJECT_DIR") or start or os.getcwd())
 
 
 if __name__ == "__main__":

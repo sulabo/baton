@@ -29,8 +29,7 @@
 # "그대로 이어서 진행한다"와 함께 주입된 일로 그 뒷문장만 "주장 한두 개를 확인한 뒤 진행"으로 바꿨다(재독 영향 미측정).
 # 신선도는 실제로 넣을 때만 센다(git 합계 rules.GIT_BUDGET 3초) — machine·already로 건너뛸 때는 git을 부르지 않는다.
 # 훅 시한은 10초(hooks.json)다. 신선도는 훅 시작 + HOOK_DEADLINE(8.5초)을 넘겨 쓰지 않고, 시간이 없으면 못 셌다고 적고 넣는다.
-# 그 앞의 repo_root(Codex만)·config.repo_key(설정에 저장소 절이 있을 때)는 git이 멈추면 각 5초 — 그 둘만으로 10초에 닿을 수
-# 있다(이 기능 전부터, PR #16 기준 Codex+설정 10.1초 실측). 그때 훅이 죽으면 인계서는 조용히 안 들어간다 — 이 PR에서 안 고친다.
+# 그 앞의 config.repo_key(설정에 저장소 절이 있을 때)는 git이 멈추면 5초를 쓴다. repo_root는 git을 부르지 않는다(lib/reporoot.py, 12-23).
 # HANDOFF.md에 커밋 안 한 변경이 있으면 신선도 줄 뒤에 "확정 전 초안" 한 줄을 붙인다(DRAFT_LINE 주석, 끄기 BATON_HANDOFF_DRAFT=off).
 # 끄기: BATON_HANDOFF_INJECT=off. 이 스위치들과 추가 트리거 말은 환경변수 또는 설정 파일에서 읽는다(lib/config.py, /baton-setup).
 # 개념 색인: 저장소에 CONCEPTS.md가 있으면 세션의 첫 사람 프롬프트에 한 번 개념 색인(lib/concepts.py index — 개념마다
@@ -76,7 +75,7 @@ from datetime import datetime
 
 PLUGIN = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(PLUGIN, "lib"))
-import concepts, config, handoff_check, i18n, person, rules, runlog
+import concepts, config, handoff_check, i18n, person, reporoot, rules, runlog
 
 LIMIT = 200
 LIMIT_CHARS = 9600  # 훅 출력 전체(문서 상한 10,000자 − 여유 400). 바꾸면 hooks.codex.json의 additionalContextLimit도 이 값 이상으로
@@ -119,9 +118,9 @@ DELTA_HEAD = ("[baton] 이 대화에 넣은 HANDOFF.md가 그 뒤 바뀌었다. 
 DELTA_HEAD_EN = ("[baton] The HANDOFF.md injected earlier in this conversation has changed. Below are only the changed lines "
                  "(under their section heading: `+` added or edited, `-` removed, unmarked = the unchanged line just before). "
                  "The rest is as injected before. If that full text is no longer in context or was cut off, open the file.")
-POINTER = ("[baton] 이 저장소에 지난 세션 인계서 HANDOFF.md가 있다{when}. "
+POINTER = ("[baton] 이 저장소에 지난 세션 인계서 {name}가 있다{when}. "
            "이 메시지가 이전 작업을 잇는 것이면 먼저 읽고, 아니면 이 줄은 무시한다.")
-POINTER_EN = ("[baton] This repo has a session handoff, HANDOFF.md{when}. "
+POINTER_EN = ("[baton] This repo has a session handoff, {name}{when}. "
               "If this message continues earlier work, read it first; otherwise ignore this line.")
 # 초안 한 줄(BATON_HANDOFF_DRAFT, 기본 켬 — 소유자 결정 12-01 "세션 끝 인계서 자동 초안 + 사람이 고쳐서 확정"): HANDOFF.md에 커밋 안 한
 # 변경이 있으면(git status --porcelain이 무엇이든 내면 — 고침·스테이지·미추적, 무시된 파일은 아님) 신선도 줄 바로 뒤에 붙인다.
@@ -451,15 +450,15 @@ def handoff_pointer(repo, data, machine):
         days = (datetime.date.today() - datetime.date.fromisoformat(day)).days if day else None
     except (OSError, ValueError, TypeError):
         day, days = None, None
-    lang = i18n.lang(repo)
+    lang, name = i18n.lang(repo), reporoot.handoff_name(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
     if lang == "ko":
         when = f"(작성 {day}, {'오늘' if days == 0 else f'{days}일 전'})" if day and days is not None and days >= 0 else ""
-        return POINTER.format(when=when), None
+        return POINTER.format(name=name, when=when), None
     if day and days is not None and days >= 0:
         when = f" (written {day}, " + ("today)" if days == 0 else f"{days} day{'' if days == 1 else 's'} ago)")
     else:
         when = ""
-    return POINTER_EN.format(when=when), None
+    return POINTER_EN.format(name=name, when=when), None
 
 
 def remember_injected(data, sha=None, index=False, pointer=False, text=None, goal=None):
@@ -762,7 +761,7 @@ def main():
     prompt = data.get("prompt", "")
     if not isinstance(prompt, str) or not prompt:
         return
-    repo = rules.repo_root()  # HEAD와 같이 프로세스 cwd 기준(Claude Code는 CLAUDE_PROJECT_DIR, Codex는 세션 cwd에서 훅을 돌린다)
+    repo = rules.repo_root()  # 대화를 연 폴더에서 찾는다(Claude Code는 CLAUDE_PROJECT_DIR, Codex는 훅을 돌리는 세션 cwd)
     # 다른 세션·작업 알림이 보낸 메시지에는 인계서도 개념도 넣지 않는다 — 사람이 부른 것이 아니다
     machine = rules.machine_prompt(prompt)
     # 새 턴 — 저장 검사의 크기 막기 표지(턴에 한 번, hooks/handoff-check.py block_once)를 지운다. 끊긴 턴은 Stop이 없다.

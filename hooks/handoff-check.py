@@ -61,7 +61,7 @@ import hashlib, json, os, re, sys, time
 
 PLUGIN = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(PLUGIN, "lib"))
-import person, runlog  # 가볍다(설정 모듈은 runlog.append 안에서 부른다) — 아래 Bash 빠른 길(quiet_bash)은 이것만 쓴다
+import person, reporoot, runlog  # 가볍다(설정 모듈은 runlog.append 안에서 부른다) — 아래 Bash 빠른 길(quiet_bash)은 이것만 쓴다
 
 # Bash 명령이 인계서 파일을 말하나(HANDOFF.md·HANDOFF_트랙.md·handoff-x.md) — 말했을 때만 그 뒤 바뀐 HANDOFF.md를 검사한다. 낱말 handoff만
 # 보던 것은 너무 넓었다(리뷰 11-26: baton 저장소 실제 Bash 명령의 37%가 handoff_check·테스트 이름으로 걸렸다)
@@ -122,7 +122,7 @@ def quiet_bash(data):
     """Bash 빠른 길(PostToolUse·PostToolUseFailure) — 맡았으면 True. 명령이 인계서 파일을 말하지 않으면 검사하지 않고, 저장소 루트 HANDOFF.md가 바뀌었으면 새 내용을 조용히
     기억만 한다: git checkout·pull·stash, 다른 창, 사람이 고친 것을 "이 Bash 호출 뒤 바뀌었다"로 막지 않으려고(리뷰 11-26).
     stat이 기억과 같으면 파일도 읽지 않는다. 설정·검사 모듈을 불러오지 않는다(Bash 뒤마다 돈다 — 리뷰 11-26 실측은 머리말).
-    저장소 루트는 CLAUDE_PROJECT_DIR만 본다 — 없으면(Codex) 느린 길(on_bash)이 git으로 찾는다.
+    저장소 루트는 CLAUDE_PROJECT_DIR에서만 찾는다 — 없으면(Codex) 느린 길(on_bash)이 cwd에서 찾는다.
     ponytail: 인계서 파일을 말하지 않는 스크립트가 HANDOFF.md를 쓰면(python3 gen.py) 검사하지 않는다. BATON_HANDOFF_CHECK=off여도 기억은 남긴다."""
     ti = data.get("tool_input")
     cmd = ti.get("command") if isinstance(ti, dict) else None
@@ -130,7 +130,7 @@ def quiet_bash(data):
     if data.get("hook_event_name") not in BASH_EVENTS or data.get("tool_name") != "Bash" or not isinstance(cmd, str) \
             or MENTION.search(cmd) or not root:
         return False
-    sid, path = data.get("session_id"), os.path.join(root, "HANDOFF.md")
+    sid, path = data.get("session_id"), os.path.join(reporoot.of(root), "HANDOFF.md")
     try:
         st = os.stat(path)
         if seen(sid, path).get("stat") == [st.st_size, st.st_mtime_ns]:
@@ -213,7 +213,7 @@ def wrote_handoff(path):
 
 
 def repo_of(start):
-    """설정 파일의 저장소 절을 고를 루트. 설정이 없으면 git을 부르지 않는다(Codex 훅에는 CLAUDE_PROJECT_DIR가 없다)."""
+    """설정 파일의 저장소 절을 고를 루트. 설정이 없으면 None."""
     return rules.repo_root(start) if config.load() is not None else None
 
 
@@ -873,6 +873,8 @@ def auto_reason(files, cwd, lang, grown=None, draft=True):
     # 비용 주장은 사용자에게 쓸 한 줄(split.user_line)과 같은 규칙 — 자동 압축 창이 1M보다 작으면 그 판정(split.CLAIM_UNDER_AUTO_COMPACT)도 본다
     at = split.compact_at(grown[2]) if grown else None
     skill = os.path.join(PLUGIN, "skills", "baton", "SKILL.md")
+    name = reporoot.handoff_name(os.environ.get("CLAUDE_PROJECT_DIR") or cwd or os.getcwd())
+    sub = name != "HANDOFF.md"  # 저장소 하위 폴더에서 연 대화 — "저장소 루트의 HANDOFF.md"라고만 하면 다른 파일을 쓴다
     try:
         room = handoff_check.room_line(handoff_check.read(os.path.join(rules.repo_root(cwd), "HANDOFF.md")), lang)
     except OSError:
@@ -889,7 +891,7 @@ def auto_reason(files, cwd, lang, grown=None, draft=True):
                           if split.claims_cheaper(band, at, last) else ""))
         line = user_line(lang, grown, draft)
         return ("[baton] " + " ".join(why) + " "
-                f"이번 턴의 최종 답을 쓰기 전에 baton 인계서 스킬({skill}의 'When the Stop hook asks' 절)대로 저장소 루트의 HANDOFF.md를 "
+                f"이번 턴의 최종 답을 쓰기 전에 baton 인계서 스킬({skill}의 'When the Stop hook asks' 절)대로 {name if sub else '저장소 루트의 HANDOFF.md'}를 "
                 f"쓰거나 갱신한다 — 기억으로 새로 쓰지 말고 지금 HANDOFF.md에서 시작해 아직 참인 줄은 그대로 옮긴다. "
                 f"{room} 저장하면 저장 검사가 문제와 마지막 커밋판에서 빠진 줄을 알려 준다. "
                 f"승격 검토는 건너뛰고 커밋하지 않는다. " + ("/compact는 권하지 않는다. " if grown else "")
@@ -905,7 +907,7 @@ def auto_reason(files, cwd, lang, grown=None, draft=True):
                       "conversation is usually cheaper than continuing." if split.claims_cheaper(band, at, last) else ""))
     line = user_line(lang, grown, draft)
     return ("[baton] " + " ".join(why) + " "
-            f"Before you write the final answer of this turn, write or update HANDOFF.md at the repo root, following the baton "
+            f"Before you write the final answer of this turn, write or update {name if sub else 'HANDOFF.md at the repo root'}, following the baton "
             f"handoff skill ({skill}, section 'When the Stop hook asks'). Start from the current HANDOFF.md and carry forward every "
             f"line that is still true; do not rewrite it from memory. {room} When you save it, the save-time check reports problems "
             f"and lines dropped since the last committed version. "
