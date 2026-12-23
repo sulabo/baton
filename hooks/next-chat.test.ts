@@ -10,15 +10,15 @@ const T = {
 
 // during: 그 일이 도는 도중에 끼어드는 것(사용자의 새 요청, 대화 옮기기)
 type World = {
-  answer?: string; draft?: string; ready?: object | null; offered?: boolean; begun?: boolean
-  during?: Partial<Record<'begin' | 'ready' | 'read' | 'submit', () => Promise<unknown>>>
+  answer?: string; isFilled?: boolean; draft?: string; ready?: object | null; offered?: boolean; begun?: boolean
+  during?: Partial<Record<'ask' | 'begin' | 'ready' | 'read' | 'submit', () => Promise<unknown>>>
 }
 
 function world(on: On, w: World) {
   const clock = mock.clock(on)
   const did: string[] = []
   let id = 's1'
-  const once = async (k: 'begin' | 'ready' | 'read' | 'submit') => {
+  const once = async (k: 'ask' | 'begin' | 'ready' | 'read' | 'submit') => {
     const f = w.during?.[k]
     if (f) { delete w.during![k]; await f() }
   }
@@ -39,13 +39,14 @@ function world(on: On, w: World) {
     const out = cmd === 'take' && w.offered !== false ? T : cmd === 'begin' && w.begun !== false ? { ok: true } : cmd === 'ready' ? w.ready : undefined
     return { value: { exitCode: 0, stdout: out ? JSON.stringify(out) : '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
   })
-  on('tool.call', { tool: 'AskUserQuestion' }, (_, e) => {
+  on('tool.call', { tool: 'AskUserQuestion' }, async (_, e) => {
     did.push('asked')
+    await once('ask')
     if (w.answer === undefined) return { deny: 'dismissed' }
     return { result: { questions: e.questions, answers: { [T.question]: w.answer } } } as never
   })
   on('prompt.submit', async (_, e) => { did.push(`prompt ${e.text}`); await once('submit'); return { text: e.text } })
-  on('prompt.fill', (_, e) => { did.push(`fill ${e.text}`); return { isFilled: true } })
+  on('prompt.fill', (_, e) => { did.push(`fill ${e.text}`); return { isFilled: w.isFilled ?? true } as never })
   on('command.run', async (_, e) => {
     did.push(`/${e.command}`)
     id = 's2'
@@ -95,7 +96,47 @@ for (const [name, answer] of [['안 함', T.no], ['Esc', undefined]] as const) {
 test('선택지 대신 직접 쓴 글은 입력칸에 남긴다', async ($, on) => {
   const k = world(on, { answer: '이것부터 해 줘', ready: OK })
   await first($, k)
-  expect(k.did).toEqual(['asked', 'action no', 'fill 이것부터 해 줘'])
+  expect(k.did).toEqual(['asked', 'fill 이것부터 해 줘', 'action no'])
+})
+
+test('입력칸에 못 옮긴 글은 화면에 보인다', async ($, on) => {
+  const k = world(on, { answer: '이것부터 해 줘', isFilled: false })
+  await first($, k)
+  expect(k.did).toEqual(['asked', 'fill 이것부터 해 줘', 'log 이것부터 해 줘', 'action no'])
+})
+
+test('멈추거나 오류로 끝난 턴 뒤에는 묻지 않고 다음 턴 끝에 묻는다', async ($, on) => {
+  const k = world(on, { answer: T.no })
+  await $.session.start(START)
+  for (const reason of ['aborted', 'error'] as const) {
+    await $.turn.complete(end('t1', reason))
+    await k.clock.advance(60)
+  }
+  expect(k.did).toEqual([])
+  await first($, k)
+  expect(k.did).toEqual(['asked', 'action no'])
+})
+
+test('다음 턴이 벌써 돌면 묻지 않고 그 턴 끝에 묻는다', async ($, on) => {
+  const k = world(on, { answer: T.no })
+  await $.session.start(START)
+  await $.turn.complete(end('t1'))
+  await $.turn.start({ text: '다음 일', turnId: 't2' })
+  await $.turn.start({ text: '맡긴 일', turnId: 'a', agentId: 'a1' })
+  await $.turn.complete(end('a', 'answer', 'a1'))
+  await k.clock.advance(60)
+  expect(k.did).toEqual([])
+  await $.turn.complete(end('t2'))
+  await k.clock.advance(60)
+  expect(k.did).toEqual(['asked', 'action no'])
+})
+
+test('질문이 떠 있는 동안 다른 턴이 돌았으면 예라고 해도 비우지 않는다', async ($, on) => {
+  const w: World = { answer: T.yes, ready: OK }
+  const k = world(on, w)
+  w.during = { ask: () => $.turn.start({ text: '다음 일', turnId: 't2' }) }
+  await first($, k)
+  expect(k.did).toEqual(['asked', 'log 남김', 'action kept'])
 })
 
 for (const [name, reason, ready, log] of [
