@@ -7,7 +7,7 @@
 ## 1. 필요한 것
 
 - `git`, `python3` 3.9 이상, 로그인한 `claude` CLI.
-- Codex는 있으면 좋아요(먼저 `codex login`). 없으면 `--solo`를 붙여요. Claude만 쓰고, 한도에서는 창이 다시 열릴 때까지 기다려요.
+- Codex는 있으면 좋아요(먼저 `codex login`). 없으면 `--solo`를 붙인 것처럼 Claude만 쓰고, 한도에서는 창이 다시 열릴 때까지 기다려요.
 - git 저장소. 내 가지는 건드리지 않아요. 커밋은 새 가지 `baton/<시각>`에 가요.
 
 ## 2. 시작
@@ -34,4 +34,4 @@ cd 내-저장소-경로
 
 ## 5. 끝낼 때
 
-마지막 줄에 작업 가지와 가져올 `git merge` 줄이 나와요. `python3 ~/baton-relay/relay/baton_run.py status --repo .`는 지난 실행에서 한 일을 보여 줘요. 모든 옵션: `~/baton-relay/relay/baton -h`.
+마지막 줄에 작업 가지가 나오고, 가지 위에서 시작했으면 가져올 `git merge` 줄도 나와요. `python3 ~/baton-relay/relay/baton_run.py status --repo .`는 지난 실행에서 한 일을 보여 줘요. 모든 옵션: `~/baton-relay/relay/baton -h`.

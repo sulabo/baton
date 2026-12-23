@@ -2582,5 +2582,100 @@ class Signals(Base):
         self.assertNotIn("갑자기", out)
 
 
+class NoCodex(Base):
+    """Codex missing, or there but not usable (not logged in): the relay goes on with Claude, and a passing failure does not count."""
+    LIMIT = dict(ctx=1000, limited=True)
+    CLAUDE = dict(ctx=1000, text="claude answers")
+
+    def setUp(self):
+        super().setUp()
+        self.slept, self.real_sleep = [], baton_run.time.sleep
+        baton_run.time.sleep = self.slept.append  # the engine's rest and run's 30 s before a retry
+        self.addCleanup(setattr, baton_run.time, "sleep", self.real_sleep)
+
+    def rate(self, used, after):
+        return {"five_hour": {"utilization": used, "resetsAt": int(time.time()) + after}}
+
+    def agents(self):
+        return [c["agent"] for c in self.calls()]
+
+    def chat(self, *says, args=()):
+        with answers(*says, "/exit"):
+            return self.run_main("chat", "--repo", self.repo, "--grow", "1000000", *args)
+
+    def test_without_codex_it_says_so_and_runs_claude_only(self):
+        os.remove(f"{self.bin}/codex")
+        self.set_plan([dict(ctx=1000, rate=self.rate(0.91, 100)), HANDOFF_STEP, self.CLAUDE, HANDOFF_STEP])
+        with mock_env(PATH=f"{self.bin}:/usr/bin:/bin"):
+            rc, out = self.chat("일", "또")
+        self.assertEqual((rc, set(self.agents()), self.state()["solo"]), (0, {"claude"}, True))
+        self.assertIn("codex가 없어 Claude만 씀", out)
+        self.assertIn("claude answers", out)
+        self.assertEqual(len(self.slept), 1, "it waited for the window, as --solo does")
+
+    def test_with_codex_nothing_is_said(self):
+        self.set_plan([self.CLAUDE, HANDOFF_STEP])
+        _, out = self.chat("일")
+        self.assertNotIn("Claude만", out)
+        self.assertFalse(self.state()["solo"])
+
+    def test_codex_failing_twice_in_a_row_hands_the_same_request_to_claude(self):
+        self.set_plan([dict(ctx=1000, tools=[dict(tool="Write", input=dict(file_path="a.py", content="x\n"))]), HANDOFF_STEP,  # --simulate-limit-after 1
+                       dict(agent="codex", expect="둘", fail=True), dict(agent="codex", expect="둘 다시", fail=True),
+                       dict(self.CLAUDE, expect="둘 다시"), dict(self.CLAUDE, rate=self.rate(0.95, 100)), HANDOFF_STEP])
+        rc, out = self.chat("하나", "둘", "둘 다시", "셋", args=("--simulate-limit-after", "1"))
+        self.assertEqual((rc, self.agents()), (0, ["claude"] * 2 + ["codex"] * 2 + ["claude"] * 3), "the 95% window later does not go to Codex again")
+        self.assertEqual(out.count("다시 말해 주세요"), 1)
+        self.assertIn("↻ Claude로 (Codex를 쓸 수 없어 이제부터 Claude만 씀: codex exec failed rc=1", out)
+        self.assertEqual(len(self.slept), 1, "no wait for Codex's failure (Claude was open); one for the 95% window")
+
+    def test_one_passing_codex_failure_stays_with_codex(self):
+        ok = dict(agent="codex", writes={"b.py": "x\n"})
+        self.set_plan([dict(self.LIMIT, rate=self.rate(1, 3600)), dict(ok, fail=True), ok, dict(ok, fail=True), ok,
+                       dict(agent="codex", writes={"HANDOFF.md": HANDOFF_OK})])
+        rc, out = self.chat("하나", "하나 다시", "둘", "둘 다시")
+        self.assertEqual(self.agents(), ["claude"] + ["codex"] * 5, "failures apart from each other are not two in a row")
+        self.assertNotIn("Claude만", out)
+
+    def test_codex_down_while_claude_is_limited_rests_until_the_window(self):
+        self.set_plan([dict(self.LIMIT, rate=self.rate(1, 3600)), dict(agent="codex", fail=True), dict(agent="codex", fail=True),
+                       dict(self.CLAUDE, expect="다시"), HANDOFF_STEP])
+        rc, out = self.chat("하나", "다시")
+        self.assertEqual((rc, len(self.slept)), (0, 1))
+        self.assertTrue(3600 <= self.slept[0] <= 3661, self.slept)
+        self.assertIn("Codex는 쓸 수 없음", out)
+        self.assertIn("claude answers", out)
+
+    def test_codex_down_and_a_window_past_the_wait_cap_stops_with_the_work_committed(self):
+        self.set_plan([dict(self.LIMIT, rate=self.rate(1, 9999), tools=[dict(tool="Write", input=dict(file_path="a.py", content="x\n"))]),
+                       dict(agent="codex", fail=True), dict(agent="codex", fail=True)])
+        rc, out = self.chat("하나", "다시", args=("--max-wait", "600"))
+        self.assertEqual((rc, self.slept), (1, []))
+        self.assertIn("Codex는 쓸 수 없다", out)
+        self.assertEqual(git(self.repo, "status", "--porcelain"), "")
+
+    def test_run_goes_on_with_claude_after_its_one_retry(self):
+        self.set_plan([dict(ctx=1000, text="RELAY: NEXT 둘"), HANDOFF_STEP, dict(agent="codex", fail=True), dict(agent="codex", fail=True),
+                       dict(ctx=1000, text="RELAY: DONE"), HANDOFF_STEP])
+        rc, _ = self.run_main("run", "--repo", self.repo, "--task", self.task("일"), "--simulate-limit-after", "1")
+        self.assertEqual((rc, self.state()["status"], self.slept), (0, "done", [30]))
+
+    def test_codex_gone_when_a_real_limit_hits_needs_no_second_try_either(self):
+        self.set_plan([dict(self.LIMIT, rate=self.rate(1, 100), tools=[dict(tool="Bash", input=dict(command=f"rm {self.bin}/codex"))]),
+                       dict(self.CLAUDE, expect="하나"), HANDOFF_STEP])
+        with mock_env(PATH=f"{self.bin}:/usr/bin:/bin"):
+            rc, out = self.chat("하나")
+        self.assertEqual((rc, len(self.slept)), (0, 1))
+        self.assertIn("claude answers", out)
+        self.assertNotIn("다시 말해 주세요", out)
+
+    def test_codex_gone_during_the_run_needs_no_second_try(self):
+        self.set_plan([dict(ctx=1000, tools=[dict(tool="Bash", input=dict(command=f"rm {self.bin}/codex"))]), HANDOFF_STEP, self.CLAUDE, HANDOFF_STEP])
+        with mock_env(PATH=f"{self.bin}:/usr/bin:/bin"):
+            rc, out = self.chat("하나", "둘", args=("--simulate-limit-after", "1"))
+        self.assertEqual((rc, set(self.agents())), (0, {"claude"}))
+        self.assertNotIn("다시 말해 주세요", out)
+
+
 if __name__ == "__main__":
     unittest.main()

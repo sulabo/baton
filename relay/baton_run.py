@@ -476,6 +476,11 @@ class Engine:
         self.kind = "work"
         if not shutil.which("claude"):
             raise Stop("claude not found on PATH")
+        self.start_notes = []  # lines for the screen, printed once by chat and run
+        if not solo and not shutil.which("codex"):
+            self.solo = True
+            self.start_notes.append(L("codex가 없어 Claude만 씀(--solo와 같음): 한도에 닿으면 창이 열릴 때까지 기다림",
+                                      "no codex found, so Claude only (the same as --solo): at a usage limit it waits for the window"))
         self.checker = f"{self.stage}/lib/handoff_check.py"
         if not os.path.exists(self.checker):
             raise Stop(f"no checker at {self.checker} (--stage must be a baton plugin folder)")
@@ -513,7 +518,6 @@ class Engine:
             if r.returncode:
                 raise Stop(f"could not create work branch {branch}: {r.stderr.strip()[-200:]}")
         self.user_dirty = self._dirty()  # the person's uncommitted files when the run started: not ours unless changed again
-        self.start_notes = []  # lines for the screen, printed once by chat and run
         dirty = sorted(p for p in self.user_dirty if not p.startswith(TOOL_STATE))
         if dirty:
             more = L(f" 외 {len(dirty) - 5}개", f" and {len(dirty) - 5} more") if len(dirty) > 5 else ""
@@ -532,7 +536,7 @@ class Engine:
                        totals=dict(claude_usd=0.0, codex_tokens={}, switches=0),
                        shadow=shadow, requests=[], last_answer="", shadows=[], shadow_last=None,
                        start_sha=self.head(), verify=verify, verifies=[], verify_last=None, verify_rejects=0,
-                       shadow_at=shadow_at, solo=solo, dot_codex_between=[], model_effort=[model, effort],
+                       shadow_at=shadow_at, solo=self.solo, dot_codex_between=[], model_effort=[model, effort],
                        full_env=full_env, claude_ready_at=None, turned_back=[])
         self.pack_path = f"{self.dir}/pack.md"
         self._new_segment("claude")
@@ -587,7 +591,7 @@ class Engine:
             turn = self._claude(s, text, kind) if s["agent"] == "claude" else self._codex(s, text, kind)
         except (KeyboardInterrupt, Stop) as x:
             if isinstance(x, (KeyboardInterrupt, CallFailed)):
-                s["chunks"].append(dict(kind=kind, agent=s["agent"], interrupted=True, ctx=0))
+                s["chunks"].append(dict(kind=kind, agent=s["agent"], interrupted=True, failed=isinstance(x, CallFailed), ctx=0))
             # nothing started (no session, or still only the shadow's), or the session was lost (_claude set it back):
             # the next message still needs the opener
             s["opener"] = s["opener"] or (opened and (not s["session"] or s["session"] == s.get("takeover")))
@@ -1092,6 +1096,25 @@ class Engine:
                                 + (L(" — 모의 한도 끝", ": simulated limit over") if sim else ""), "claude")
         return None
 
+    def codex_down(self, why):
+        """A call to Codex failed. Once: None — it may pass, so the request is sent again. Twice in a row, or no codex to start:
+        it cannot be used (not logged in, broken), so from here the run is Claude only, as with --solo: a fresh Claude segment,
+        after a rest when Claude's window is not open yet. Returns the switch notice."""
+        s = self.seg()
+        if s["agent"] != "codex" or (shutil.which("codex") and not all(c.get("failed") for c in ([{}] + s["chunks"])[-2:])):
+            return None
+        self.solo = self.st["solo"] = True
+        why, at = " ".join(str(why).split())[:160], None
+        if self.claude_cooling():
+            at = max(self.st.get("claude_ready_at") or 0, (self.st["limited_at"] or 0) + self.retry_after)
+            if at - time.time() + 60 > self.max_wait:
+                self._stop(L(f"Claude는 한도이고 Codex는 쓸 수 없다({why}) — 창이 열리는 때가 기다림 상한보다 멀다",
+                             f"Claude is at its limit and Codex cannot be used ({why}); the window opens later than the wait cap"))
+        n = self._switch("codex-down", L(f"Codex를 쓸 수 없어 이제부터 Claude만 씀: {why}", f"Codex cannot be used, Claude only from here: {why}"), "claude")
+        if at:
+            self._rest(at, L("한도이고 Codex는 쓸 수 없음", "at its limit and Codex cannot be used"))
+        return n
+
     def work_turns(self):
         return sum(c["kind"] == "work" for c in self.seg()["chunks"])
 
@@ -1390,7 +1413,7 @@ class Engine:
 
     def _handoff(self, s):
         self.on_event({"type": "baton", "note": L("인계서 쓰는 중…", "writing the handoff…")}, s, "handoff")
-        if s["switch"] == "limit":  # a really limited agent can't write it: carry the previous HANDOFF.md
+        if s["switch"] in ("limit", "codex-down"):  # an agent that cannot be called can't write it: carry the previous HANDOFF.md
             s["handoff"] = "previous HANDOFF.md (agent limited, could not write)"
             return
         if s["agent"] == "codex" and self._fhash("HANDOFF.md") != s["handoff_hash0"]:
@@ -1758,12 +1781,22 @@ def turn_loop(e, text, chat_mode, show, final=lambda t: False):
     """One request: the turn, approvals (chat asks, run stops unless final), the paragraph (commit + shadow with --shadow),
     then rule A/C unless final(t)."""
     e.note_request(text)
-    t = e.send(text)
+
+    def send(text):
+        try:
+            return e.send(text)
+        except CallFailed as x:
+            n = e.codex_down(x)
+            if not n:
+                raise
+            print(n, flush=True)  # the request got no answer: the same request goes to Claude
+            return e.send(text)
+    t = send(text)
     while True:
         show(e, t)
         if t["limited"] and not t["simulated"] and e.seg()["agent"] == "claude":
             print(e.maybe_switch(t), flush=True)  # the request got no answer: give the same request to the next agent
-            t = e.send(text)
+            t = send(text)
             continue
         items = e.pending(t)
         if items and t["kind"] == "work":
