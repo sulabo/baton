@@ -19,7 +19,10 @@ import copy, json, os, subprocess, sys, tempfile, unicodedata
 # Claude Code와는 UTF-8로 주고받는다. 터미널에 바로 찍을 때는 그 터미널의 인코딩을 두고 못 찍는 글자만 바꾼다.
 for _s in (sys.stdin, sys.stdout, sys.stderr):
     if hasattr(_s, "reconfigure") and (_s.encoding or "").lower().replace("-", "") != "utf8":
-        _s.reconfigure(encoding=_s.encoding if _s.isatty() else "utf-8", errors="replace")
+        try:
+            _s.reconfigure(encoding=_s.encoding if _s.isatty() else "utf-8", errors="replace")
+        except (OSError, ValueError):  # 이미 읽기 시작한 stdin(걸러 낸 뒤에야 config를 부르는 훅)·닫힌 스트림은 그대로 둔다
+            pass
 
 VERSION = 1
 LIST_KEYS = ("private_terms", "BATON_HANDOFF_TRIGGERS_EXTRA")

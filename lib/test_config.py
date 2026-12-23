@@ -449,6 +449,13 @@ class NonUtf8LocaleTest(ConfigFixture):
                                env=dict(env, HOME=os.path.join(self.tmp.name, enc)), capture_output=True)
             self.assertIn("목표: 여기까지", json.loads(r.stdout.decode("utf-8"))["hookSpecificOutput"]["additionalContext"], enc)
 
+    def test_loading_config_after_stdin_was_read_does_not_fail(self):
+        # stale-test·scout-hint·read-outline은 입력을 읽어 걸러 낸 뒤에 config를 부른다 — 읽기 시작한 stdin은 인코딩을 못 바꾼다
+        code = "import sys; sys.path.insert(0, sys.argv[1]); sys.stdin.read(3); import config; print('한글')"
+        r = subprocess.run([sys.executable, "-c", code, HERE], input=b'{"a": 1}', capture_output=True,
+                           env=dict(os.environ, PYTHONIOENCODING="latin-1"))
+        self.assertEqual((r.returncode, r.stdout.decode("utf-8").strip()), (0, "한글"), r.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
