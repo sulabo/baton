@@ -118,7 +118,8 @@ def collect(path="."):
         d["walk"] = _walk(root)
         d["git_missing"] = shutil.which("git") is None  # git이 없어서인지, 저장소가 아니라서인지 구분한다
         return d
-    d["branch"] = git(root, "rev-parse", "--abbrev-ref", "HEAD")
+    b = git(root, "branch", "--show-current")  # 커밋이 없는 저장소에서도 이름이 나온다
+    d["branch"] = "HEAD" if b == "" else b  # 빈 글이면 분리된 HEAD, None이면 못 읽음
     log = git(root, "log", "-1", "--format=%h\x1f%s\x1f%cs")
     if log and log.count("\x1f") == 2:
         d["head"], d["subject"], d["head_date"] = log.split("\x1f")
@@ -177,8 +178,8 @@ def render(d, lang=None, today=None, terms=None):
         where = (branch if branch and branch != "HEAD" else
                  t("없음(분리된 HEAD)", "none (detached HEAD)") if branch else t("읽지 못함", "could not read"))
         shown = f"`{where}`" if branch and branch != "HEAD" else where
-        facts.append(t(f"- [V] 저장소 {d['name']} · 브랜치 {shown} (git rev-parse --abbrev-ref HEAD, {today})",
-                       f"- [V] repo {d['name']}, branch {shown} (git rev-parse --abbrev-ref HEAD, {today})"))
+        facts.append(t(f"- [V] 저장소 {d['name']} · 브랜치 {shown} (git branch --show-current, {today})",
+                       f"- [V] repo {d['name']}, branch {shown} (git branch --show-current, {today})"))
         if d["head"]:
             facts.append(t(f"- [V] 마지막 커밋 {d['head']} {subj} ({d['head_date']}) (git log -1)",
                            f"- [V] last commit {d['head']} {subj} ({d['head_date']}) (git log -1)"))

@@ -282,6 +282,14 @@ class FreshnessTest(unittest.TestCase):
         line = rules.freshness_line(rules.handoff_freshness(untracked, "# Session Handoff (작성: 2026-11-08)\n", self.TODAY))
         self.assertIn("커밋된 적 없어 그 뒤 커밋 수를 못 셌다", line)
 
+    def test_repo_without_commits_is_not_called_non_git(self):
+        r = repo({"HANDOFF.md": "x"})
+        git(r, "init", "-q")
+        line = lambda lang: rules.freshness_line(
+            rules.handoff_freshness(r, "# Session Handoff (작성: 2026-11-08)\n", self.TODAY, lang=lang), lang)
+        self.assertIn("그 뒤 커밋 수를 못 셌다(아직 커밋이 없거나 git 시한 초과·오류)", line("ko"))
+        self.assertIn("Could not count the commits since then (no commits yet, or git timed out or failed).", line("en"))
+
     def test_date_label_variants(self):
         for line in ("# Session Handoff (작성일: 2026-10-01)", "# Handoff — 2026-10-01 작성", "# Handoff (Written: 2026-10-01)",
                      "# Session Handoff\n> 작성 2026-10-01"):

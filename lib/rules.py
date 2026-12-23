@@ -318,6 +318,8 @@ WHY = {
                     "HANDOFF.md was never committed, so could not count the commits since then"),
     "no_git":      ("그 뒤 커밋 수를 못 셌다(git 저장소가 아니거나 시한 초과·오류)",
                     "could not count the commits since then (not a git repo, or git timed out or failed)"),
+    "no_commits":  ("그 뒤 커밋 수를 못 셌다(아직 커밋이 없거나 git 시한 초과·오류)",
+                    "could not count the commits since then (no commits yet, or git timed out or failed)"),
     "never":       ("HANDOFF.md가 커밋된 적 없다", "HANDOFF.md was never committed"),
     "no_log":      ("git 기록도 못 읽었다", "could not read the git history either"),
     "crash":       ("신선도 계산 실패({})", "freshness check failed ({})"),
@@ -397,8 +399,10 @@ def handoff_freshness(repo, text, today=None, deadline=None, lang=None):
         elif out["commits_after"] is None and out["dirty"] is not True:
             out["unknown"].append(unknown_reason("count", lang))
     elif out["written"]:
-        # 작성일은 있지만 커밋 수는 못 셌다 — 조용히 빼면 "그 뒤 커밋 없음"으로 읽힌다. 시한이 다 됐을 수 있어 git을 더 부르지 않는다
-        out["unknown"].append(unknown_reason("uncommitted" if last == "" else "no_git", lang))
+        # 작성일은 있지만 커밋 수는 못 셌다 — 조용히 빼면 "그 뒤 커밋 없음"으로 읽힌다. 저장소인지는 남은 시한 안에서만 묻는다(_git)
+        why = ("uncommitted" if last == "" else
+               "no_commits" if _git(repo, deadline, "rev-parse", "--is-inside-work-tree") == "true" else "no_git")
+        out["unknown"].append(unknown_reason(why, lang))
     else:
         # log가 비었거나(미추적) 실패했다(커밋이 하나도 없는 저장소도 실패한다) — git 저장소인지로 둘을 가른다
         inside = last == "" or _git(repo, deadline, "rev-parse", "--is-inside-work-tree") == "true"

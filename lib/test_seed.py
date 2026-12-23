@@ -124,6 +124,17 @@ class DraftTest(SeedFixture):
         self.assertIn("아직 커밋이 없다", text)
         self.assertEqual(handoff_check.check(text, lang="ko"), [])
 
+    def test_repo_without_commits_names_its_branch(self):
+        self.git("symbolic-ref", "HEAD", "refs/heads/main")
+        self.assertIn("브랜치 `main`", seed.build(self.repo, today=TODAY)[0])
+        self.assertIn("브랜치 main)", self.cli().stdout)
+
+    def test_detached_head_is_not_called_a_branch(self):
+        self.write("a.py")
+        self.commit("init")
+        self.git("checkout", "-q", "--detach")
+        self.assertIn("브랜치 없음(분리된 HEAD)", seed.build(self.repo, today=TODAY)[0])
+
     def test_korean_file_names_are_written_as_they_are(self):
         self.write("src/하위/a.py")
         self.write("src/하위/b.py")
