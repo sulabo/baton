@@ -438,7 +438,7 @@ class Engine:
         self.grow, self.threshold, self.budget, self.model, self.max_turns = grow, threshold, budget, model, max_turns
         self.sim_after, self.codex_turns, self.on_event = simulate_limit_after, codex_turns, on_event or (lambda d, s, kind: None)
         self.call_cap, self.retry_after, self.shadow, self.verify = call_cap, retry_after, shadow, verify
-        self.shadow_at, self.solo, self.effort = shadow_at, solo, effort  # effort: claude --effort for every call  # solo: Claude only — the shadow is a fresh Claude, a limit stops the run
+        self.shadow_at, self.solo, self.effort = shadow_at, solo, effort  # effort: claude --effort for every call  # solo: Claude only — the shadow is a fresh Claude, a limit waits for the window
         self.full_env, self.max_wait, self.sleep = full_env, max_wait, time.sleep
         self.person_lib = os.path.join(self.stage, "lib")  # baton 1.0.4 lib/person.py (tests point it at a fake)  # P4: lean child sessions unless full_env; P5: solo waits ≤ max_wait
         self._codex_seen = codex_snapshot()
@@ -1869,7 +1869,7 @@ def main(argv=None):
         r.add_argument("--shadow-at", choices=("paragraph", "switch"), default="paragraph",
                        help="when the shadow rehearses: after every paragraph, or once right before each switch")
         r.add_argument("--effort", help="claude --effort level for every Claude call (e.g. low, medium, high)")
-        r.add_argument("--solo", action="store_true", help="Claude only: the shadow is a fresh Claude session, a limit stops the run")
+        r.add_argument("--solo", action="store_true", help="Claude only: the shadow is a fresh Claude session, and a limit waits for the window (up to --max-wait)")
         r.add_argument("--verify", metavar="CMD", help="check command the runner itself runs after each work turn; "
                                                        "`RELAY: DONE` counts only when it passes")
     sub.add_parser("status").add_argument("--repo", default=os.getcwd())
