@@ -178,6 +178,18 @@ class ZeroGuardTest(unittest.TestCase):
             with self.subTest(out=out):
                 self.assertIsNotNone(run("bash lib/check.sh CONCEPTS.md", stdout=out))
 
+    def test_other_checks_and_concept_names_are_silent(self):
+        # 12월 실사용 34번 중 4번: 같은 호출의 notes.py check가 낸 "문제 없음"과, 거른 표에 남은 개념 이름 "0건과 못 셈의 구분"에 울렸다
+        for cmd, out in (("python3 lib/notes.py check concepts; bash lib/fresh.sh CONCEPTS.md . | tail -1", "문제 없음\n3    가 일치 재확인 필요 — 커밋 3건"),
+                         ("bash lib/fresh.sh CONCEPTS.md . | grep -v 신선 | head", "2    0건과 못 셈의 구분 해소됨(2026-11-23) 문서 확인 — 문서 커밋 1건"),
+                         ("bash lib/fresh.sh CONCEPTS.md . | head -4", "100  zero: 0 found   resolved   needs a re-check — 2 commits")):
+            with self.subTest(out=out):
+                self.assertIsNone(run(cmd, stdout=out))
+        for out in ("문제 없음\n지적 총 0건", "문제 없음\n    지적 없음 (7종 확인)", "문제 없음\n결정·지침 변동: 가장 오래된 확인(c1f68c2) 이후 커밋 0건",
+                    "2    0건과 못 셈의 구분   해소됨   신선\n    개념 15개 중 메타 줄 0개"):
+            with self.subTest(out=out):  # 진짜 0과 못 셈은 그 옆에서도 그대로 울린다
+                self.assertIsNotNone(run("bash lib/fresh.sh CONCEPTS.md .", stdout=out))
+
     def test_real_zero_result_still_fires(self):
         for out in ("2    0건과 못 셈의 구분   해소됨   신선\n요약: 재확인 0 · 신선 15 · 규칙 개념 0",
                     "2    zero vs none   resolved   fresh\nSummary: re-check 0 · fresh 15 · rule concepts 0",
