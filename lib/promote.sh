@@ -101,6 +101,7 @@ git -C "$R" ls-files --error-unmatch HANDOFF.md >/dev/null 2>&1 || die \
        "First: git -C \"$R\" add HANDOFF.md && git -C \"$R\" commit -m 'chore: start tracking the handoff'")"
 
 count() { grep -c . || true; }
+many() { if [ "$1" = 1 ]; then echo "1 $2"; else echo "$1 $2s"; fi; }   # 영어 단수·복수
 # 자리표시 항목("- 없음"·"- None"·"- -"·빈 "- ")은 항목이 아니다 — 반복 실패·탈락·기각 목록 어디에도 세지 않는다.
 # 판에서 절을 찾았는지(형식 불일치 판정)는 거르기 전 내용으로 본다 — "- 없음"만 있는 절도 절은 있는 것이다
 real() { grep -Ev '^- *(\*\*)?(없음|[Nn]one|N/A|-)?(\*\*)?[.。]? *$' || true; }
@@ -126,7 +127,7 @@ NCOMMIT=$(git -C "$R" log --format=%h -- HANDOFF.md 2>/dev/null | head -"$K" | c
 # --brief면 아래 전체 출력은 버리고 맨 끝에서 요약만 낸다(셈은 같은 코드 그대로). 못 돌릴 때의 안내(위)는 그대로 나간다
 [ "$BRIEF" = 1 ] && exec 3>&1 1>/dev/null
 t "저장소: $(basename "$R")  ·  검토 ${NDAY}일 (커밋 수로는 ${NCOMMIT}판이지만 날짜당 1판만 센다)" \
-  "Repo: $(basename "$R")  ·  reviewed ${NDAY} days (${NCOMMIT} versions by commit, but only one per day is counted)"; echo
+  "Repo: $(basename "$R")  ·  reviewed $(many "$NDAY" day) ($(many "$NCOMMIT" version) by commit, but only one per day is counted)"; echo
 
 # ── A. 반복 실패 — 서로 다른 N일 이상 살아남은 제약
 FAILS=""; MISS=0
@@ -138,7 +139,7 @@ echo
 t "[A] 반복 실패 — 서로 다른 ${THRESHOLD}일 이상 살아남은 제약" \
   "[A] Repeated failures — constraints that survived on ${THRESHOLD} or more different days"; echo
 [ "$MISS" -gt 0 ] && { t "    형식 불일치로 못 센 판 ${MISS}개 (분모는 $((NDAY-MISS))일)" \
-                         "    ${MISS} versions could not be counted (format mismatch; denominator $((NDAY-MISS)) days)"; echo; }
+                         "    $(many "$MISS" version) could not be counted (format mismatch; denominator $(many "$((NDAY-MISS))" day))"; echo; }
 REPEATED=$(printf '%s' "$FAILS" | real | sort | uniq -c | sort -rn | awk -v t="$THRESHOLD" '$1>=t')
 echo "$REPEATED" | awk -v u="$(t "일:" "days:")" 'NF{$1=$1" "u; print "    "$0}' | head -12
 N=$(echo "$REPEATED" | count); t "    → ${N}건" "    → ${N} found"; echo
@@ -159,7 +160,7 @@ else
     if [ -z "$body" ]; then BMISS=$((BMISS+1)); else PAST_RAW="${PAST_RAW}${body}"$'\n'; fi
   done
   [ "$BMISS" -gt 0 ] && { t "    절 구조가 다른 판 ${BMISS}개는 못 셌다 (분모 $((NDAY-1-BMISS))일)" \
-                            "    ${BMISS} versions with a different section layout could not be counted (denominator $((NDAY-1-BMISS)) days)"; echo; }
+                            "    $(many "$BMISS" version) with a different section layout could not be counted (denominator $(many "$((NDAY-1-BMISS))" day))"; echo; }
 
   PAST=$(printf '%s' "$PAST_RAW" | sort | uniq -c \
            | awk '$1>=2{sub(/^ *[0-9]+ /,""); print}' | sort -u)
@@ -202,11 +203,11 @@ else B=$(t "탈락 못 셈" "dropped: not counted"); fi
 if [ -r "$R/HANDOFF.md" ]; then C=$(t "기각 목록 ${NR}개" "rejected list: ${NR}")
 else C=$(t "기각 목록 못 읽음(HANDOFF.md를 읽을 수 없다)" "rejected list: not read (HANDOFF.md can't be read)"); fi
 t "승격 검토(요약) · 검토 ${NDAY}일 · 반복 실패 ${NA}건 · ${B} · ${C}" \
-  "Promotion review (brief) · ${NDAY} days reviewed · repeated failures: ${NA} · ${B} · ${C}"; echo
+  "Promotion review (brief) · $(many "$NDAY" day) reviewed · repeated failures: ${NA} · ${B} · ${C}"; echo
 USED=1; GAPS=""
-[ "$MISS" -gt 0 ] && GAPS="$(t "반복 실패 형식 불일치 판 ${MISS}개" "repeated failures: ${MISS} versions in another format")"
+[ "$MISS" -gt 0 ] && GAPS="$(t "반복 실패 형식 불일치 판 ${MISS}개" "repeated failures: $(many "$MISS" version) in another format")"
 [ -z "$NOW" ] && GAPS="${GAPS:+$GAPS · }$(t "최신판에 '확인된 사실과 결정' 절 없음" "the latest version has no 'Verified facts and decisions' section")"
-[ "$BMISS" -gt 0 ] && GAPS="${GAPS:+$GAPS · }$(t "탈락 절 형식이 다른 판 ${BMISS}개" "dropped: ${BMISS} versions with another section layout")"
+[ "$BMISS" -gt 0 ] && GAPS="${GAPS:+$GAPS · }$(t "탈락 절 형식이 다른 판 ${BMISS}개" "dropped: $(many "$BMISS" version) with another section layout")"
 if [ -n "$GAPS" ]; then
   t "  못 셈: ${GAPS} — 0건이 아니라 못 셈" "  Not counted: ${GAPS} (not 0: uncounted)"; echo; USED=2
 fi
@@ -225,7 +226,7 @@ elif [ "$NB" -gt 0 ]; then
     "  Nothing to promote (no candidate with a decision marker) · ${NB} dropped without a marker, usually notes on finished work · all ${NDAY} days counted"; echo
 elif [ "$NDAY" -lt "$THRESHOLD" ]; then  # 반복 실패는 3일, 탈락은 앞선 2일이 있어야 나온다 — 판이 모자라면 "없음"이라고만 하지 않는다
   t "  올릴 것 없음 · 검토 ${NDAY}일 — ${THRESHOLD}일이 안 돼 후보가 아직 나올 수 없다" \
-    "  Nothing to promote · ${NDAY} days reviewed, fewer than ${THRESHOLD}, so no candidate can show up yet"; echo
+    "  Nothing to promote · $(many "$NDAY" day) reviewed, fewer than ${THRESHOLD}, so no candidate can show up yet"; echo
 else
   t "  올릴 것 없음 · 검토 ${NDAY}일 모두 셈" "  Nothing to promote · all ${NDAY} days counted"; echo
 fi

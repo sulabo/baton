@@ -188,7 +188,7 @@ def render(d, lang=None, today=None, terms=None):
         if d["commits"] is not None and d["tracked"] is not None:
             facts.append(t(f"- [V] 커밋 {d['commits']:,}개 · 추적 파일 {d['tracked']:,}개 "
                            f"(git rev-list --count HEAD, git ls-files)",
-                           f"- [V] {d['commits']:,} commits, {d['tracked']:,} tracked files "
+                           f"- [V] {d['commits']:,} commit{'' if d['commits'] == 1 else 's'}, {d['tracked']:,} tracked file{'' if d['tracked'] == 1 else 's'} "
                            f"(git rev-list --count HEAD, git ls-files)"))
         if d["status"] is None:
             facts.append(t("- [?] 커밋하지 않은 변경: git status를 읽지 못했다",

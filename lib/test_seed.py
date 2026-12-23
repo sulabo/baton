@@ -145,6 +145,11 @@ class DraftTest(SeedFixture):
                          ["- `src/하위/a.py`: 커밋하지 않은 변경 (git status)",
                           "- `src/하위/b.py`: 최근 커밋 5개에서 바뀜 (git log --name-only)"])
 
+    def test_one_commit_and_one_file_are_singular_in_english(self):
+        self.write("a.py")
+        self.commit("init")
+        self.assertIn("[V] 1 commit, 1 tracked file (", seed.build(self.repo, lang="en", today=TODAY)[0])
+
     def test_folder_without_git_uses_file_names_and_times(self):
         self.repo = os.path.join(self.home, "plain")
         os.makedirs(self.repo)

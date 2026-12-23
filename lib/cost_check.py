@@ -120,6 +120,11 @@ def next_step(ko, is_installed):
             f"Would you use a team version? Give issue #52 a 👍: {TEAM_ISSUE}")
 
 
+def many(n, word):
+    """영어 단수·복수."""
+    return f"{n:,} {word}{'' if n == 1 else 's'}"
+
+
 def money(x):
     return f"${x:,.0f}"
 
@@ -137,7 +142,7 @@ def share_line(r, days, k, saved, ko):
     if ko:
         return (f"공유용 한 줄: 지난 {days}일 Claude Code 세션 {r['counted']}개 중 {r['crossed']}개가 맥락 {k} 토큰을 넘었다. "
                 f"그때 새 세션으로 넘어갔다면 API 단가로 {change(saved, ko)}(측정 아님). baton /cost-check · {REPO}")
-    return (f"To share: {r['crossed']} of {r['counted']} Claude Code sessions in the last {days} days went past {k} tokens of "
+    return (f"To share: {r['crossed']} of {many(r['counted'], 'Claude Code session')} in the last {days} days went past {k} tokens of "
             f"context. Moving to a fresh session there comes to {change(saved, ko)} at API prices (a calculation, not a "
             f"measurement). baton /cost-check · {REPO}")
 
@@ -160,7 +165,7 @@ def report(r, days, tokens, min_calls, ko, is_installed=None):
         lines.append(f"  셀 세션이 0개다. 쓴 게 없다는 뜻이 아니라 못 셌다는 뜻일 수 있다 — 세션 {r['seen']}개 중 첫 압축 전 호출이 "
                      f"{min_calls}회 이상인 세션이 없다. --days·--min-calls를 확인한다." if ko else
                      f"  0 sessions counted. That may mean they could not be counted, not that nothing was spent: of "
-                     f"{r['seen']} sessions none had {min_calls}+ calls before its first compaction. Check --days and --min-calls.")
+                     f"{many(r['seen'], 'session')} none had {min_calls}+ calls before its first compaction. Check --days and --min-calls.")
         return "\n".join(lines + ["", privacy])
     saved = [1 - a / s if s else 0.0 for s, a in zip(r["spent"], r["after"])]
     n, sh = r["crossed"], r["share_1h"]
@@ -189,7 +194,7 @@ def report(r, days, tokens, min_calls, ko, is_installed=None):
     else:
         mix = ("no 5-minute/1-hour split in the logs, so all counted as 1-hour" if sh is None else
                f"{round(sh * 100)}% of cache writes in this window were 1-hour")
-        lines += [f"  Counted {r['counted']} of {r['seen']} sessions ({min_calls}+ calls before the first compaction; "
+        lines += [f"  Counted {r['counted']} of {many(r['seen'], 'session')} ({min_calls}+ calls before the first compaction; "
                   "shorter ones are left out)",
                   f"  At API prices: {money(r['spent'][0])} (output included)",
                   f"  Had each session written a handoff and moved to a new session past {k} tokens of context: {money(r['after'][0])}, "
@@ -433,7 +438,7 @@ def where_report(w, days, ko):
              f"days ({w['since']} to today)"]
     if w["counted"] and not w["top"]:
         lines.append(f"  세션 {w['counted']}개를 봤지만 기록에 토큰 수가 없어 나눌 수 없다. 쓴 게 없다는 뜻이 아니라 못 셌다는 뜻이다." if ko else
-                     f"  Looked at {w['counted']} sessions, but their logs carry no token counts, so there is nothing to split. "
+                     f"  Looked at {many(w['counted'], 'session')}, but the logs carry no token counts, so there is nothing to split. "
                      "That means they could not be counted, not that nothing was used.")
         return "\n".join(lines + ["", privacy])
     if not w["counted"]:
@@ -508,7 +513,7 @@ def where_report(w, days, ko):
                   "  - 임시 폴더(/tmp 등)나 .data/ 아래에서 연 세션, claude -p·SDK 실행, Codex 세션은 빠진다.",
                   "", privacy]
     else:
-        lines += [f"  Looked at {w['counted']} sessions, {w['calls']:,} calls. Limit use is close to the sum of the context size of "
+        lines += [f"  Looked at {many(w['counted'], 'session')}, {many(w['calls'], 'call')}. Limit use is close to the sum of the context size of "
                   "every call, so a token that enters the context is read again on every call after it.",
                   "  What filled the main thread's context most (share, counting the re-reads)"]
         lines += [f"    {i}. {label.get(k, k)} {pct(v)}" for i, (k, v) in enumerate(w["top"], 1)]

@@ -110,6 +110,14 @@ class CostCheckTest(unittest.TestCase):
             self.assertTrue(cost_check.installed(os.path.join(cfg, "plugins", "cache", "baton", "baton", "1.12.0", "lib")))
             self.assertFalse(cost_check.installed(os.path.join(self.home, "src", "baton", "lib")))
 
+    def test_one_session_is_singular_in_english(self):
+        self.session(LONG)
+        out = cost_check.report(cost_check.check(today=TODAY), 30, 250_000, 20, ko=False)
+        self.assertIn("Counted 1 of 1 session (", out)
+        self.assertIn("1 of 1 Claude Code session in the last 30 days", out)
+        self.assertIn(f"Looked at 1 session, {len(LONG)} calls.",
+                      cost_check.where_report(cost_check.where(today=TODAY), 30, ko=False))
+
     def test_share_line_has_counts_and_ratio_but_no_money(self):
         self.session(LONG); self.session(SHORT_PAST[:20])
         r = cost_check.check(today=TODAY)
