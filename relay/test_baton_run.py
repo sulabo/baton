@@ -2400,5 +2400,42 @@ class Starting(Base):
         self.assertIn("locked", out.getvalue())
 
 
+    def test_a_git_repo_made_inside_the_repo_is_left_out_and_said_once(self):
+        for first in ("", " && git add a && git -c user.name=t -c user.email=t@e.invalid commit -qm a"):  # no commit: git add fails; one: an empty link
+            with self.subTest(first=first):
+                shutil.rmtree(f"{self.repo}/v", ignore_errors=True)
+                name = "real1.py" if first else "real.py"
+                wr(f"{self.plan}.pos", "0")
+                self.set_plan([dict(ctx0=1000, ctx=1200, tools=[
+                    dict(tool="Bash", input=dict(command="mkdir v && cd v && git init -q && echo a > a" + first)),
+                    dict(tool="Write", input=dict(file_path=name, content="1\n"))]), dict(HANDOFF_STEP, tools=[]), dict(ctx=1000)])
+                wr(f"{self.repo}/HANDOFF.md", HANDOFF_OK)
+                e = self.engine()
+                with quiet() as out:
+                    e.maybe_switch(e.send("일"))
+                self.assertEqual(self.committed(), {name})
+                self.assertTrue(os.path.exists(f"{self.repo}/v/a"))
+                e.send("또")
+                with quiet() as again:
+                    e._commit(e.seg(), "x")
+                self.assertEqual((out.getvalue().count("v/"), again.getvalue()), (1, ""))
+
+    def test_a_submodule_is_committed_only_when_its_own_head_moved(self):
+        git(self.tmp, "init", "-q", "-b", "main", "lib")
+        git(f"{self.tmp}/lib", "-c", "user.name=t", "-c", "user.email=t@e.invalid", "commit", "-q", "--allow-empty", "-m", "a")
+        git(self.repo, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", f"{self.tmp}/lib", "sub")
+        git(self.repo, "commit", "-q", "-m", "sub")
+        commit = "cd sub && git add x && git -c user.name=t -c user.email=t@e.invalid commit -qm x"
+        self.set_plan([dict(ctx=1000, tools=[dict(tool="Bash", input=dict(command="echo x > sub/x"))]),
+                       dict(ctx=1000, tools=[dict(tool="Bash", input=dict(command=commit))])])
+        e = self.engine(grow=10 ** 6)
+        e.send("일")
+        with quiet() as out:
+            self.assertEqual(e._commit(e.seg(), "x"), [])
+        self.assertIn("sub", out.getvalue())
+        e.send("또")
+        self.assertEqual(e._commit(e.seg(), "x"), ["sub"])
+
+
 if __name__ == "__main__":
     unittest.main()
