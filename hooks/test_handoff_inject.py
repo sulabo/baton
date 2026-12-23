@@ -879,6 +879,25 @@ class HookOutputBudgetTest(unittest.TestCase):
             self.assertIn(text, reserved)
             self.assertLessEqual(len(out), hook.LIMIT_CHARS)
 
+    def test_subfolder_path_never_cuts_the_largest_handoff(self):
+        # 하위 폴더에서 연 대화의 머리말에는 인계서 경로가 붙는다 — 신선도 줄이 남긴 자리에서만 써서 8,700자 인계서가 그대로 다 들어간다
+        hook = self.load()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = os.path.realpath(tmp)
+            subprocess.run(["git", "init", "-q", root], check=True)
+            sub = os.path.join(root, "a" * 60, "b" * 60)
+            os.makedirs(sub)
+            text, _ = self.write_handoff(root, self.CHECKER_MAX)
+            for lang, top in (("ko", hook.rules.FRESHNESS_MAX), ("en", hook.rules.FRESHNESS_MAX_EN)):
+                for spare, want in ((400 if lang == "ko" else 300, f" ({root}/HANDOFF.md). "), (25, " (../../HANDOFF.md). "), (0, "HANDOFF.md")):
+                    with self.subTest(lang=lang, spare=spare), mock.patch.dict(os.environ, {"BATON_LANG": lang, "CLAUDE_PROJECT_DIR": sub}), \
+                            mock.patch.object(hook.rules, "freshness_line", return_value="F" * (top - spare)):
+                        out, h, _ = hook.inject_handoff(root, "이어서" if lang == "ko" else "where were we", {})
+                        self.assertIn(want, out[:120 + len(root)])
+                        self.assertIn("\n\n" + text, out)
+                        self.assertEqual(h["lines"], h["total"])
+                        self.assertLessEqual(len(out), hook.LIMIT_CHARS)
+
     def must_handoff(self, root, chars, lang):
         """필독 항목 3개(각 MUST_ENTRY자를 넘겨 잘리는 길이)를 단 인계서 — 검사기 상한(필독 줄 몫 포함)을 꽉 채운다."""
         hc = self.load().handoff_check
@@ -1261,7 +1280,13 @@ class HandoffPointerTest(unittest.TestCase):
         self.write(self.root, "own/HANDOFF.md", "# Session Handoff\n하위 다음 행동\n")
         pkg, own = os.path.join(self.root, "pkg"), os.path.join(self.root, "own")
         self.assertIn(f"인계서 {os.path.realpath(self.root)}/HANDOFF.md가 있다", self.run_hook(pkg, "README 고쳐줘", **self.d).stdout)
-        self.assertIn("최상위 다음 행동", self.run_hook(pkg, "이어서", **self.d).stdout)
+        out = self.run_hook(pkg, "이어서", **self.d).stdout
+        self.assertIn("최상위 다음 행동", out)
+        # 머리말이 실제 경로를 말한다 — `HANDOFF.md`로만 고쳐 쓰면 pkg/에 새 파일이 생겨 최상위 것을 가린다(리뷰 12-23)
+        self.assertIn(f"아래는 이 저장소 HANDOFF.md의 전문이다 ({os.path.realpath(self.root)}/HANDOFF.md). 파일을 다시", out)
+        self.assertIn(f"Below is this repo's full HANDOFF.md ({os.path.realpath(self.root)}/HANDOFF.md). No need",
+                      self.run_hook(pkg, "이어서", {"BATON_LANG": "en"}, session_id="s3").stdout)
+        self.assertIn("HANDOFF.md의 전문이다. 파일을 다시", self.run_hook(self.root, "이어서", session_id="s4").stdout)  # 최상위에서 열면 그대로
         out = self.run_hook(own, "이어서", session_id="s2").stdout  # 하위 폴더에 따로 둔 인계서가 먼저다
         self.assertIn("하위 다음 행동", out)
         self.assertNotIn("최상위 다음 행동", out)

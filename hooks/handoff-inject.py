@@ -534,6 +534,17 @@ def take_due(data, prompt, repo, machine):
         return "", None
 
 
+def opened_below(repo, room):
+    """저장소 하위 폴더에서 연 대화면 머리말 첫 문장 끝에 붙일 인계서의 실제 경로(" (…)"), 아니면 "" — 이름만 보고 `HANDOFF.md`로 고쳐 쓰면
+    하위 폴더에 새 파일이 생기고, 그 뒤로는 그것이 최상위의 인계서를 가린다(리뷰 12-23). 신선도 줄이 남긴 자리(room자) 안에서만
+    쓴다: 절대 경로가 넘치면 대화를 연 폴더 기준 경로, 그것도 넘치면 뺀다(인계서가 잘리지 않는 쪽)."""
+    opened = os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
+    name = reporoot.handoff_name(opened)
+    if name != os.path.join(repo, "HANDOFF.md"):
+        return ""
+    return next((f" ({x})" for x in (name, os.path.relpath(name, os.path.realpath(opened))) if len(x) + 3 <= room), "")
+
+
 def inject_handoff(repo, prompt, data, machine=False, hook_deadline=None, reserve=0, limit=LIMIT_CHARS):
     """(넣을 텍스트, 넣은 것 dict, 건너뛴 이유). 조건이 안 맞으면 ("", None, None).
     limit은 이 출력이 쓸 수 있는 글자 수 — 인계서 갱신 요청이 있으면 그 몫을 뺀 값(main).
@@ -574,15 +585,21 @@ def inject_handoff(repo, prompt, data, machine=False, hook_deadline=None, reserv
     deadline = None if hook_deadline is None else min(time.monotonic() + rules.GIT_BUDGET, hook_deadline)
     fresh = rules.safe_freshness(repo, text, deadline, lang)
     fline = rules.freshness_line(fresh, lang)
+    cap = rules.FRESHNESS_MAX if lang == "ko" else rules.FRESHNESS_MAX_EN
+    try:
+        where = opened_below(repo, cap - len(fline))
+    except Exception:
+        where = ""  # 경로를 못 구해도 인계서는 그대로 넣는다
+    cap -= len(where)
     try:
         dline = draft_line(repo, fresh, lang, deadline)
     except Exception:
         dline = ""  # 초안 줄이 깨져도 인계서는 그대로 넣는다
-    if dline and len(fline) + 1 + len(dline) <= (rules.FRESHNESS_MAX if lang == "ko" else rules.FRESHNESS_MAX_EN):
+    if dline and len(fline) + 1 + len(dline) <= cap:
         fline += "\n" + dline
     else:
         dline = ""
-    head = (HEAD if lang == "ko" else HEAD_EN) + "\n" + fline
+    head = (HEAD if lang == "ko" else HEAD_EN).replace(". ", where + ". ", 1) + "\n" + fline
     try:
         must = handoff_check.must_read_line(text, lang)
     except Exception:
