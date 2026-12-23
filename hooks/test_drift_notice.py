@@ -185,6 +185,17 @@ class DriftNoticeEnglishTest(DriftNoticeBase):
         self.assertEqual(self.run_hook("en"), "[baton] 2 concepts in the concept map need another look (1 unchanged). "
                                               "For details: /drift")
 
+    def test_concepts_with_only_doc_changes_are_counted_too(self):  # 12-22 실사용: 개념 15개인데 "1개(그대로인 개념 1개)" — 문서 확인 13개가 빠졌다
+        self.commit({"a.txt": "a\n", "b.txt": "b\n", "doc.md": "d\n"})
+        h = self.head()
+        doc = self.en_meta(h).replace("a.txt", "b.txt").rstrip("\n") + " · docs=`doc.md`\n"
+        self.commit({"CONCEPTS.md": "## 1. one\n" + self.en_meta(h) + "## 2. two\n" + doc + "## 3. three\n" + doc +
+                                    "## 4. four\n" + self.en_meta(h).replace("a.txt", "b.txt"), "a.txt": "b\n", "doc.md": "e\n"})
+        self.assertEqual(self.run_hook("ko"), "[baton] 개념 지도에서 다시 확인할 개념이 1개 있어요(그대로인 개념 1개, 문서만 바뀐 개념 2개). "
+                                              "자세히 보려면 /drift")
+        self.assertEqual(self.run_hook("en"), "[baton] 1 concept in the concept map needs another look (1 unchanged, "
+                                              "2 with only doc changes). For details: /drift")
+
     def test_fence_warning_in_english(self):
         self.commit({"a.txt": "a\n"})
         meta = self.en_meta(self.head())

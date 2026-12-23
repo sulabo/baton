@@ -53,7 +53,7 @@ def bucket(gap):
 def claude_files_for(root):
     """폴더명은 한글이 대시로 바뀌어 역산이 안 된다. 파일 안 cwd로 맞춘다."""
     out = []
-    for f in glob.glob(os.path.expanduser("~/.claude/projects/*/*.jsonl")):
+    for f in glob.glob(os.path.join(glob.escape(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")), "projects", "*", "*.jsonl")):
         try:
             with open(f, encoding="utf-8", errors="ignore") as fh:
                 for line in fh:

@@ -255,13 +255,14 @@ def to_notes(text, verify=True):
         notes[path] = "\n".join(note) + "\n"
     # 요약표: 개념 절 밖의 첫 표 덩어리(번호 행이 든 | 줄 묶음)를 자리 표시로 바꾼다
     hit = next((i for i, l in enumerate(index) if concepts.TABLE_ROW.match(l)), None)
-    if hit is not None:
-        a = b = hit
-        while a > 0 and index[a - 1].startswith("|"):
-            a -= 1
-        while b + 1 < len(index) and index[b + 1].startswith("|"):
-            b += 1
-        index[a:b + 1] = [MARK_TABLE]
+    if hit is None:
+        raise ValueError("지도에 요약표가 없다 — 개념 절 앞에 '%s' 표를 넣고 개념마다 한 줄씩 적은 뒤 다시 한다" % TABLE_HEAD[0])
+    a = b = hit
+    while a > 0 and index[a - 1].startswith("|"):
+        a -= 1
+    while b + 1 < len(index) and index[b + 1].startswith("|"):
+        b += 1
+    index[a:b + 1] = [MARK_TABLE]
     notes[INDEX] = "\n".join(index)
     why = refusal(text, to_concepts_md(notes)) if verify else None
     if why:

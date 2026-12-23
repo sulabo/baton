@@ -201,6 +201,21 @@ class PromoteBriefTest(PromoteFixture, unittest.TestCase):
         self.assertIn("dropped: not counted", ls[0])
         self.assertIn("the latest version has no 'Verified facts and decisions' section", ls[1])
 
+    def test_one_day_and_one_version_are_singular_in_english(self):
+        other = "# Notes\n\n## Something else\n- x\n"
+        r = self.repo([other])
+        out = self.run_promote(r, "en")
+        self.assertIn("reviewed 1 day (1 version by commit", out)
+        self.assertIn("    1 version could not be counted (format mismatch; denominator 0 days)", out)
+        brief = self.run_promote(r, "en", brief=True)
+        self.assertIn("(brief) · 1 day reviewed", brief)
+        self.assertIn("repeated failures: 1 version in another format", brief)
+        r = self.repo([other, handoff_en(["[V] A"], ["None"])])
+        self.assertIn("    1 version with a different section layout could not be counted (denominator 0 days)", self.run_promote(r, "en"))
+        self.assertIn("dropped: 1 version with another section layout", self.run_promote(r, "en", brief=True))
+        r = self.repo([handoff_en(["[V] A"], ["None"])])
+        self.assertIn("Nothing to promote · 1 day reviewed, fewer than 3", self.run_promote(r, "en", brief=True))
+
     def test_unmarked_drops_are_counted_not_promoted(self):
         r = self.repo([handoff_en(["[V] A note"], ["None"]), handoff_en(["[V] A note"], ["None"]),
                        handoff_en(["[V] Another fact"], ["None"])])
@@ -313,7 +328,7 @@ class PromoteStatusTest(PromoteFixture, unittest.TestCase):
         self.assertIn("\nA  HANDOFF.md\n", out)
         self.git(d, "commit", "-q", "-m", "h")
         out = self.run_promote(d, "en", brief=True, status=True)
-        self.assertIn("\nPromotion review (brief) · 1 days reviewed", out)
+        self.assertIn("\nPromotion review (brief) · 1 day reviewed", out)
 
     def test_cwd_with_spaces_and_subfolder(self):
         r = self.repo([handoff_en(["[V] One fact"], ["None"])] * 2)
@@ -330,6 +345,29 @@ class PromoteStatusTest(PromoteFixture, unittest.TestCase):
                 self.assertEqual(ls[-1], "  Nothing to promote · 2 days reviewed, fewer than 3, so no candidate can show up yet")
                 self.assertTrue(ls[0].startswith("## "), ls)
                 self.assertEqual(ls[1], '?? "sub dir/"')  # 상태도 루트 기준 경로
+
+    def test_a_subfolder_with_its_own_handoff_is_reviewed_there(self):
+        r = self.repo([handoff_en(["[V] One fact"], ["None"])] * 2)
+        sub = os.path.join(r, "pkg")
+        os.mkdir(sub)
+        with open(os.path.join(sub, "HANDOFF.md"), "w") as f:
+            f.write(handoff_en(["[V] Sub fact"], ["None"]))
+        self.git(r, "add", "pkg"); self.git(r, "commit", "-q", "-m", "sub")
+        self.assertIn("1 day reviewed", self.run_promote(sub, "en", brief=True))
+        self.assertIn("2 days reviewed", self.run_promote(r, "en", brief=True))
+
+    def test_folder_under_a_home_repo_does_not_read_the_home_handoff(self):
+        # 리뷰 12-23: 훅은 ~/proj의 대화에서 홈의 인계서를 보지 않는데 승격 검토만 홈의 것을 셌다
+        home = self.repo([handoff_en(["[V] One fact"], ["None"])] * 2)
+        proj = os.path.join(home, "proj")
+        os.mkdir(proj)
+        out = self.run_promote(".", "en", brief=True, cwd=proj, HOME=home)
+        self.assertIn(f"No HANDOFF.md: {os.path.realpath(proj)}", out)
+        self.assertIn("2 days reviewed", self.run_promote(".", "en", brief=True, cwd=home, HOME=home))
+
+    def test_the_repo_is_named_when_called_with_a_dot(self):
+        r = self.repo([handoff_en(["[V] One fact"], ["None"])])
+        self.assertIn(f"Repo: {os.path.basename(r)}  ", self.run_promote(".", "en", cwd=r))
 
     def test_unreadable_handoff_says_so(self):
         r = self.repo([handoff_en(["[V] One fact"], ["None"], ["Retry loop / 2026-10-01 / no"])] * 3)

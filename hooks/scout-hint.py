@@ -19,13 +19,14 @@ DEFAULT_TOKENS, DEFAULT_STREAK = 200_000, 5
 MAX_PER_SESSION = 3
 
 
-def number(raw, default, low):
-    """설정값을 정수로. 못 읽거나 low보다 작으면 기본값(lib/config.py invalid가 저장 때 막는 것과 같은 범위)."""
+def number(name, repo, default):
+    """설정값을 정수로. 진단이 "쓰이지 않는다"고 하는 값(lib/config.py invalid)이면 기본값."""
+    import config
+    raw = config.get(name, repo)
     try:
-        v = int(str(raw).strip())
-    except (TypeError, ValueError):
+        return default if config.invalid(name, raw, "en") else int(raw)
+    except ValueError:  # int()가 거절하는 아주 긴 숫자
         return default
-    return v if v >= low else default
 
 
 def message(lang, n, ctx):
@@ -58,8 +59,8 @@ def main():
     repo = rules.repo_root()  # 기록으로 걸러진 뒤에만 — 설정을 읽으면 git을 부를 수 있다
     if config.off("BATON_SCOUT_HINT", repo):
         return
-    tokens = number(config.get("BATON_SCOUT_TOKENS", repo), DEFAULT_TOKENS, 1000)
-    need = number(config.get("BATON_SCOUT_STREAK", repo), DEFAULT_STREAK, 1)
+    tokens = number("BATON_SCOUT_TOKENS", repo, DEFAULT_TOKENS)
+    need = number("BATON_SCOUT_STREAK", repo, DEFAULT_STREAK)
     if n <= need or ctx < tokens:
         return
     key = "".join(c if c.isalnum() or c in "-_" else "_" for c in str(start))[:120]

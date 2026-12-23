@@ -11,7 +11,7 @@
 import json, os, re, subprocess, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import concepts, config, i18n
+import concepts, config, i18n, reporoot
 
 VERSION = "rules-v1"
 
@@ -116,8 +116,18 @@ def phrases(prompt):
     return out
 
 
+LONG_PROMPT = 1000  # 이보다 긴 프롬프트는 붙여 넣은 글·자동 실행 지시문으로 보고 앞 TRIGGER_HEAD자에서만 트리거 말을 찾는다
+TRIGGER_HEAD = 200
+
+
 def trigger_words(repo, prompt):
-    """프롬프트에서 맞은 인계 트리거 말(중복 없이 정렬). 기본 TRIGGER + 설정의 추가 말(대소문자 무시 부분 문자열)."""
+    """프롬프트에서 맞은 인계 트리거 말(중복 없이 정렬). 기본 TRIGGER + 설정의 추가 말(대소문자 무시 부분 문자열).
+    긴 글(오르카 머리말을 뗀 뒤 LONG_PROMPT자 넘음)은 앞머리만 본다 — 하루 두 번 도는 2,144자 지시문 끝의 "글 준비가 이어서 돈다"에
+    인계서 전문이 들어갔다(12-23 기록). 거기서 빠진 "이어서 해 줘"도 대화에 한 번 나오는 안내 한 줄(handoff_pointer)은 받는다."""
+    if len(prompt) > LONG_PROMPT:
+        head = ORCA_HEAD.match(prompt)
+        prompt = prompt[head.end():] if head else prompt
+        prompt = prompt[:TRIGGER_HEAD] if len(prompt) > LONG_PROMPT else prompt
     p = prompt.casefold()
     extra = {w for w in config.terms("BATON_HANDOFF_TRIGGERS_EXTRA", repo) if w.casefold() in p}
     return sorted(set(TRIGGER.findall(prompt)) | extra)  # 반복은 한 번만 — 로그 한 줄이 커지지 않게
@@ -143,10 +153,16 @@ def title_words(title):
 
 
 def concept_path(repo):
-    for rel in ("CONCEPTS.md", os.path.join("docs", "CONCEPTS.md")):
-        path = os.path.join(repo, rel)
-        if os.path.isfile(path):
-            return path, rel
+    """(지도 경로, repo 기준 상대 경로), 없으면 ("", ""). 대화를 연 하위 폴더에 지도를 따로 두었으면 그것이 먼저다."""
+    opened = os.environ.get("CLAUDE_PROJECT_DIR")
+    dirs = [""]
+    if opened and reporoot.of(opened) == repo and opened != repo:
+        dirs.insert(0, os.path.relpath(os.path.realpath(opened), os.path.realpath(repo)))
+    for d in dirs:
+        for rel in (os.path.join(d, "CONCEPTS.md"), os.path.join(d, "docs", "CONCEPTS.md")):
+            path = os.path.join(repo, rel)
+            if os.path.isfile(path):
+                return path, rel
     return "", ""
 
 
@@ -285,10 +301,6 @@ def explain(repo, prompt):
         tv = t["value"] if isinstance(t["value"], str) else ", ".join(t["value"] or []) or tr("없음", "none")
         lines.append(tr(f"작업 종류 {t['state']} — {tv}", f"task type {t['state']} — {tv}"))
     lines.append(tr("도메인   UNCONFIGURED — 사람이 아직 정하지 않았다(못 셈)", "domain    UNCONFIGURED — not set by a person yet (not counted)"))
-    lines.append(tr("맥락 조립: lib/compiler.py explain으로 따로 본다 — 아직 훅에 안 붙어 넣지도 로그에 남기지도 않는다",
-                    "context assembly: see lib/compiler.py explain — not wired into the hook yet, so nothing is injected or logged"))
-    lines.append("")
-    lines.append(tr("판단 경로: rules (Jev 없음 — 길 단계 4 전)", "verdict path: rules (no Jev yet — before roadmap step 4)"))
     return "\n".join(lines)
 
 
@@ -299,8 +311,8 @@ def explain(repo, prompt):
 WRITTEN = re.compile(r"(?i)(?:작성일?|written|date)\s*[:：]?\s*(\d{4}-\d{2}-\d{2})|(\d{4}-\d{2}-\d{2})")
 STALE_DAYS = 7  # ponytail: 근거 없는 기본값. 인계서 나이 분포(관찰 로그 handoff_days)를 보고 조정
 # 신선도 git 호출 전체 시한(초). 훅은 여기에 훅 전체 시한(시작 + 8.5초, hooks/handoff-inject.py HOOK_DEADLINE)을 겹쳐
-# deadline으로 넘긴다 — 신선도는 그보다 늦게 끝나지 않는다. 그 앞의 repo_root(Codex만)·config.repo_key(설정에 저장소 절이
-# 있을 때)는 git 시한이 각 5초라, git이 멈추면 그 둘만으로 훅 시한 10초에 닿을 수 있다(이 기능 전부터, PR #16 기준 10.1초 실측)
+# deadline으로 넘긴다 — 신선도는 그보다 늦게 끝나지 않는다. 그 앞의 config.repo_key(설정에 저장소 절이
+# 있을 때)는 git 시한이 5초라, git이 멈추면 그것만으로 훅 시한 10초의 절반을 쓴다(repo_root는 12-23부터 git을 부르지 않는다)
 GIT_BUDGET = 3.0
 FRESHNESS_MAX = 460  # (11-24 500 → 460: 주입 머리말에 소유자 확인 문장을 더한 몫) 신선도 한 줄의 상한(자). 함께 나올 수 없는 까닭까지 전부 붙인 과대 추정이 448자다(hooks/test_handoff_inject.py HookOutputBudgetTest) — 실제 줄은 자르지 않는다
 # 영어 줄의 상한. 영어 머리말(hooks/handoff-inject.py HEAD_EN)이 더 길어 같은 9,600자 예산 안에 검사기 상한 8,700자를 지키려면 이만큼만 남는다.
@@ -318,6 +330,8 @@ WHY = {
                     "HANDOFF.md was never committed, so could not count the commits since then"),
     "no_git":      ("그 뒤 커밋 수를 못 셌다(git 저장소가 아니거나 시한 초과·오류)",
                     "could not count the commits since then (not a git repo, or git timed out or failed)"),
+    "no_commits":  ("그 뒤 커밋 수를 못 셌다(아직 커밋이 없거나 git 시한 초과·오류)",
+                    "could not count the commits since then (no commits yet, or git timed out or failed)"),
     "never":       ("HANDOFF.md가 커밋된 적 없다", "HANDOFF.md was never committed"),
     "no_log":      ("git 기록도 못 읽었다", "could not read the git history either"),
     "crash":       ("신선도 계산 실패({})", "freshness check failed ({})"),
@@ -397,8 +411,10 @@ def handoff_freshness(repo, text, today=None, deadline=None, lang=None):
         elif out["commits_after"] is None and out["dirty"] is not True:
             out["unknown"].append(unknown_reason("count", lang))
     elif out["written"]:
-        # 작성일은 있지만 커밋 수는 못 셌다 — 조용히 빼면 "그 뒤 커밋 없음"으로 읽힌다. 시한이 다 됐을 수 있어 git을 더 부르지 않는다
-        out["unknown"].append(unknown_reason("uncommitted" if last == "" else "no_git", lang))
+        # 작성일은 있지만 커밋 수는 못 셌다 — 조용히 빼면 "그 뒤 커밋 없음"으로 읽힌다. 저장소인지는 남은 시한 안에서만 묻는다(_git)
+        why = ("uncommitted" if last == "" else
+               "no_commits" if _git(repo, deadline, "rev-parse", "--is-inside-work-tree") == "true" else "no_git")
+        out["unknown"].append(unknown_reason(why, lang))
     else:
         # log가 비었거나(미추적) 실패했다(커밋이 하나도 없는 저장소도 실패한다) — git 저장소인지로 둘을 가른다
         inside = last == "" or _git(repo, deadline, "rev-parse", "--is-inside-work-tree") == "true"
@@ -483,14 +499,8 @@ def safe_freshness(repo, text, deadline=None, lang=None):
 
 
 def repo_root(start=None):
-    d = os.environ.get("CLAUDE_PROJECT_DIR")
-    if d: return d
-    try:
-        r = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, cwd=start, timeout=5)
-        top = r.stdout.strip()
-    except Exception:  # git이 없거나 멈춤 — 조용히 폴더 기준으로 (훅은 fail-open)
-        top = ""
-    return top or start or os.getcwd()
+    """이 대화의 저장소 루트(lib/reporoot.py of) — 대화를 연 폴더(CLAUDE_PROJECT_DIR), 없으면 start, 없으면 지금 폴더에서 찾는다."""
+    return reporoot.of(os.environ.get("CLAUDE_PROJECT_DIR") or start or os.getcwd())
 
 
 if __name__ == "__main__":

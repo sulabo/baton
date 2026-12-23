@@ -328,6 +328,12 @@ class MalformedExportTest(unittest.TestCase):
         self.assertNotIn(notes.MARK_META, ns[S2])           # 빈 줄 차이는 내용이 아니다
         self.assertEqual(notes.to_concepts_md(ns), MAP)
 
+    def test_map_without_a_summary_table_says_so(self):
+        text = "# 지도\n\n## 1. 목숨\n\n- **메타**: 상태=일치 · 확인=미상 · 파일=`a.py` · 이웃=없음\n"
+        for verify in (True, False):  # export와 normalize
+            with self.assertRaisesRegex(ValueError, "^지도에 요약표가 없다"):
+                notes.to_notes(text, verify=verify)
+
     def test_table_row_without_section(self):
         msg = self.refused(MAP.replace("| 1 | 세이브 |", "| 3 | 유령 | 일치 | — | x |\n| 1 | 세이브 |"))
         self.assertIn("10줄에서 다르다", msg)   # 유령 행이 끼어든 줄

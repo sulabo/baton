@@ -178,6 +178,29 @@ class ConfigTest(ConfigFixture):
         self.assertNotIn("비밀이름", out)
 
 
+    def test_status_marks_values_that_are_not_used(self):
+        os.environ["BATON_LANG"] = "ko"
+        config.update(None, {"BATON_SPLIT_TOKENS": "abc", "BATON_HANDOFF_AUTO": "off"})
+        out = config.status(self.repo)
+        self.assertIn("  BATON_SPLIT_TOKENS=abc — 쓰이지 않는 값: 쉼표로 나눈 1000 이상 정수여야 한다(예: 250000,450000)", out)
+        self.assertIn("  BATON_HANDOFF_AUTO=off", out)
+        os.environ["BATON_SPLIT_TOKENS"] = "250k"
+        self.assertIn("  BATON_SPLIT_TOKENS=250k (환경변수) — 쓰이지 않는 값: 쉼표로 나눈 1000 이상 정수여야 한다(예: 250000,450000)",
+                      config.status(self.repo))
+
+    def test_status_does_not_call_a_relative_log_path_unused(self):
+        config.update(None, {"BATON_LOG": "runs.jsonl"})  # lib/runlog.py는 상대 경로도 그대로 쓴다
+        self.assertIn("  BATON_LOG=runs.jsonl", config.status(self.repo))
+
+    def test_status_shows_environment_values_without_a_config_file(self):
+        os.environ["BATON_SPLIT_TOKENS"] = "300000"
+        for broken in (False, True):
+            if broken:
+                self.write("{broken")
+            out = "\n".join(config.status(self.repo, "en"))
+            self.assertIn("\n  BATON_SPLIT_TOKENS=300000 (environment variable)\n", out)
+
+
 class EnglishConfigTest(ConfigFixture):
     """BATON_LANG=en이면 상태 줄·거절 이유·쓰기 오류가 영어다. 출력 언어 줄은 그 언어를 정한 곳을 말한다."""
 
@@ -196,6 +219,7 @@ class EnglishConfigTest(ConfigFixture):
     def test_status_english(self):
         self.assertEqual(config.status(self.repo), [
             f"Config file: none ({config.path()}). /baton-setup has not been run. Only code defaults and environment variables apply",
+            "  BATON_LANG=en (environment variable)",
             "Output language: en (source: the BATON_LANG environment variable)"])
         config.update(self.repo, {"BATON_SPLIT_TOKENS": "300000"}, add={"private_terms": ["secret name"]})
         out = "\n".join(config.status(self.repo))

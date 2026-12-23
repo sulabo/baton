@@ -102,11 +102,12 @@ HEAD = r"^\s*(?:요약: 재확인|지적 총|Summary: re-check|Total findings:) 
 ZERO = (r"(?<![0-9])0건|재확인 0(?![0-9])"
         r"|(?i:\bno findings\b|re-check 0(?![0-9])|(?<![0-9])0 (?:commits?|found|dropped)\b|[:→] ?0(?![0-9.,])"
         r"|\(no rejected list\)|\b(?:new decisions|new decision rows|lines|gaps) 0(?![0-9]))")
-NONE = r"없음"  # 맨 "없음"은 칸 안에서 앞에 0이 아닌 수가 없을 때만 0으로 센다(zero_field)
+NONE = r"(?<!문제 )없음"  # "문제 없음"은 같은 호출에 이은 다른 검사(notes.py check 등)의 통과다(12-18). 맨 "없음"은 칸 안에서 앞에 0이 아닌 수가 없을 때만 0으로 센다(zero_field)
 NONZERO = r"(?<![\w.])[1-9][0-9]*(?![0-9.])"
 # git log --oneline 줄(짧은 해시 + 제목)은 보지 않는다 — 스킬이 promote.sh --brief와 git status·log를 한 호출로 부르는데(11-25),
 # 커밋 제목의 "없음"·"0건"에 울리지 않게. ponytail: 해시처럼 보이는 낱말(a–f 7자 이상)로 시작하는 다른 줄도 건너뛴다(드묾)
-lines = [ln for ln in out.splitlines() if not re.match(r"[0-9a-f]{7,40} ", ln)]
+# fresh.sh 표의 줄(번호 + 두 칸)도 — 개념 이름 "0건과 못 셈의 구분"에 울렸다(12-18)
+lines = [ln for ln in out.splitlines() if not re.match(r"[0-9a-f]{7,40} |\d+ {2,}", ln)]
 heads = [int(m.group(1)) for m in (re.match(HEAD, ln) for ln in lines) if m]
 def zero_field(f):
     """칸 하나가 0을 말하나. "지적 1건: 정본 없음"은 1건을 찾았고 그 내용이 "없음"이다(11-25 실사용) — 앞에 0이 아닌 수가 있는

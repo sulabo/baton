@@ -607,6 +607,15 @@ class EnglishMapParityTest(RepoCase):
                               outs[0][1])
 
 
+class CheckKoreanPathTest(RepoCase):
+    def test_suggested_path_is_readable(self):  # git ls-files는 기본 설정에서 한글을 8진수로 적는다
+        self.write("src/하위/나.ts", "x\n"); self.concepts(self.base)
+        self.write("CONCEPTS.md", "\n근거 `하위/나.ts:1`\n", "a"); self.commit("map")
+        out = subprocess.run(["bash", os.path.join(os.path.dirname(FRESH), "check.sh"), os.path.join(self.root, "CONCEPTS.md")],
+                             capture_output=True, text=True, env=dict(os.environ, BATON_LANG="ko")).stdout
+        self.assertIn("경로 누락: `하위/나.ts` → 루트 상대로는 `src/하위/나.ts`", out)
+
+
 class CheckEnglishTest(RepoCase):
     """check.sh·lib.sh의 영어 메시지."""
 
@@ -672,6 +681,14 @@ class CheckEnglishTest(RepoCase):
                      "Total findings: 11"):
             with self.subTest(want=want):
                 self.assertIn(want + "\n", out)
+
+    def test_evidence_paths_with_brackets_are_checked(self):  # 12-23: 세지 않고 "지적 없음"이라 했다
+        self.write("app/[id]/page.tsx", "p\n"); self.commit("files")
+        self.write("CONCEPTS.md", "## 1. a\n- **Meta**: status=agrees · checked=unknown · files=`src/a.ts` · neighbors=none\n"
+                                  "Evidence `app/[id]/page.tsx:1` `@x/gone.ts:4` `~/.claude/a.json:12` `python3 no.py:3` `<path>.py:3`\n")
+        self.commit("map")
+        rc, out, _ = self.run_check()
+        self.assertIn("    Broken reference: `@x/gone.ts` — no file with that name in the repo\n    → 1 of 2 evidence paths", out)
 
     def test_korean_and_english_status_words_are_both_closed(self):
         lines = "".join(f"## {i}. c{i}\n- **Meta**: status={s} · checked=unknown · files=`src/a.ts` · neighbors=none\n"

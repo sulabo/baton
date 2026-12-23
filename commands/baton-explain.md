@@ -17,7 +17,7 @@ BATON_PROMPT
   "could not count". MACHINE means the message came from another session or a task notification, so concepts and the
   task type were deliberately not counted. Do not add an interpretation.
 - What actually goes in today is the handoff and the concept index (a concept section only with
-  `BATON_CONCEPT_INJECT=on`). The rest is observation — step 1 of the North Star roadmap.
+  `BATON_CONCEPT_INJECT=on`). The rest is observation only.
 - The `concept index` line (`개념 색인` in Korean output) shows whether the index would go in, and its size (characters
   and concepts), if this prompt were the session's first human prompt. This command does not look at the session's
   memory, so in a session that already has the index, it does not actually go in.

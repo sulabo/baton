@@ -260,6 +260,27 @@ class HandoffCheckHookTest(unittest.TestCase):
         self.assertIsNone(self.stop())  # 자동 쓰기를 했으면 같은 세션에 제안도 없다
         self.assertIn("reason", self.auto(sid="s2"))
 
+    def test_opened_in_a_subfolder_uses_the_handoff_at_the_git_top(self):
+        # 12-23: 하위 폴더에서 열면 최상위에 있는 팀 인계서를 못 보고 "HANDOFF.md가 없으니 새로 쓰라"고 했다
+        subprocess.run(["git", "init", "-q", self.root], check=True)
+        pkg = os.path.join(self.root, "pkg")
+        os.makedirs(pkg)
+        env = {"CLAUDE_PROJECT_DIR": pkg, "BATON_HANDOFF_AUTO": "on"}
+        self.write([edit("/r/a.py"), edit("/r/b.py"), edit("/r/c.py")])
+        self.handoff("# Our team handoff\n\nfree notes\n")
+        self.assertIn("파일을 3개 고쳤는데", self.stop(extra_env=env))  # 남의 형식 — 제안만
+        top = self.handoff(GOOD)
+        self.assertIn(f"대로 {os.path.realpath(top)}를 쓰거나 갱신한다", self.auto(sid="s2", extra_env=env)["reason"])  # 어느 파일인지 경로로
+        with open(os.path.join(pkg, "HANDOFF.md"), "w", encoding="utf-8") as f:  # 하위 폴더에 따로 두면 그 파일
+            f.write(GOOD)
+        self.assertIn("/pkg/HANDOFF.md를 쓰거나 갱신한다", self.auto(sid="s3", extra_env=env)["reason"])
+        os.remove(os.path.join(pkg, "HANDOFF.md"))
+        # Bash 빠른 길도 같은 파일을 본다 — 인계서를 말하지 않은 명령 뒤에 최상위 파일을 기억한다
+        self.assertIsNone(self.run_hook({"hook_event_name": "PostToolUse", "tool_name": "Bash", "session_id": "s4", "cwd": pkg,
+                                         "tool_input": {"command": "git pull"}}, extra_env=env))
+        with mock.patch.dict(os.environ, {"XDG_CACHE_HOME": os.path.join(self.root, "cache")}):
+            self.assertIn("sha", load_hook().seen("s4", top))
+
     def stop_quietly(self, sid, **env):
         """파일 3개를 고친 대화 sid의 Stop — 막지도 알리지도 않아야 한다(아무것도 내지 않는다)."""
         self.assertIsNone(self.run_hook({"hook_event_name": "Stop", "transcript_path": self.transcript, "session_id": sid,
@@ -480,6 +501,20 @@ class HandoffCheckHookTest(unittest.TestCase):
         return self.run_hook({"hook_event_name": "PostToolUse", "tool_name": "Write", "session_id": sid,
                               "tool_input": {"file_path": path}, "cwd": self.root})
 
+    def test_a_newly_dropped_line_is_told_even_when_the_warning_reads_the_same(self):
+        # 리뷰 12-23: 경고에는 빠진 줄이 8개까지만 적혀, 그 뒤의 줄이 바뀌면 글이 같다 — 새로 지운 줄을 "앞서 알린 경고는 그대로"라고 했다
+        from test_handoff_check import git_repo
+        lines = [f"- 접근{i:02d}번{chr(0xAC00 + 28 * i)}{chr(0xAC00 + 28 * i)} 시도 / 이유{i:02d} / 대안{i:02d}\n" for i in range(20)]
+        text = lambda kept, extra="": GOOD.replace("검사기\n", f"검사기{extra}\n", 1).replace("\n## 검증 증거", "".join(kept) + "\n## 검증 증거", 1)
+        self.handoff(text(lines))
+        g = git_repo(self.root); g("add", "HANDOFF.md"); g("commit", "-qm", "h")
+        save = lambda t: self.post(self.handoff(t), tool="Edit")["hookSpecificOutput"]["additionalContext"]
+        first = save(text(lines[12:]))
+        self.assertIn("외 4개", first)
+        self.assertNotIn("줄 12개", save(text(lines[12:], " 하나 더")))  # 상관없는 줄을 고친 저장 — 되풀이하지 않는다
+        self.assertEqual(save(text([lines[11]] + lines[12:19])), first)  # 12번째는 되살리고 마지막 줄을 새로 지웠다
+        self.assertNotIn("줄 12개", save(text([lines[11]] + lines[12:19], " 하나 더")))
+
     def test_lines_a_person_removed_are_not_asked_back(self):
         # 1.0.4: 사람이 편집기로 지운 줄은 다음 AI 저장의 빠진 줄 경고에 나오지 않는다 — AI가 지운 줄은 그대로 나온다
         from test_handoff_check import DropCheckTest, git_repo
@@ -562,7 +597,7 @@ class HandoffCheckHookTest(unittest.TestCase):
         self.assertIn("rtk가 감싼 diff", self.post(p)["hookSpecificOutput"]["additionalContext"])
         self.handoff(ai.replace("설치 스크립트 고치기", "설치 스크립트를 고치기"))  # 사람: 다른 절의 오타만
         self.assertIn("바깥에서 고쳐졌다", self.inject("이어서"))
-        self.assertIn("rtk가 감싼 diff", self.post(p)["hookSpecificOutput"]["additionalContext"])
+        self.assertIn("앞서 알린 경고 1개는 그대로다", self.post(p)["hookSpecificOutput"]["additionalContext"])  # 경고는 그대로 서 있다
 
     def committed_old(self):
         from test_handoff_check import DropCheckTest, git_repo
@@ -844,6 +879,11 @@ class HandoffCheckHookTest(unittest.TestCase):
     def test_threshold_and_switch(self):
         self.write([edit("/r/a.py")])
         self.assertIsNotNone(self.stop(extra_env={"BATON_HANDOFF_NUDGE_FILES": "1"}))
+        for v in ("0", "-1", "1_0", "x", ""):  # 진단이 "쓰이지 않는다"고 하는 값이면 기본 3 (12-23: 0이 1로 쓰였다)
+            self.write([edit("/r/a.py"), edit("/r/b.py")])
+            self.assertIsNone(self.stop(sid="s2", extra_env={"BATON_HANDOFF_NUDGE_FILES": v}), v[:5])
+            self.write([edit("/r/a.py"), edit("/r/b.py"), edit("/r/c.py")])
+            self.assertIsNotNone(self.stop(sid="t" + str(len(v)) + v[:1].strip("-"), extra_env={"BATON_HANDOFF_NUDGE_FILES": v}), v[:5])
         self.write([edit("/r/a.py"), edit("/r/b.py"), edit("/r/c.py")])
         self.assertIsNone(self.stop(sid="s3", extra_env={"BATON_HANDOFF_NUDGE": "off"}))
 
@@ -936,6 +976,16 @@ class BashHandoffCheckTest(unittest.TestCase):
         payload.update({"tool_use_id": tool_use_id} if tool_use_id else {}, **({"agent_id": agent_id} if agent_id else {}))
         return self.run_hook(payload, **kw)
 
+    def bash_outside_temp(self, command, tool_use_id=None, extra_env=None):
+        """bash()와 같되 프로세스 안에서, 임시 폴더를 임시 폴더로 보지 않고 — 테스트의 "다른 저장소"도 임시 폴더에 있어서다."""
+        import contextlib, io
+        hook, out = load_hook(), io.StringIO()
+        with mock.patch.dict(os.environ, self.hook_env(extra_env), clear=True), contextlib.redirect_stdout(out), \
+                mock.patch.object(hook, "scratch", lambda path: False, create=True):
+            hook.main({"hook_event_name": "PostToolUse", "tool_name": "Bash", "session_id": "s1", "cwd": self.root,
+                       "tool_input": {"command": command}, "transcript_path": self.transcript, "tool_use_id": tool_use_id})
+        return json.loads(out.getvalue()) if out.getvalue() else None
+
     def at(self, path, t):
         os.utime(path, (t, t))
         return path
@@ -1008,6 +1058,136 @@ class BashHandoffCheckTest(unittest.TestCase):
         self.assertTrue(self.bash(tool_use_id="toolu_during")["reason"].startswith(BASH_HEAD))
         self.assertIsNotNone(self.bash_ts())
 
+    def test_handoff_of_another_repo_named_in_the_command_is_checked_too(self):
+        # 12-23 기록: 한 저장소에서 일하던 AI가 `cd ~/other && python3 …`로 옆 저장소의 상한을 넘긴 인계서가 검사 없이 8번 잘려 들어갔다
+        self.session(1000)
+        self.at(self.handoff(GOOD), 500)
+        with tempfile.TemporaryDirectory() as other:
+            p = os.path.join(other, "HANDOFF.md")
+            def put(text, t):
+                with open(p, "w", encoding="utf-8") as f:
+                    f.write(text)
+                self.at(p, t)
+            forms = (f"cd {other} && python3 - <<'EOF'\nopen('HANDOFF.md','w').write(s)\nEOF", f'cd "{other}"\npython3 h.py HANDOFF.md',
+                     f"python3 -c 'open(\"{p}\",\"w\")'", f"python3 gen.py > '{p}'", "cd $HOME/ops; python3 h.py HANDOFF.md")
+            home = os.path.join(self.root, "home")
+            os.makedirs(home)
+            os.symlink(other, os.path.join(home, "ops"))
+            for i, cmd in enumerate(forms):
+                with self.subTest(cmd=cmd):
+                    put(f"# Session Handoff\n- {i}\n", 2000 + 10 * i)
+                    self.call(f"toolu_o{i}", 2000 + 10 * i - 5)
+                    out = self.bash_outside_temp(cmd, f"toolu_o{i}", {"HOME": home})
+                    self.assertEqual(set(out), {"hookSpecificOutput"})  # 막지 않는다 — 거기서 다른 창이 일하고 있을 수 있다(리뷰 12-23)
+                    self.assertRegex(out["hookSpecificOutput"]["additionalContext"],
+                                     r"^\[baton\] 이 Bash 호출 뒤 /\S+/HANDOFF\.md가 바뀌어 있었다\. 인계서 검사 문제가 있다.*\n- 필수 절 없음")
+            put(GOOD.replace("- 목표: 검사기", "- 목표: 검사기\n" + "- 긴 줄 채우기 항목이다 " * 900), 2900)  # 12-23에 조용했던 그 경우 — 상한 초과
+            self.call("toolu_big", 2895)
+            self.assertIn("상한 8,700자를 넘는다", self.bash_outside_temp(forms[0], "toolu_big")["hookSpecificOutput"]["additionalContext"])
+            n = len(self.events())
+            # 이 호출이 바꾼 것이 아니면 조용하다: 호출 전에 바뀐 것, 읽기만 한 것, 말하지 않은 것, 없는 파일, 호출 시작을 모를 때(Codex)
+            put("# Session Handoff\n- 그 저장소의 다른 대화가 고침\n", 3000)
+            self.call("toolu_late", 3005)
+            self.assertIsNone(self.bash_outside_temp(f"cd {other} && git add HANDOFF.md && git commit -m h", "toolu_late"))
+            for i, cmd in enumerate((f"cat {p}", f"cd {other} && wc -l HANDOFF.md | head -3; git diff HANDOFF.md 2>/dev/null",
+                                     f"cd {other} && git pull", f"cat {other}/no/HANDOFF.md $X/HANDOFF.md 'HANDOFF.md",
+                                     f"cp {p} /tmp/ref-copy.md")):
+                with self.subTest(cmd=cmd):
+                    put(f"# Session Handoff\n- 읽는 사이 {i}\n", 4000 + i)
+                    self.assertIsNone(self.bash_outside_temp(cmd))
+            self.assertEqual(len(self.events()), n)
+            # 이 대화의 기억은 그대로다: 이 저장소의 인계서를 쓴 것도, 이번 턴에 크기로 막은 것도 아니다
+            self.assertIsNone(self.bash_ts())
+            with mock.patch.dict(os.environ, {"XDG_CACHE_HOME": os.path.join(self.root, "cache")}):
+                hook = load_hook()
+                self.assertFalse(os.path.exists(hook.blocked_file("s1")))
+                self.assertIsNone(hook.write_ts("s1", other, ".bash_ts"))
+                # 다른 저장소의 판은 거기서 일하는 사람이 고쳤을 수 있다 — AI 판으로 남기지 않는다(lib/person.py)
+                self.assertEqual(hook.person._load(hook.person._file(p, ".ai.json")), {})
+
+    def test_a_handoff_made_in_a_temp_folder_is_not_checked(self):
+        # 리뷰 12-23: 검사기를 시험하려고 임시 폴더에 만든 인계서에 "고친 뒤 다시 저장한다"고 막았다
+        self.session(1000)
+        self.at(self.handoff(GOOD), 500)
+        with tempfile.TemporaryDirectory() as other:
+            with open(os.path.join(other, "HANDOFF.md"), "w", encoding="utf-8") as f:
+                f.write("# Session Handoff\n")
+            self.call("toolu_t", 2000)
+            self.assertIsNone(self.bash(f"cd {other} && python3 h.py HANDOFF.md", tool_use_id="toolu_t"))
+        self.assertEqual(self.events(), [])
+
+    def test_a_path_the_system_cannot_read_only_drops_that_path(self):
+        # 리뷰 12-23: 명령 어딘가의 이상한 경로 하나에 자기 인계서 검사까지 조용히 빠졌다
+        self.session(1000)
+        for i, odd in enumerate(("/x\ud800y/HANDOFF.md", "/x\0y/HANDOFF.md")):
+            with self.subTest(odd=odd):
+                self.at(self.handoff(f"# Session Handoff\n- {i}\n"), 2000 + i)
+                self.assertEqual(self.bash(f"python3 fix.py HANDOFF.md # see {odd}")["decision"], "block")
+
+    def test_a_command_that_may_write_is_not_called_reading(self):
+        hook = load_hook()
+        for cmd in ("cat HANDOFF.md", "git diff HANDOFF.md", "sed -n '1,5p' HANDOFF.md", "sed -n 3p HANDOFF.md 2>&1 | head -5", "grep -c 'a|b' HANDOFF.md || true",
+                    "cd x && git log --oneline --pretty=%h -- HANDOFF.md; echo ---", "find . -name HANDOFF.md 2>/dev/null", 'rtk proxy cat "HANDOFF.md"'):
+            with self.subTest(cmd=cmd):
+                self.assertTrue(hook.reads_only(cmd))
+        for cmd in ("awk -i inplace '{gsub(/a/,\"b\")}1' HANDOFF.md", "awk '{print > \"HANDOFF.md\"}' x", "cat HANDOFF.md & python3 fix.py HANDOFF.md",
+                    "find-and-fix.sh HANDOFF.md", "sed -e 's/a/b/w HANDOFF.md' src.md", "sed -i '' 's/a/b/' HANDOFF.md", "sed -n '1,5p' -i HANDOFF.md", "git diff --output=HANDOFF.md",
+                    "ls $(python3 gen.py --write HANDOFF.md)", 'echo "$(python3 gen.py HANDOFF.md)"', "git log `python3 gen.py HANDOFF.md`",
+                    "cat <(python3 gen.py HANDOFF.md)", "cat <<EOF\nHANDOFF.md\nEOF", "find . -name HANDOFF.md -execdir python3 fix.py {} +",
+                    "cat a # don't\npython3 fix.py HANDOFF.md # won't", "echo \\' ; python3 fix.py HANDOFF.md \\'", "cat x > HANDOFF.md",
+                    "cat HANDOFF.md " + "x" * hook.CMD_SCAN, ""):
+            with self.subTest(cmd=cmd[:60]):
+                self.assertFalse(hook.reads_only(cmd))
+
+    def test_long_command_of_unpaired_quotes_stays_far_from_the_time_limit(self):
+        # 리뷰 12-23: `\"` 3만 개(90KB)에 26초 — 훅 시한 10초에 죽으면 비밀값 막기도 사라진다
+        self.session(1000)
+        self.at(self.handoff("# Session Handoff\n"), 2000)
+        t = time.monotonic()
+        self.assertEqual(self.bash("cat HANDOFF.md " + '\\" ' * 30000)["decision"], "block")
+        self.assertLess(time.monotonic() - t, 3)
+
+    def test_reading_the_handoff_never_says_it_changed(self):
+        # 12-23 기록: `cat`·`wc`·`grep`만 한 호출이 9분 전 다른 창이 고친 것을 자기 탓으로 들었다(호출 줄이 기록에 아직 없던 때)
+        self.session(1000)
+        for i, cmd in enumerate(("cat HANDOFF.md", "wc -l HANDOFF.md", "grep -n x HANDOFF.md | head", "git log --oneline -- HANDOFF.md")):
+            with self.subTest(cmd=cmd):
+                self.at(self.handoff(f"# Session Handoff\n- {i}\n"), 2000 + i)
+                self.assertIsNone(self.bash(cmd))
+        for i, cmd in enumerate(("sed -Ei 's/a/b/' HANDOFF.md", "cat x >> HANDOFF.md")):  # 읽기 명령으로 시작해도 쓰는 것은 검사한다
+            with self.subTest(cmd=cmd):
+                self.at(self.handoff(f"# Session Handoff\n- 쓰기 {i}\n"), 3000 + i)
+                self.assertEqual(self.bash(cmd)["decision"], "block")
+
+    def test_same_warning_is_said_once_until_it_changes_or_the_context_is_compacted(self):
+        # 12-23 기록: 상관없는 줄을 고칠 때마다 같은 경고가 되풀이됐다(108번 중 69번, 한 대화에서 26번)
+        self.session()
+        bad = lambda extra="": GOOD.replace("- 없음\n", "- 표시 없는 주장\n", 1) + extra
+        def save(text, **payload):
+            out = self.run_hook(dict({"hook_event_name": "PostToolUse", "tool_name": "Edit", "session_id": "s1", "cwd": self.root,
+                                      "tool_input": {"file_path": self.handoff(text)}, "transcript_path": self.transcript}, **payload))
+            return out.get("reason") or out["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("[?]", save(bad()))
+        again = save(bad("- 줄 1\n"))
+        # 알린 경고가 남아 있으면 "통과"라고 하지 않는다(리뷰 12-23)
+        self.assertRegex(again, r"^\[baton\] HANDOFF\.md 검사 결과 새 문제 없음\([^\n]*\)\.\n\[baton\] 앞서 알린 경고 1개는 그대로다\.$")
+        self.assertEqual([(e["warnings"], e.get("repeated")) for e in self.events()], [(1, None), (1, 1)])
+        self.assertIn("[?]", save(bad("- 줄 1\n"), agent_id="a1"))  # 서브에이전트는 본 대화가 들은 말을 모른다
+        self.assertIn("[?]", save(bad("- 줄 1\n"), session_id="s2"))
+        blocked = save(bad("- path /Users/someone/x\n"))  # 막는 문제는 늘 말한다
+        self.assertIn("홈 절대경로", blocked)
+        self.assertTrue(blocked.endswith("[baton] 앞서 알린 경고 1개는 그대로다."), blocked)
+        self.assertIn("홈 절대경로", save(bad("- path /Users/someone/x\n")))
+        self.assertNotIn("앞서 알린", save(GOOD))  # 고쳤다가
+        self.assertIn("[?]", save(bad()))  # 다시 생기면 다시 말한다
+        with open(self.transcript, "a", encoding="utf-8") as f:
+            f.write('{"type":"system","subtype":"compact_boundary"}\n')
+        self.assertIn("[?]", save(bad("- 줄 2\n")))  # 압축으로 앞서 들은 말이 요약에 묻혔다
+        self.assertNotIn("[?]", save(bad("- 줄 3\n")))
+        en = self.post(self.handoff(bad("- 줄 4\n")), extra_env={"BATON_LANG": "en"})["hookSpecificOutput"]["additionalContext"]
+        en = self.post(self.handoff(bad("- 줄 5\n")), extra_env={"BATON_LANG": "en"})["hookSpecificOutput"]["additionalContext"]
+        self.assertRegex(en, r"^\[baton\] HANDOFF\.md check found nothing new \([^\n]*\)\.\n\[baton\] 1 warning from an earlier check still applies\.$")
+
     def test_call_inside_a_subagent_is_timed_from_the_subagent_record(self):
         # 1.0.3: 서브에이전트 안의 Bash는 호출 줄이 메인 기록에 없다(실제 실행 11-26: 입력에 agent_id, transcript_path는 메인 기록,
         # 호출 줄은 <메인>/subagents/agent-<agent_id>.jsonl) — 거기서 이 호출의 시작을 찾는다
@@ -1046,6 +1226,8 @@ class BashHandoffCheckTest(unittest.TestCase):
         keep = lambda es: [e for e in es if not any(x in h["command"] for h in e["hooks"] for x in claude_only)]
         self.assertEqual(claude.pop("modules"), ["./next-chat.ts"])  # 화면 모듈은 Claude Code만 안다
         want = dict(claude, hooks={k: keep(v) for k, v in claude["hooks"].items() if k in codex_events and keep(v)})
+        # 훅 출력 상한은 Codex만의 항목이다(이슈 #109 — 안 적으면 2,500토큰에서 자른다). 값은 HookOutputBudgetTest가 본다
+        self.assertEqual(codex["hooks"]["UserPromptSubmit"][0]["hooks"][0].pop("additionalContextLimit"), 9600)
         self.assertEqual(codex, want)
         self.assertTrue(any("scout-hint.py" in h["command"] for e in claude["hooks"]["PostToolUse"] for h in e["hooks"]))
         self.assertIn("PostToolUseFailure", claude["hooks"])
@@ -1305,6 +1487,15 @@ class StopSeesBashHandoffTest(unittest.TestCase):
         self.mark(135, sid="other")  # 다른 대화가 Bash로 쓴 것도 이 대화의 인계서 쓰기가 아니다
         self.assertIn("파일 3개를 고쳤다", self.stop("s2")["reason"])
 
+    def test_a_subagent_that_saved_the_handoff_counts_as_a_write(self):
+        # 12-23 기록: 서브에이전트가 편집 도구로 인계서를 저장한 직후의 Stop이 "인계서부터 고쳐라"를 또 남겼다(76번 중 2번)
+        r, now = self.root, time.time()
+        self.turn(edit(f"{r}/a.py"), edit(f"{r}/b.py"), edit(f"{r}/c.py"), tool("Agent", subagent_type="fork"), base=now - 100)
+        self.run_hook({"hook_event_name": "PostToolUse", "tool_name": "Edit", "session_id": "s1", "agent_id": "a1", "cwd": r,
+                       "tool_input": {"file_path": self.handoff(GOOD)}})
+        self.assertIsNone(self.stop())
+        self.assertIn("파일 3개를 고쳤다", self.stop("s2")["reason"])  # 저장하지 않은 대화에는 그대로 묻는다
+
     def test_work_after_the_bash_write_still_counts(self):
         r = self.root
         self.turn(edit(f"{r}/a.py"), edit(f"{r}/b.py"), tool("Bash", command=PY_WRITE), edit(f"{r}/c.py"), ctx=260000)
@@ -1338,7 +1529,9 @@ class BashWritesTest(unittest.TestCase):
             "rtk proxy git mv a b": (True, False), "echo x | tee -a log.txt": (True, False),
             "cat <<A <<B\nbody a > x\nA\nbody b > y\nB\necho z > real.txt": (True, False),
             "python3 x.py 2> err.log": (False, False), 'python3 x.py > "$TMPDIR/o.txt"': (False, False),
-            "python3 x.py > ${TMPDIR}/o.txt": (False, False), "python3 x.py > /tmp/o.txt": (False, False),
+            "python3 x.py > ${TMPDIR}/o.txt": (False, False),
+            'make test > "${TMPDIR:-/tmp}/baton-relay-check.log" 2>&1': (False, False),  # 릴레이 스킬의 검사 명령(12-23)
+            "make test > ${TMPDIR:-/tmp}/x.log": (False, False), 'echo x > "a:b.txt"': (True, False), "python3 x.py > /tmp/o.txt": (False, False),
             "cat tee.txt; echo cp mv": (False, False), "(( a > 3 )) && echo ok": (False, False), "[[ $a > b ]] && echo ok": (False, False),
             "awk '$1>3' f.txt": (False, False), "python3 - <<'EOF'\nprint(1 > 2)\nEOF": (False, False), "ls 2>&1 | head": (False, False),
             "sed -n '1,5p' f": (False, False), "cat HANDOFF.md": (False, False), "cat <<<'here > x'": (False, False),

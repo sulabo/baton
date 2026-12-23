@@ -67,6 +67,8 @@ class ScoutHintTest(Base):
         self.assertEqual(self.run_hook(), "")
         self.assertIn("8번", self.run_hook(env={"BATON_SCOUT_TOKENS": "100000"}))
         self.assertIn("8번", self.run_hook(sid="s2", env={"BATON_SCOUT_TOKENS": "100000", "BATON_SCOUT_STREAK": "7"}))
+        for v in ("100_000", "+100000", "999", "x", ""):  # 진단이 "쓰이지 않는다"고 하는 값이면 기본 20만
+            self.assertEqual(self.run_hook(sid="s4", env={"BATON_SCOUT_TOKENS": v}), "", v)
         self.assertEqual(self.run_hook(sid="s3", env={"BATON_SCOUT_TOKENS": "100000", "BATON_SCOUT_STREAK": "8"}), "")
 
     def test_once_per_streak_again_after_a_break_and_at_most_three(self):
@@ -171,6 +173,25 @@ class StreakTest(unittest.TestCase):
         self.assertEqual(explore.streak(rows + [("e", 5, [])]), (0, "e", 5))  # 도구 없는 답도 끊는다
         self.assertEqual(explore.streak(rows[1:]), (3, None, 4))  # 끊는 호출이 꼬리 밖 — 시작을 모른다
         self.assertEqual(explore.streak([]), (0, None, 0))
+
+
+class QuotedTest(unittest.TestCase):
+    """따옴표 묶음 찾기(explore.QUOTED) — 정규식과 같은 답, 길이에 비례하는 시간. 정규식만 쓰면 `\\"` 3만 개에 26초였다(리뷰 12-23)."""
+
+    def test_same_answer_as_the_pattern(self):
+        import itertools
+        up = lambda m: m.group(0).upper()
+        for n in range(8):
+            for parts in itertools.product(("'", '"', "\\", "a", "\n"), repeat=n):
+                s = "".join(parts)
+                self.assertEqual([m.span() for m in explore.QUOTED.finditer(s)], [m.span() for m in explore.QUOTED.PAT.finditer(s)], repr(s))
+                self.assertEqual(explore.QUOTED.sub(up, s), explore.QUOTED.PAT.sub(up, s), repr(s))
+
+    def test_unpaired_quotes_are_fast(self):
+        import time
+        t = time.monotonic()
+        self.assertTrue(explore.is_explore("Bash", {"command": "cat a " + '\\"' * 100_000}))
+        self.assertLess(time.monotonic() - t, 1.0)
 
 
 if __name__ == "__main__":

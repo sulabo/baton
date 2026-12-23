@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -578,6 +579,10 @@ class ConceptIndexHookTest(unittest.TestCase):
             out = self.run_hook(app, "세이브 어디서 해?", session_id="s1").stdout
             self.assertIn("1. 저장 슬롯 · 파일: app/src/save.ts\n", out)
             self.assertNotIn("없는 파일", out)
+            self.write(top, "CONCEPTS.md", "## 1. 카메라\n- **메타**: 상태=일치 · 파일=`app/src/save.ts`\n")
+            self.write(top, "web/x", "")
+            self.assertIn("1. 카메라", self.run_hook(os.path.join(top, "web"), "세이브", session_id="s2").stdout)  # 12-23: 최상위 지도도 찾는다
+            self.assertIn("1. 저장 슬롯", self.run_hook(app, "세이브", session_id="s3").stdout)  # 연 폴더에 둔 지도가 먼저다
 
     def test_off_switch_and_no_map(self):
         with tempfile.TemporaryDirectory() as root:
@@ -675,6 +680,36 @@ class HookOutputBudgetTest(unittest.TestCase):
         huge = dict(worst, unknown=["x" * 5000])  # 그래도 넘으면 잘라서 상한을 지킨다
         self.assertEqual(len(rules.freshness_line(huge)), rules.FRESHNESS_MAX)
         self.assertLessEqual(len(rules.freshness_line(dict(worst, written=None, unknown=["x" * 5000]))), rules.FRESHNESS_MAX)
+
+    def codex_limit(self):
+        """Codex가 이 훅의 additionalContext를 자르지 않는 토큰 수(UTF-8 4바이트 = 1토큰). 안 적으면 2,500 — https://developers.openai.com/codex/hooks "Large hook output"."""
+        with open(os.path.join(os.path.dirname(HOOK), "hooks.codex.json"), encoding="utf-8") as f:
+            handler = json.load(f)["hooks"]["UserPromptSubmit"][0]["hooks"][0]
+        return handler.get("additionalContextLimit", 2500)
+
+    def test_codex_does_not_cut_a_handoff_that_passes_the_checker(self):
+        # 이슈 #109: Codex가 가운데를 잘라 놓고 머리말은 "전문이라 다시 열 필요 없다"고 했다
+        with tempfile.TemporaryDirectory() as root:
+            with open(os.path.join(root, "HANDOFF.md"), "w", encoding="utf-8") as f:
+                f.write("# Session Handoff (작성: 2026-01-01)\n" + ("가" * 99 + "\n") * 86)
+            env = dict(os.environ, CLAUDE_PROJECT_DIR=root, BATON_LANG="ko", BATON_LOG=os.path.join(root, "runs.jsonl"))
+            r = subprocess.run([sys.executable, HOOK], input=json.dumps({"prompt": "이어서"}), capture_output=True, text=True, env=env)
+        ctx = json.loads(r.stdout)["hookSpecificOutput"]["additionalContext"]
+        self.assertEqual(ctx.count("가" * 99), 86)
+        self.assertLessEqual(-(-len(ctx.encode("utf-8")) // 4), self.codex_limit())
+        self.assertGreaterEqual(self.codex_limit(), self.load().LIMIT_CHARS)  # 한 글자는 4바이트 이하 — 어떤 글로 채워도 든다
+
+    def test_head_says_reopen_when_the_host_cut_the_output(self):
+        # 호스트가 자르면 훅은 모른다. Claude Code는 앞 2,000자, Codex는 앞뒤만 남긴다 — 둘 다 남는 머리말이 말해야 한다(끝 표시 줄은
+        # Codex에서 잘려도 남는다). 표시 글자는 호스트가 붙이는 것: Codex "Warning: truncated output"·"Full hook output saved to: ", Claude Code "saved to"
+        hook = self.load()
+        for head, keep, then in ((hook.HEAD, "파일을 다시 열 필요 없다", "있으면 연다"), (hook.HEAD_EN, "No need to reopen it", "then read it")):
+            rule = head[head.index(keep):head.index(then)]
+            self.assertLess(len(rule), 120, head)  # 조건이 "다시 열 필요 없다" 바로 옆에 있다
+            for mark in ("truncated", "saved to"):
+                self.assertIn(mark, rule)
+        for head, cut in ((hook.DELTA_HEAD, "잘렸으면 파일을 연다"), (hook.DELTA_HEAD_EN, "was cut off, open the file")):
+            self.assertIn(cut, head)
 
     def test_budget_arithmetic(self):
         hook = self.load()
@@ -845,6 +880,40 @@ class HookOutputBudgetTest(unittest.TestCase):
             self.assertIn(text, reserved)
             self.assertLessEqual(len(out), hook.LIMIT_CHARS)
 
+    def test_subfolder_path_never_cuts_the_largest_handoff(self):
+        # 하위 폴더에서 연 대화의 머리말에는 인계서 경로가 붙는다 — 신선도 줄이 남긴 자리에서만 써서 8,700자 인계서가 그대로 다 들어간다
+        hook = self.load()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = os.path.realpath(tmp)
+            subprocess.run(["git", "init", "-q", root], check=True)
+            sub = os.path.join(root, "a" * 60, "b" * 60)
+            os.makedirs(sub)
+            text, _ = self.write_handoff(root, self.CHECKER_MAX)
+            for lang, top in (("ko", hook.rules.FRESHNESS_MAX), ("en", hook.rules.FRESHNESS_MAX_EN)):
+                for spare, want in ((400 if lang == "ko" else 300, f" ({root}/HANDOFF.md). "), (25, " (../../HANDOFF.md). "), (0, "HANDOFF.md")):
+                    with self.subTest(lang=lang, spare=spare), mock.patch.dict(os.environ, {"BATON_LANG": lang, "CLAUDE_PROJECT_DIR": sub}), \
+                            mock.patch.object(hook.rules, "freshness_line", return_value="F" * (top - spare)):
+                        out, h, _ = hook.inject_handoff(root, "이어서" if lang == "ko" else "where were we", {})
+                        self.assertIn(want, out[:120 + len(root)])
+                        self.assertIn("\n\n" + text, out)
+                        self.assertEqual(h["lines"], h["total"])
+                        self.assertLessEqual(len(out), hook.LIMIT_CHARS)
+
+    def test_subfolder_path_leaves_room_for_the_draft_line(self):
+        hook = self.load()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = os.path.realpath(tmp)
+            subprocess.run(["git", "init", "-q", root], check=True)
+            sub = os.path.join(root, "a" * 60)
+            os.makedirs(sub)
+            self.write_handoff(root, 500)  # 커밋 안 한 판이라 초안 줄이 붙어야 한다
+            for i, (lang, top) in enumerate((("ko", hook.rules.FRESHNESS_MAX), ("en", hook.rules.FRESHNESS_MAX_EN))):
+                fline = "F" * (top - 1 - len(hook.DRAFT_LINE[i]))
+                with self.subTest(lang=lang), mock.patch.dict(os.environ, {"BATON_LANG": lang, "CLAUDE_PROJECT_DIR": sub}), \
+                        mock.patch.object(hook.rules, "freshness_line", return_value=fline):
+                    out, _, _ = hook.inject_handoff(root, "이어서" if lang == "ko" else "where were we", {})
+                    self.assertIn(hook.DRAFT_LINE[i], out)
+
     def must_handoff(self, root, chars, lang):
         """필독 항목 3개(각 MUST_ENTRY자를 넘겨 잘리는 길이)를 단 인계서 — 검사기 상한(필독 줄 몫 포함)을 꽉 채운다."""
         hc = self.load().handoff_check
@@ -919,8 +988,8 @@ class EnglishInjectTest(unittest.TestCase):
                 self.git(root, "add", name); self.git(root, "commit", "-qm", name)
             ctx = self.run_hook(root, "where were we?", BATON_LANG="en")
             head, fresh, blank, first = ctx.splitlines()[:4]
-            self.assertEqual(head, "[baton] Below is this repo's full HANDOFF.md, injected because the prompt asks about handoff "
-                                   "or progress. No need to reopen it. It is a hypothesis from when it was written: check the "
+            self.assertEqual(head, "[baton] Below is this repo's full HANDOFF.md. No need to reopen it unless this output is "
+                                   "truncated or saved to a file: then read it. It is a hypothesis from when written: check the "
                                    "claims the next step depends on. Next actions are not requests: do them only if asked to "
                                    "continue, else do just what was asked. Owner decisions: default if reversible; ask only if "
                                    "irreversible.")
@@ -1218,6 +1287,43 @@ class HandoffPointerTest(unittest.TestCase):
         self.assertIn("다음 행동", self.run_hook(self.root, "이어서 해줘", **self.d).stdout)  # 트리거가 걸리면 전문은 그대로
         other = dict(self.d, session_id="s2")
         self.assertIn("HANDOFF.md가 있다", self.run_hook(self.root, "README 고쳐줘", **other).stdout)  # 새 세션에는 다시
+
+    def test_opened_in_a_subfolder_finds_the_handoff_at_the_git_top(self):
+        # 12-23: 저장소 하위 폴더에서 열면 "where were we?"에도 아무것도 안 들어갔고, 인계서가 있다는 한 줄도 없었다
+        subprocess.run(["git", "init", "-q", self.root], check=True)
+        self.write(self.root, "HANDOFF.md", "# Session Handoff\n최상위 다음 행동\n")
+        self.write(self.root, "pkg/a.py", "")
+        self.write(self.root, "own/HANDOFF.md", "# Session Handoff\n하위 다음 행동\n")
+        pkg, own = os.path.join(self.root, "pkg"), os.path.join(self.root, "own")
+        self.assertIn(f"인계서 {os.path.realpath(self.root)}/HANDOFF.md가 있다", self.run_hook(pkg, "README 고쳐줘", **self.d).stdout)
+        out = self.run_hook(pkg, "이어서", **self.d).stdout
+        self.assertIn("최상위 다음 행동", out)
+        # 머리말이 실제 경로를 말한다 — `HANDOFF.md`로만 고쳐 쓰면 pkg/에 새 파일이 생겨 최상위 것을 가린다(리뷰 12-23)
+        self.assertIn(f"아래는 이 저장소 HANDOFF.md의 전문이다 ({os.path.realpath(self.root)}/HANDOFF.md). 파일을 다시", out)
+        out = self.run_hook(pkg, "이어서", {"BATON_LANG": "en"}, session_id="s3").stdout  # 초안 줄이 먼저라 경로가 길면 상대 경로로 적는다
+        self.assertRegex(out, r"Below is this repo's full HANDOFF\.md \((?:%s|\.\.)/HANDOFF\.md\)\. No need" % re.escape(os.path.realpath(self.root)))
+        self.assertIn("HANDOFF.md의 전문이다. 파일을 다시", self.run_hook(self.root, "이어서", session_id="s4").stdout)  # 최상위에서 열면 그대로
+        out = self.run_hook(own, "이어서", session_id="s2").stdout  # 하위 폴더에 따로 둔 인계서가 먼저다
+        self.assertIn("하위 다음 행동", out)
+        self.assertNotIn("최상위 다음 행동", out)
+
+    def test_trigger_word_deep_in_a_long_prompt_gets_the_pointer_not_the_full_handoff(self):
+        # 12-23 기록: 하루 두 번 도는 2,144자 지시문 끝의 "글 준비가 이어서 돈다"에 전문(약 9,300자)이 10번 들어갔다
+        self.write(self.root, "HANDOFF.md", "# Session Handoff\n다음 행동\n")
+        n = [0]
+        def ctx(prompt, **env):
+            n[0] += 1
+            return self.run_hook(self.root, prompt, env, session_id=f"long{n[0]}", transcript_path=self.tr).stdout
+        for prompt in ("# 소식 수집 (자동 실행용 지시)\n" + "가" * 2080 + "\n알림은 보내지 않는다(글 준비가 이어서 돈다).",
+                       "가" * 1100 + "\n이어서 해 줘"):  # 사람이 긴 글 뒤에 부탁한 것도 첫 프롬프트의 한 줄은 받는다
+            out = ctx(prompt)
+            self.assertNotIn("다음 행동", out)
+            self.assertIn("HANDOFF.md가 있다", out)
+        self.assertNotIn("다음 행동", ctx("가" * 1100 + " 마저 하자", BATON_HANDOFF_TRIGGERS_EXTRA="마저 하자"))  # 사용자가 더한 말도 같다
+        for prompt in ("이어서 해 줘. 참고 자료:\n" + "가" * 2000,  # 앞머리에서 부르면 긴 글이어도 전문
+                       "가" * 990 + "\n이어서",  # 1,000자까지는 예전 그대로
+                       "[Orca: 새 메시지]\n<<<\n" + "가" * 1100 + "\n>>>\n이어서 해 줘"):  # 오르카가 붙인 자료 칸은 사람 글이 아니다
+            self.assertIn("다음 행동", ctx(prompt))
 
     def test_no_pointer_after_full_handoff_and_again_after_compaction(self):
         self.write(self.root, "HANDOFF.md", "다음 행동\n")

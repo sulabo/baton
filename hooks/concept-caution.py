@@ -2,7 +2,7 @@
 # baton PostToolUse(Read): 상태가 착각을 부르는 개념(낡은 문서·중복 정본·미구현·미결 — lib/concepts.py CAUTION)의 파일을 열면
 # 그 개념을 한 줄로 알린다. 문서 설명을 그대로 믿고 헛길로 가는 것을 막는 자리다. 한 세션에 개념마다 한 번만.
 # 낡은 문서 개념은 코드가 아니라 낡은 그 문서를 열 때 알린다(lib/concepts.py cautions). 한 줄에는 무엇이 어긋났는지(요약표 '한 줄')와
-# 읽을 자리 — 노트 볼트가 있으면 그 개념 노트, 없으면 지도의 `파일:줄` — 를 적는다. 지도 전체(이 저장소는 100KB)를 열지 않게.
+# 확인한 날(그 뒤 바뀐 파일에는 안 맞을 수 있다 — git으로 견주지는 않는다), 읽을 자리 — 노트 볼트가 있으면 그 개념 노트, 없으면 지도의 `파일:줄` — 를 적는다. 지도 전체(이 저장소는 100KB)를 열지 않게.
 # 끄기: BATON_CONCEPT_CAUTION=off. fail-open — 어떤 오류든 아무 말 없이 끝난다(도구 호출은 이미 끝났다).
 # Codex에는 Read 도구가 없어 이 훅이 돌지 않는다 — 그쪽은 세션 첫 프롬프트의 개념 색인에 붙은 같은 표시만 본다.
 import json, os, sys, unicodedata
@@ -53,6 +53,8 @@ def main():
         s = "%s %s %s%s" % (word, c["num"], c["title"], c["mark"])
         if c["why"]:
             s += " — " + c["why"]
+        if c["checked"]:
+            s += " (%s 확인 기준)" % c["checked"] if ko else " (as of the %s check)" % c["checked"]
         loc = where.get(c["num"]) or ("%s:%d" % (rel, c["line"]) if c["line"] else rel)
         parts.append("%s [%s: %s]" % (s, ev, loc))
     line = "[baton] %s — %s" % (target, " / ".join(parts))

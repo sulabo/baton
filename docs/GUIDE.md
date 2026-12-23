@@ -32,7 +32,7 @@ When you finish a piece of work, ask the agent to "write a handoff". It writes `
 **What you see.** The first few lines the agent receives, from a demo repo where the handoff was written 11 days ago and 3 commits came after it:
 
 ```
-[baton] Below is this repo's full HANDOFF.md, injected because the prompt asks about handoff or progress. No need to reopen it. It is a hypothesis from when it was written: check the claims the next step depends on. Next actions are not requests: do them only if asked to continue, else do just what was asked. Owner decisions: default if reversible; ask only if irreversible.
+[baton] Below is this repo's full HANDOFF.md. No need to reopen it unless this output is truncated or saved to a file: then read it. It is a hypothesis from when written: check the claims the next step depends on. Next actions are not requests: do them only if asked to continue, else do just what was asked. Owner decisions: default if reversible; ask only if irreversible.
 [baton] This handoff is as of 2026-11-11 (11 days ago, date in its first line). 3 commits since then are not in it — start with `git log --oneline -3 -- .`. 11 days have passed — first check that the next step still holds.
 
 # Session Handoff (written: 2026-11-11)
@@ -42,7 +42,7 @@ When you finish a piece of work, ask the agent to "write a handoff". It writes `
 <summary>The same lines in Korean</summary>
 
 ```
-[baton] 아래는 이 저장소 HANDOFF.md의 전문이다(프롬프트가 인계·진행 상황을 가리켜 자동 주입). 파일을 다시 열 필요 없다. 인계서는 작성 시점의 가설이다 — 다음 행동이 기대는 주장 한두 개만 git·파일로 확인한다. 다음 행동은 요청이 아니다: 이어서 하라면 진행하고, 다른 일을 시키면 그 일만 한다. '소유자 확인'은 되돌릴 수 있으면 권장 기본값대로, 되돌릴 수 없는 것만 묻는다.
+[baton] 아래는 이 저장소 HANDOFF.md의 전문이다. 파일을 다시 열 필요 없다 — 잘림 표시(truncated·saved to)가 있으면 연다. 인계서는 작성 시점의 가설이다 — 다음 행동이 기대는 주장 한두 개만 git·파일로 확인한다. 다음 행동은 요청이 아니다: 이어서 하라면 진행하고, 다른 일을 시키면 그 일만 한다. '소유자 확인'은 되돌릴 수 있으면 권장 기본값대로, 되돌릴 수 없는 것만 묻는다.
 [baton] 이 인계서는 2026-11-11(11일 전, 첫 줄 작성일) 기준이다. 그 뒤 커밋 3개는 인계서에 없다 — `git log --oneline -3 -- .`부터 본다. 11일 지났다 — 다음 행동이 아직 유효한지부터 확인한다.
 
 # Session Handoff (작성: 2026-11-11)
@@ -204,7 +204,7 @@ Instruction files such as `AGENTS.md` or `DECISIONS.md` don't go in `files=`. Th
 
 The default thresholds come from the author's history. `/baton-setup` runs the same method on yours and proposes changes (on Codex, ask "set up baton" to call the skill). Nothing in baton's config changes until you pick. The one thing it writes without asking is the auto-compact window, below.
 
-- **What it reads**: Claude Code session logs opened at this repo's top level (`~/.claude/projects`), the git author, tracked files and untracked files that aren't ignored, the working-folder names in other projects' session logs (as candidates for project names), and `HANDOFF.md`, `DECISIONS.md`, `CONCEPTS.md`. Codex sessions aren't counted yet.
+- **What it reads**: Claude Code session logs opened at this repo's top level (`~/.claude/projects`, or `projects` under `CLAUDE_CONFIG_DIR` if set), the git author, tracked files and untracked files that aren't ignored, the working-folder names in other projects' session logs (as candidates for project names), and `HANDOFF.md`, `DECISIONS.md`, `CONCEPTS.md`. Codex sessions aren't counted yet.
 - **What it proposes**: the auto-write and nudge threshold (after how many edited files), extra trigger phrases, the output language (`BATON_LANG`, from the share of your past prompts that contain Korean), and a **private-words list** for the checker to block (your name, email, and other project names, only the ones you pick). With fewer than 10 sessions it recommends the defaults. It shows the context thresholds (250K and 450K tokens) and where they come from, but doesn't propose them from your history.
 - **What it writes**: only the values you pick, to `~/.config/baton/config.json` (under `XDG_CONFIG_HOME` if set), mode 600, with a per-repo section and a global section.
 - **The one thing written without asking**: if `autoCompactWindow` is not in Claude Code's user settings file (`~/.claude/settings.json`, or the one under `CLAUDE_CONFIG_DIR`), setup writes `1000000`. Since Claude Code 2.1.334, 1M-window models compact at about 367K tokens by default. With this value, compaction waits until the window is nearly full, so you decide when a conversation is cut. A value that is already there is kept. If the `CLAUDE_CODE_AUTO_COMPACT_WINDOW` environment variable or a per-model window saved with `/autocompact` is set, setup says that it takes precedence and leaves it alone. Right after writing, it tells you what it wrote and how to undo it: delete that one key. The longer a conversation, the more each call rereads, which is why baton saves a handoff at 250K and 450K tokens and suggests a new conversation. Whether this is cheaper or more accurate than automatic compaction has not been calculated. On a 200K-window model nothing changes.
@@ -219,7 +219,7 @@ The default thresholds come from the author's history. `/baton-setup` runs the s
 - **Where your limit goes**: add `--where` to see where the limit goes instead of the cost: the three things that filled the context most, what subagents used on top, and how often a file was read again. It also splits what every session carries from its first call by source (instruction files, the skill list, MCP, hook text, the system prompt and tool definitions) and says how much less those sessions would have read without that text (a calculation); what Claude Code itself puts in is listed apart. Calls that ran commands are split into command output, the commands the AI wrote, other text the AI wrote and text that came in between, with the commands that printed the most. What subagents carry from their first call is split by source too, with the kinds of subagent that used the most. It also shows how your limit is split between cache reads, cache writes and output, the share of output you never see on screen (thinking and the like), and how much limit each token written into a file used (a calculation). If you have run relay legs, it compares them with the main thread: how many times lighter the same work was on paper, an estimate that does not credit what the main thread already knows and assumes a model price ratio. It also counts what is on the lists of your five most recent sessions but was never called from the main thread in the window (skills by plugin, agent kinds, MCP servers) and the text that hooks put in again and again. When those pass a threshold it ends with a few things to try: turning off what you never call, trimming a hook that repeats itself, moving a correction you keep making into a lint rule, a test or a hook instead of another line in an instruction file, and asking Claude for a prompt audit and a harness audit. Those last lines are suggestions, not a calculation. The sizes of the sources are estimated from the character count of the recorded text. Whatever enters the context is read again on every later call, so each share counts those re-reads. It is an estimate from your own records, not a measurement. Use it with `--days N`; `--tokens` and `--min-calls` do not apply to this output.
 - **Assumptions it prints with the result**: API prices, not your bill (on Pro or Max this is not what you pay); Opus 5.5 list prices, the same for every model, with cache writes priced by the 5-minute/1-hour split the logs show and output tokens added to both sides; a second line gives the most it could be in theory (every cache write at the 5-minute price, output left out); each session counts only up to its first auto-compaction, and subagents, sessions opened in a temp folder (`/tmp` and the like) or under a `.data/` folder, `claude -p` and SDK runs, and Codex sessions are left out, so the spend is lower than what you really used; if switching would have cost more, it says so; each switch adds writing the handoff, starting the new session with a 4,000-token handoff and 3 calls to get going; after a switch the same work is done in the same order, so if the new session re-reads files the saving is smaller.
 - **On the author's last 30 days** (2026-11-29): 50 sessions, $459 at API prices; about 15% less on paper at the prices Claude Code is billed with output counted, up to about 25% in theory (every cache write billed at the 5-minute price, output left out). Recalculated on 2026-11-30 at the prices the tool now uses. These sessions are from before Claude Code 2.1.334, when 1M-token conversations auto-compacted near 970K. With the 2.1.334 default (auto-compact at about 367K), the same calculation comes out much smaller.
-- **What it reads and sends**: it reads `~/.claude/projects/*/*.jsonl` and sends or saves nothing.
+- **What it reads and sends**: it reads `~/.claude/projects/*/*.jsonl` (under `CLAUDE_CONFIG_DIR` if set) and sends or saves nothing.
 - **The last line**: after a result (not after an error or an empty count), one line says what to do next: how to install baton when you ran it from a clone, and the team-version interest issue (#52). No price.
 
 ### Handoff draft: the first page
@@ -272,11 +272,11 @@ Moving to a new conversation takes three steps: save a handoff, type `/clear`, a
 - **When it doesn't clear**: it never clears unless you picked it. Even then, it leaves the conversation alone if this conversation didn't update the handoff or the handoff failed its check, if you stopped the save, if you sent a new request meanwhile or have a draft in the prompt box, or if background work or a scheduled wake-up is pending. It then tells you in one line how to move by hand (except when you stopped it yourself). A request sent at the very moment clearing starts may not be caught.
 - **The cleared conversation**: the same as typing `/clear` yourself. baton doesn't delete the session log. The handoff stays an uncommitted draft.
 - **Where it works**: Claude Code in a terminal only, tried on 2.1.355. The desktop app, VS Code and Codex don't ask and work as before. Whether it makes people move more often has not been measured.
-- **Turn off**: `BATON_NEXT_CHAT=off`. It also doesn't ask with `BATON_SPLIT_NOTICE=off` or `BATON_HANDOFF_AUTO=off`.
+- **Turn off**: `BATON_NEXT_CHAT=off`. It also doesn't ask with `BATON_SPLIT_NOTICE=off`, `BATON_HANDOFF_AUTO=off` or `BATON_HANDOFF_INJECT=off`.
 
 ### Stale test pass note
 
-When the agent gets a test to pass and then edits more code, that pass is from before the edit. The word "passed" is still in the conversation, though, so the agent can say the work is done without running the test again. So the first time a file changes after a test passes, a hook (`hooks/stale-test.py`) tells the agent in one line: that pass was before this change, run it again before saying the work is done. You don't see it on screen.
+When the agent gets a test to pass and then edits more code, that pass is from before the edit. The word "passed" is still in the conversation, though, so the agent can say the work is done without running the test again. So the first time a file in the same repository changes after a test passes, a hook (`hooks/stale-test.py`) tells the agent in one line: that pass was before this change, run it again before saying the work is done. You don't see it on screen.
 
 - **What counts as a test**: a well-known test command that ended in success, such as `pytest`, `python -m unittest`, `npm test`, `go test`, `cargo test` or `make test`. Your own check scripts are not recognised. A run whose output shows failures (`FAILED (failures=2)`, `1 failed in 0.12s`, `NO TESTS RAN`) is not a pass, even when the last command of a pipe succeeds (`pytest | tail`). If the pipe filtered the failure lines out (`| grep -c ok`), it still counts as a pass.
 - **What counts as an edit**: the file edit tools, and shell commands that write files (`sed -i`, a redirect into a file in the repo, git commands that restore or merge files). Files outside the repo and `HANDOFF.md` don't count. A redirect to a path with a variable, such as `> $S/out.txt`, is judged by the value that the same command gave `S`. A path whose value it can't work out, such as a loop variable, counts as inside the repo. It doesn't check whether the changed file has anything to do with that test.
@@ -327,6 +327,8 @@ codex plugin add baton@baton
 
 Codex runs plugin hooks only after you mark them as trusted. The Codex plugin ships the skills and hooks but not the slash commands, so ask for the skill instead of `/drift` or `/promote` (for example, a freshness check with the `driftmap` skill).
 
+If the hooks fail with `plugin contents changed; hook approval required`, [approve them again](#codex-hook-approval).
+
 </details>
 
 ## Relay engine
@@ -335,7 +337,7 @@ Codex runs plugin hooks only after you mark them as trusted. The Codex plugin sh
 
 ### Start
 
-You need `git`, `python3` 3.9 or later, and the `claude` CLI. Codex is optional (log in with `codex login` first). Without it, add `--solo`.
+You need `git`, `python3` 3.9 or later, and the `claude` CLI. Codex is optional (log in with `codex login` first). Without it, the relay says so at the start and runs on Claude only, as with `--solo`.
 
 ```bash
 git clone https://github.com/sulabo/baton ~/baton-relay
@@ -347,13 +349,13 @@ git -C ~/baton-relay pull          # update the engine later
 
 Run `relay/baton` by its path or an alias, not through a symlink: it finds the plugin from its own folder. It was tried on Claude Code 2.1.332; it relies on `claude -p` flags (`--permission-prompts`, `--include-hook-events`, `--tools`, `--plugin-dir`), so a CLI without them fails on the first call.
 
-In the chat, `/status` shows the state and what it spent, `/exit` writes a last handoff and ends, and Ctrl-C ends without one (while a turn is running, the first Ctrl-C stops only that request). At the end it prints the work branch and the `git merge` line to take it.
+In the chat, `/status` shows the state and what it spent, `/exit` writes a last handoff and ends, and Ctrl-C ends without one (while a turn is running, the first Ctrl-C stops only that request). Closing the terminal ends it the way Ctrl-C does: the work so far is committed. At the end it prints the work branch and, when you started on a branch, the `git merge` line to take it.
 
 ### What it does
 
 - **Work branch.** At the start it puts the repo on a new branch `baton/<time>`. It commits there when it switches sessions, at `/exit`, when it writes the handoff while you are away, and when it stops (with `--shadow` in its default paragraph mode, also after each turn that changed files). Between those, the work stays in your working tree. It commits only files that changed since the run started, never `.baton/`, `.omc/`, `.omx/` or `.claude/settings.local.json`, and what you had staged stays staged.
 - **A fresh session when the context gets heavy.** After a turn, if the last model call's context is more than 79K tokens past the session's start (`--grow`), the same session writes the handoff. The runner checks it, asks for one fix if it fails, and commits. If it still fails, the runner commits the work and the chat stops. Then a fresh session opens with "이어서" (in English, "where were we"), so the baton hook loads the handoff. `--threshold N` sets a fixed limit instead. The 79K comes from a cost model fitted to the author's runs, not from a measured saving.
-- **Codex at a usage limit.** When one of Claude's usage windows reaches 90% (the 7-day window: 97%), the runner has the handoff written while it still can and gives Codex the same `HANDOFF.md`. When Claude is already at its limit, it can't write one, so Codex gets the last `HANDOFF.md` and the pack. The runner goes back to a fresh Claude session once the window opens again; after a real limit, not before `--claude-retry-after` seconds (default 1800). If Codex hits a limit too, it stops. With `--solo` it waits for the window instead, up to `--max-wait` seconds (default 6 hours). A window further away, or a limit that doesn't say when it opens, stops the run.
+- **Codex at a usage limit.** When one of Claude's usage windows reaches 90% (the 7-day window: 97%), the runner has the handoff written while it still can and gives Codex the same `HANDOFF.md`. When Claude is already at its limit, it can't write one, so Codex gets the last `HANDOFF.md` and the pack. The runner goes back to a fresh Claude session once the window opens again; after a real limit, not before `--claude-retry-after` seconds (default 1800). If Codex hits a limit too, it stops. If Codex cannot be used at all (two calls in a row fail, for example because it is not logged in), the run goes on with Claude only, as with `--solo`. With `--solo` it waits for the window instead, up to `--max-wait` seconds (default 6 hours). A window further away, or a limit that doesn't say when it opens, stops the run.
 - **The pack.** After every turn the runner rebuilds `.baton/pack.md` without calling a model: the first request, the last requests, the last answer, the files changed and commits made in this run, and approvals still waiting or refused. Every fresh session's first message ends with it, so even a hard limit with no handoff hands over the recent state.
 - **Your requests in full.** Every request goes, untrimmed, to `.baton/requests.md`. The handoff request points the writer there and at this run's `git log`, and asks it to quote decisions and "don't" conditions as you said them.
 - **Decisions as tests.** Each session's first work message asks the agent to leave a test for a decision when code can check it, unless your request said not to add files.
@@ -485,7 +487,7 @@ All numbers come from one person's use (the author), on their own repositories. 
 
 ## Limitations
 
-- Handoff loading answers a few English phrases ("where were we", "pick up where we left off", "catch me up", "how far did we get", "from the last session"), but not a bare "continue". Add your own words with `/baton-setup` (`BATON_HANDOFF_TRIGGERS_EXTRA`).
+- Handoff loading answers a few English phrases ("where were we", "pick up where we left off", "catch me up", "how far did we get", "from the last session"), but not a bare "continue". Add your own words with `/baton-setup` (`BATON_HANDOFF_TRIGGERS_EXTRA`). In a prompt longer than 1,000 characters, only the first 200 are searched for these phrases.
 - The auto-write counts edited files, not finished work. Editing 3 files in the middle of a task also triggers it (once per session).
 - Freshness is tracked per file, so an unrelated edit in a listed file still marks the concept for a re-check.
 - Only committed history counts. Uncommitted changes are invisible to `/drift` and to the handoff's commit count.
@@ -496,22 +498,22 @@ All numbers come from one person's use (the author), on their own repositories. 
 - Named handoffs (`HANDOFF_*.md`) count for the auto-write and the nudge but are not checked or injected. A doc named like `handoff-design.md` also counts as a handoff write, which can suppress a nudge.
 - The handoff checker misses `postgres://user:pw@host` style URLs, `npm_` and `hf_` tokens, and non-JWT Bearer values. It wrongly flags long `sk-` branch names, CI runner home paths, and secret assignments whose value is a timestamp string.
 - If the agent writes `HANDOFF.md` in several `Edit` steps, every intermediate save comes back with "required section missing".
-- Handoff loading looks for `HANDOFF.md` at the git top level of the folder the hook runs in. Claude Code runs hooks in the project folder, so this is normally the repo you opened.
+- The hooks look for `HANDOFF.md` in the folder you opened the conversation in, then at its git top level. If a subfolder has its own `HANDOFF.md`, conversations opened there use only that one. If your home folder is itself a git repo, conversations opened in other folders below it don't use the handoff in your home folder.
 - On Codex, the context-growth notice, the handoff auto-write and nudge, and the save-time check don't run (different session log format, and `apply_patch` gives no file path). The skill runs the checker itself instead.
 - The relay engine has limits of its own: see [its limits](#limits).
 
 ## Privacy and what runs on your machine
 
-- The hooks are Python and shell scripts that run locally: at session start, after `Bash` commands and file edits, on each prompt, and when a turn ends. Read [`hooks/`](../hooks/) before installing if that matters to you.
+- The hooks are Python and shell scripts that run locally: at session start, before a file is read, after `Bash` commands, file edits, reads and searches, on each prompt, and when a turn ends. One TypeScript module (`next-chat.ts`) asks whether to continue in a new conversation. Read [`hooks/`](../hooks/) before installing if that matters to you.
 - The [relay engine](#relay-engine) is not a hook and is different: it runs `claude` and `codex`, which call their models, and it keeps your requests and each call's output under `<repo>/.baton/` and Codex's session logs under `~/.cache/baton/relay/codex-home/` ([what it keeps](#what-it-keeps)).
 - The hooks and the scripts they call make no network requests. They read your git history and files in the repo. <!-- Basis: static search of hooks/, lib/, tools/ for urllib, requests, curl, wget, socket, http.client, URLs, and git fetch/pull/push/clone — 0 matches. Not a runtime trace. -->
-- The handoff and context-growth hooks append one line to `~/.cache/baton/runs.jsonl` for every prompt, every handoff check, and every notice. The folder is mode 700 and the file 600. Past 20 MB, the log is renamed to `runs.jsonl.1` (replacing the previous one) and a new log starts. A line holds the repo path, what the rules decided, and what was loaded. Prompt text is never stored: only a hash, the length, and the trigger words and concept titles that matched. Turn it off with `BATON_OBSERVE=off`.
+- The handoff and context-growth hooks append one line to `~/.cache/baton/runs.jsonl` for every prompt, every handoff check, and every notice. The folder is mode 700 and the file 600. Past 20 MB, the log is renamed to `runs.jsonl.1` (replacing the previous one) and a new log starts. A line holds the repo path, what the rules decided, and what was loaded. Prompt text is never stored: only a hash, the length, and the trigger words and concept titles that matched. Change where it goes with `BATON_LOG` or `XDG_CACHE_HOME`. Turn it off with `BATON_OBSERVE=off`.
 - To protect your edits to a handoff, baton keeps a small record per handoff file under `~/.cache/baton/handoff-files/`: the version's hash and hashes of the item text and words in the sections the dropped-lines check looks at — **no handoff text** (folder 700, files 600, removed by the Stop hook once untouched for 30 days).
 - To inject a handoff only once, baton keeps a small file per session under `~/.cache/baton/injected/` (a hash of the handoff, its text and the session log size, mode 600, removed once older than 7 days). Other small cache and per-session state files go in the same folder. The save-time check's per-session memory (`handoff-seen/`) and the context-threshold state (`split/`) are removed by the Stop hook once untouched for 30 days; the current session's own are kept and their time refreshed, so a window left open longer keeps them as long as it ends a turn at least once every 30 days.
-- `/cost-check` reads every project's session logs from the last 30 days in `~/.claude/projects` and prints totals only. It saves nothing and makes no network requests.
+- `/cost-check` reads every project's session logs from the last 30 days in `~/.claude/projects` (under `CLAUDE_CONFIG_DIR` if set) and prints totals only. It saves nothing and makes no network requests.
 - The context gauge (`/baton-gauge`) reads the status-line input Claude Code gives it and, once per conversation, the session log up to its first model call. It keeps that call's context size under `~/.cache/baton/gauge/` (removed by the Stop hook once untouched for 30 days).
 - The scout hint reads only the end of the session log and marks each run it told about with an empty file under `~/.cache/baton/scout/` (the Stop hook deletes those untouched for 30 days).
-- The stale test pass note keeps the first line (up to 80 characters) of the last passing test command and its time under `~/.cache/baton/stale-test/` (the Stop hook deletes those untouched for 30 days).
+- The stale test pass note keeps, for each repository the tests ran in, the last passing test command (up to 80 characters), its time and the repository folder under `~/.cache/baton/stale-test/` (the Stop hook deletes those untouched for 30 days).
 - The big-file outline leaves an empty marker file under `~/.cache/baton/read-outline/` for each file it showed an outline for. The file name is a hash of the path, so the path itself is not kept (the Stop hook deletes those untouched for 30 days).
 - `/baton-setup` reads more than the hooks do (other projects' folder names, your git author, untracked files), and its scan output can end up in the session log. See [Tune it to your history](#tune-it-to-your-history-optional-once) for what it reads and how to keep private words out of the session.
 - The handoff, concept-index and context-growth hooks have off switches (`BATON_HANDOFF_INJECT=off`, `BATON_HANDOFF_POINTER=off` for the one-line note that a handoff exists, `BATON_CONCEPT_INDEX=off`, `BATON_CONCEPT_CAUTION=off` for the one-line note when you open a file of a flagged concept, `BATON_HANDOFF_CHECK=off`, `BATON_HANDOFF_NUDGE=off`, `BATON_SPLIT_NOTICE=off`, `BATON_DRIFT_NOTICE=off` for the concept-map notice at session start, `BATON_CONCEPT_BUILD=off` for rebuilding `CONCEPTS.md` after the agent edits a concept note, `BATON_STALE_TEST=off` for the one-line note when a file changes after a test passed, `BATON_READ_OUTLINE=off` for showing the outline before the first whole read of a big file, `BATON_GOAL_SHIFT=off` for the note that the handoff's goal or next actions changed, `BATON_NEXT_CHAT=off` for the question about continuing in a new conversation, `BATON_HANDOFF_AUTO=off`, which turns the auto-write back into a suggestion, and `BATON_HANDOFF_DRAFT=off`, which drops the draft note and the unconfirmed-draft line), set as an environment variable or in the config file that `/baton-setup` writes. The zero-count reminder has none, so disable the plugin to stop it (it is a note that appears when one of baton's check scripts prints a zero, asking the agent to tell "really zero" from "couldn't count").
@@ -519,7 +521,7 @@ All numbers come from one person's use (the author), on their own repositories. 
 ## FAQ
 
 **Does baton send anything over the network?**
-The hooks don't: a search of their scripts found no network calls (not a runtime trace), and they write only under `~/.cache/baton/`. The [relay engine](#relay-engine) is the exception: it runs `claude` and `codex`, which call their models. See [Privacy](#privacy-and-what-runs-on-your-machine).
+The hooks don't: a search of their scripts found no network calls (not a runtime trace), and they write only under `~/.cache/baton/`, except that a hook rebuilds `CONCEPTS.md` when you keep [concept notes](#keeping-the-concept-map-as-obsidian-notes). The [relay engine](#relay-engine) is the exception: it runs `claude` and `codex`, which call their models. See [Privacy](#privacy-and-what-runs-on-your-machine).
 
 **Does it save tokens?**
 In snapshot runs, yes, for progress questions. In real use it hasn't shown that yet; see [Measured so far](#measured-so-far).
@@ -534,7 +536,7 @@ Yes. Messages are in English unless your locale is Korean; set `BATON_LANG=en` t
 No. File freshness works from git history alone. Without a tracked `DECISIONS.md`, `AGENTS.md`, or `CLAUDE.md`, the decision-side check is skipped, so baton can't catch "decided but not built yet", and concepts without files aren't tracked.
 
 **Does it change my files?**
-The hooks only print notices and hand problems and requests back to the agent; they don't edit your repo themselves. `CONCEPTS.md` and `HANDOFF.md` are written by the agent when you ask for them. On Claude Code, the agent also updates `HANDOFF.md`, before answering your next prompt, when the Stop hook leaves a request (after 3 or more edited files, or when the context passes 250K and 450K tokens and the turn did work since the last handoff), and doesn't commit it (`BATON_HANDOFF_AUTO=off` turns this off). `/baton-setup` writes only `~/.config/baton/config.json`, and only the values you pick.
+The hooks only print notices and hand problems and requests back to the agent; they don't edit your repo themselves, with one exception: if you keep concept notes in `concepts/`, a hook rebuilds `CONCEPTS.md` after the agent edits a note (`BATON_CONCEPT_BUILD=off` turns this off). `CONCEPTS.md` and `HANDOFF.md` are written by the agent when you ask for them. On Claude Code, the agent also updates `HANDOFF.md`, before answering your next prompt, when the Stop hook leaves a request (after 3 or more edited files, or when the context passes 250K and 450K tokens and the turn did work since the last handoff), and doesn't commit it (`BATON_HANDOFF_AUTO=off` turns this off). `/baton-setup` writes the values you pick to `~/.config/baton/config.json`. Without asking, it also sets `autoCompactWindow` in Claude Code's user settings file if that key is missing, and tells you how to undo it ([details](#tune-it-to-your-history-optional-once)).
 
 ## Updating and uninstalling
 
@@ -556,6 +558,23 @@ codex plugin marketplace upgrade baton
 codex plugin remove baton@baton            # remove
 codex plugin marketplace remove baton
 ```
+
+### Codex hook approval
+
+`plugin contents changed; hook approval required` means baton's hooks have stopped; the skills still work. Open a new `codex` in a terminal, trust the baton hooks again in `/hooks`, then start a new conversation (one that was already open may not read the new approval, [openai/codex#66711](https://github.com/openai/codex/issues/66711)).
+
+Codex checks that the whole plugin folder is the same as when you approved it. But each time it starts, it downloads the plugin again if the baton repo has a new commit, so the approval lapses even when the version hasn't changed. It also lapses once at the first restart after installing. baton's hooks don't write any file to their own folder that would undo the approval (checked on Codex 0.179.0).
+
+If it happens too often, install from a folder you cloned. Then you approve again only when you update.
+
+```bash
+git clone https://github.com/sulabo/baton ~/baton-codex
+codex plugin marketplace remove baton
+codex plugin marketplace add ~/baton-codex
+codex plugin add baton@baton               # then trust the hooks in /hooks
+```
+
+To update, run `git -C ~/baton-codex pull && codex plugin add baton@baton`. Don't pin a tag such as `--ref v1.12.0`: the approval then lapses at every start.
 
 ## Background
 

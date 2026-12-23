@@ -101,8 +101,11 @@ REPO = "github.com/sulabo/baton"
 
 
 def installed(here=HERE):
-    """플러그인으로 설치돼 돌고 있는가(Claude Code·Codex는 플러그인을 ~/.claude/plugins·~/.codex/plugins 아래에 둔다). 저장소 클론이면 False."""
+    """플러그인으로 설치돼 돌고 있는가(Claude Code·Codex는 플러그인을 ~/.claude/plugins(CLAUDE_CONFIG_DIR를 정했으면 그 아래)·~/.codex/plugins 아래에 둔다). 저장소 클론이면 False."""
     parts = os.path.normpath(here).split(os.sep)
+    cfg = os.environ.get("CLAUDE_CONFIG_DIR")
+    if cfg and os.path.realpath(here).startswith(os.path.join(os.path.realpath(cfg), "plugins") + os.sep):
+        return True
     return "plugins" in parts and any(p in (".claude", ".codex") for p in parts)
 
 
@@ -115,6 +118,11 @@ def next_step(ko, is_installed):
             f"팀 버전을 쓰고 싶으면 이슈 #52에 👍: {TEAM_ISSUE}" if ko else
             "To use this rule, install baton in Claude Code: /plugin marketplace add sulabo/baton, then /plugin install baton@baton. "
             f"Would you use a team version? Give issue #52 a 👍: {TEAM_ISSUE}")
+
+
+def many(n, word):
+    """영어 단수·복수."""
+    return f"{n:,} {word}{'' if n == 1 else 's'}"
 
 
 def money(x):
@@ -134,30 +142,30 @@ def share_line(r, days, k, saved, ko):
     if ko:
         return (f"공유용 한 줄: 지난 {days}일 Claude Code 세션 {r['counted']}개 중 {r['crossed']}개가 맥락 {k} 토큰을 넘었다. "
                 f"그때 새 세션으로 넘어갔다면 API 단가로 {change(saved, ko)}(측정 아님). baton /cost-check · {REPO}")
-    return (f"To share: {r['crossed']} of {r['counted']} Claude Code sessions in the last {days} days went past {k} tokens of "
+    return (f"To share: {r['crossed']} of {many(r['counted'], 'Claude Code session')} in the last {days} days went past {k} tokens of "
             f"context. Moving to a fresh session there comes to {change(saved, ko)} at API prices (a calculation, not a "
             f"measurement). baton /cost-check · {REPO}")
 
 
 def report(r, days, tokens, min_calls, ko, is_installed=None):
     # ponytail: usage_week.collect는 실험 폴더·claude -p를 날짜보다 먼저 거른다 — 그 제외 수는 전체 기간 값이라 보이지 않는다
-    privacy = ("기록은 이 컴퓨터 밖으로 나가지 않는다: ~/.claude/projects의 세션 기록을 읽기만 하고, 아무것도 보내거나 저장하지 않는다."
-               if ko else "Your records never leave this computer: this reads the session logs in ~/.claude/projects and "
+    privacy = (f"기록은 이 컴퓨터 밖으로 나가지 않는다: {usage_week.projects_shown()}의 세션 기록을 읽기만 하고, 아무것도 보내거나 저장하지 않는다."
+               if ko else f"Your records never leave this computer: this reads the session logs in {usage_week.projects_shown()} and "
                           "sends or saves nothing.")
     k = (f"{tokens // 10_000}만" if tokens % 10_000 == 0 else f"{tokens:,}") if ko else (f"{tokens // 1000}K" if tokens % 1000 == 0 else f"{tokens:,}")
     lines = [f"baton 비용 점검 — 계산상 값(측정 아님) · 지난 {days}일({r['since']}~, 오늘 포함)에 시작한 세션" if ko else
              f"baton cost check — a calculation, not a measurement · sessions started in the last {days} days "
              f"({r['since']} to today)"]
     if not r["seen"]:
-        lines.append("  이 기간에 셀 수 있는 세션 기록을 못 찾았다(아래 가정의 제외 대상은 뺀다). 쓴 게 없다는 뜻이 아니라 못 셌다는 뜻일 수 있다 — 기록 폴더 ~/.claude/projects와 --days를 확인한다."
+        lines.append(f"  이 기간에 셀 수 있는 세션 기록을 못 찾았다(아래 가정의 제외 대상은 뺀다). 쓴 게 없다는 뜻이 아니라 못 셌다는 뜻일 수 있다 — 기록 폴더 {usage_week.projects_shown()}와 --days를 확인한다."
                      if ko else "  No sessions found in this window (temp-folder, .data/, SDK and claude -p sessions are left out). That may mean they "
-                                "could not be counted, not that nothing was spent: check ~/.claude/projects and --days.")
+                                f"could not be counted, not that nothing was spent: check {usage_week.projects_shown()} and --days.")
         return "\n".join(lines + ["", privacy])
     if not r["counted"]:
         lines.append(f"  셀 세션이 0개다. 쓴 게 없다는 뜻이 아니라 못 셌다는 뜻일 수 있다 — 세션 {r['seen']}개 중 첫 압축 전 호출이 "
                      f"{min_calls}회 이상인 세션이 없다. --days·--min-calls를 확인한다." if ko else
                      f"  0 sessions counted. That may mean they could not be counted, not that nothing was spent: of "
-                     f"{r['seen']} sessions none had {min_calls}+ calls before its first compaction. Check --days and --min-calls.")
+                     f"{many(r['seen'], 'session')} none had {min_calls}+ calls before its first compaction. Check --days and --min-calls.")
         return "\n".join(lines + ["", privacy])
     saved = [1 - a / s if s else 0.0 for s, a in zip(r["spent"], r["after"])]
     n, sh = r["crossed"], r["share_1h"]
@@ -186,7 +194,7 @@ def report(r, days, tokens, min_calls, ko, is_installed=None):
     else:
         mix = ("no 5-minute/1-hour split in the logs, so all counted as 1-hour" if sh is None else
                f"{round(sh * 100)}% of cache writes in this window were 1-hour")
-        lines += [f"  Counted {r['counted']} of {r['seen']} sessions ({min_calls}+ calls before the first compaction; "
+        lines += [f"  Counted {r['counted']} of {many(r['seen'], 'session')} ({min_calls}+ calls before the first compaction; "
                   "shorter ones are left out)",
                   f"  At API prices: {money(r['spent'][0])} (output included)",
                   f"  Had each session written a handoff and moved to a new session past {k} tokens of context: {money(r['after'][0])}, "
@@ -422,22 +430,22 @@ def weight_lines(w, ko):
 
 def where_report(w, days, ko):
     import area  # where_labels와 같은 이유로 여기서 부른다
-    privacy = ("기록은 이 컴퓨터 밖으로 나가지 않는다: ~/.claude/projects의 세션 기록을 읽기만 하고, 아무것도 보내거나 저장하지 않는다."
-               if ko else "Your records never leave this computer: this reads the session logs in ~/.claude/projects and "
+    privacy = (f"기록은 이 컴퓨터 밖으로 나가지 않는다: {usage_week.projects_shown()}의 세션 기록을 읽기만 하고, 아무것도 보내거나 저장하지 않는다."
+               if ko else f"Your records never leave this computer: this reads the session logs in {usage_week.projects_shown()} and "
                           "sends or saves nothing.")
     lines = [f"baton 비용 점검 — 한도가 어디서 쌓이나 · 어림(측정 아님) · 지난 {days}일({w['since']}~, 오늘 포함)에 시작한 세션" if ko else
              f"baton cost check — where your limit goes · an estimate, not a measurement · sessions started in the last {days} "
              f"days ({w['since']} to today)"]
     if w["counted"] and not w["top"]:
         lines.append(f"  세션 {w['counted']}개를 봤지만 기록에 토큰 수가 없어 나눌 수 없다. 쓴 게 없다는 뜻이 아니라 못 셌다는 뜻이다." if ko else
-                     f"  Looked at {w['counted']} sessions, but their logs carry no token counts, so there is nothing to split. "
+                     f"  Looked at {many(w['counted'], 'session')}, but the logs carry no token counts, so there is nothing to split. "
                      "That means they could not be counted, not that nothing was used.")
         return "\n".join(lines + ["", privacy])
     if not w["counted"]:
         lines.append(f"  셀 세션이 0개다(찾은 세션 {w['seen']}개 중 호출이 2번 이상인 것이 없다). 쓴 게 없다는 뜻이 아니라 못 셌다는 뜻일 수 있다 — "
-                     "기록 폴더 ~/.claude/projects와 --days를 확인한다." if ko else
+                     f"기록 폴더 {usage_week.projects_shown()}와 --days를 확인한다." if ko else
                      f"  0 sessions counted (of {w['seen']} found, none had 2 or more calls). That may mean they could not be "
-                     "counted, not that nothing was used: check ~/.claude/projects and --days.")
+                     f"counted, not that nothing was used: check {usage_week.projects_shown()} and --days.")
         return "\n".join(lines + ["", privacy])
     pct = lambda x: f"{x * 100:.0f}%"
     pct1 = lambda x: f"{x * 100:.1f}%"
@@ -505,7 +513,7 @@ def where_report(w, days, ko):
                   "  - 임시 폴더(/tmp 등)나 .data/ 아래에서 연 세션, claude -p·SDK 실행, Codex 세션은 빠진다.",
                   "", privacy]
     else:
-        lines += [f"  Looked at {w['counted']} sessions, {w['calls']:,} calls. Limit use is close to the sum of the context size of "
+        lines += [f"  Looked at {many(w['counted'], 'session')}, {many(w['calls'], 'call')}. Limit use is close to the sum of the context size of "
                   "every call, so a token that enters the context is read again on every call after it.",
                   "  What filled the main thread's context most (share, counting the re-reads)"]
         lines += [f"    {i}. {label.get(k, k)} {pct(v)}" for i, (k, v) in enumerate(w["top"], 1)]

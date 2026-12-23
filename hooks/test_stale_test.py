@@ -21,6 +21,18 @@ class TestCommandTest(unittest.TestCase):
                   "dotnet test", "rspec", "npm run test:unit", "make -C sub test", "bash -lc \"pytest -q\"", "bundle exec rspec spec/a_spec.rb", "tox -e py312", "deno test"):
             self.assertTrue(st.is_test(c), c)
 
+    def test_runners_after_a_heredoc_or_under_xargs_and_loops(self):  # 12-23 실사용: 테스트 실행 167번 중 98번을 못 알아봤다
+        for c in ("python3 - <<'E'\nopen('f.py', 'w').write('1')\nE\npython3 -m unittest t", "cat > a.py <<EOF\nit's x\nEOF\ncd x && pytest -q",
+                  'git commit -qm "$(cat <<\'EOF\'\nfix: it\'s\nEOF\n)" && npm test', "git ls-files -z 'test_*.py' | xargs -0 python3 -m unittest",
+                  "ls test_*.py | HOME=$H xargs -n 1 -P 4 python3 -m unittest", "for t in a b; do python3 -m unittest $t; done",
+                  "if true; then pytest; fi", "cat > a <<'END-X'\nq\nEND-X\npytest", "cat > a <<END.X\nq\nEND.X\npytest", "cat > a <<\"END X\"\nq\nEND X\npytest",
+                  "n=$((1 << k))\npytest", "((n = 1<<k)); cat <<E\nq\nE\npytest", "cat <<A <<'B C'\nq\nA\nq\nB C\npytest"):
+            self.assertTrue(st.is_test(c), c)
+        for c in ("cat > run.sh <<'EOF'\npytest -q\nEOF", "cat > run.sh <<'EOF'\npytest -q\nEOF\nchmod +x run.sh", "ls | xargs grep pytest",
+                  "for f in a; do echo pytest; done", "echo $(date) pytest", "xargs", "do", "cat <<EOF\npytest",
+                  "cat <<\\EOF\npytest\nEOF", "cat <<'END-X'\npytest\nEND\nEND-X", "x=$((1 << k)); cat <<E\npytest\nE", "(cd a; cat <<E)\npytest\nE", "((cd a) && ls) > b; cat <<E\npytest\nE"):
+            self.assertFalse(st.is_test(c), c)
+
     def test_not_runners(self):
         for c in ("grep -n pytest README.md", "cat hooks/test_scout_hint.py", "echo npm test", "git log --grep test",
                   "ls tests", "pip install pytest", 'git commit -m "chore: bump (jest 29)"', 'git commit -m "fix\n\npytest now passes"',
@@ -51,6 +63,44 @@ class TestCommandTest(unittest.TestCase):
                   "echo x > $PWD/src/a.py", "echo x > ${HOME:-.}/a.py",  # 훅 프로세스의 환경 변수로는 풀지 않는다
                   'git commit -qm "note: X=/tmp default"; echo a > $X/src/a.py'):  # 따옴표 안 X=는 대입이 아니다
             self.assertTrue(st.writes(c, root), c)
+
+    def test_shell_writes_after_a_heredoc(self):
+        self.assertTrue(st.writes("cat > /tmp/x <<'EOF'\na\nEOF\nsed -i '' 's/a/b/' a.py", "/r"))
+        self.assertTrue(st.writes("ls *.py | xargs sed -i '' 's/a/b/'", "/r"))
+        self.assertFalse(st.writes("cat > /tmp/x <<'EOF'\nsed -i s/a/b/ a.py\nx > y\nEOF\ncat /tmp/x", "/r"))
+
+    def test_shell_writes_outside_the_repository(self):  # 12-23: 아직 울리던 10번 중 7번이 저장소 밖을 쓴 것이었다
+        for c in ('python3 x.py > "${TMPDIR:-/tmp}/baton-relay-check.log" 2>&1', "python3 x.py > $TMPDIR/leg.log 2>&1",
+                  "S=${TMPDIR:-/tmp}/s; echo x > $S/a", "cd /private/tmp/s && echo a > b.txt", "S=/tmp/s; mkdir -p $S && cd $S && git init -q && echo a > b.txt",
+                  "D=$(mktemp -d); cd $D && echo a > b.txt && git checkout -q -- .", "cd /tmp/s && cat > a.py <<'EOF'\nx\nEOF",
+                  "E=/private/tmp/e; sed -i '' 's/a/b/' $E/run.py", "E=/tmp/e; sed -i '' 's/a|b/c/' \"$E/run.py\" 2>/dev/null",
+                  "perl -pi -e 's/a/b/' /tmp/a.py > /tmp/log", "sed -i '' \\\n  's/a/b/' \\\n  /tmp/a.py", "cd /other && sed -i '' 's/x/y/' f.py",
+                  "cd /other && git checkout -- a.py", "git -C /other checkout -- a.py", "cd /other && patch -p1 < p.diff"):
+            self.assertFalse(st.writes(c, "/r"), c)
+        for c in ("(cd /tmp && echo a > b.txt); echo x > a.py", "D=$(cd /tmp && pwd); echo x > a.py", "cd /tmp && sed -i '' 's/a/b/' /r/a.py",
+                  "cd /tmp; cd /r/lib && echo x > a.py", "cd lib && sed -i '' 's/a/b/' a.py", "git -C sub checkout -- a.py", "sed -i '' 's/a/b/' \"my file.py\"",
+                  'cd "$SOMEWHERE" && echo x > a.py', "cd - && echo x > a.py", 'cd "/r/my dir" && echo x > a.py', "TMPDIR=lib; echo x > $TMPDIR/a.py",
+                  "echo x > $TMPDIR_NOT/a.py", 'echo x > "$(git rev-parse --show-toplevel)/a.py"', "for f in a.py; do sed -i '' 's/a/b/' $f; done",
+                  "sed -i '' 's/a/b/' a.py > /tmp/log"):
+            self.assertTrue(st.writes(c, "/r"), c)
+        self.assertTrue(st.writes("cd /r\\ s && echo x > a.py", "/r s"))
+        for c in ('echo x > "/r s/a.py"', "cd '/r s' && echo x > a.py", "sed -i '' 's/a b/c d/' \"/r s/a.py\"", "git -C '/r s' checkout -- a.py"):
+            self.assertTrue(st.writes(c, "/r s", "/tmp"), c)  # 12-23: 빈칸에서 끊겨 다른 폴더로 보였다
+            self.assertFalse(st.writes(c, "/r"), c)
+        for c in ("echo x > $(pwd)/a.py", "echo x | tee $(git rev-parse --show-toplevel)/a.py", 'cd "/r/(old)" && echo x > a.py'):
+            self.assertTrue(st.writes(c, "/r"), c)
+        for c in ("echo x > $(mktemp)", 'echo x > "$(mktemp -d)/a"', "cd $(mktemp -d) && echo x > a", 'cd "/x/(old)" && echo x > a', "ls 2> $(pwd)/err"):
+            self.assertFalse(st.writes(c, "/r"), c)
+        self.assertFalse(st.writes("git checkout -- HANDOFF.md", "/r"))
+        self.assertFalse(st.writes("echo x > a.txt", "/r", "/tmp/s"))  # 앞 호출에서 옮겨 간 폴더
+        self.assertTrue(st.writes("echo x > a.txt", "/r", "/r/lib"))
+
+    def test_long_commands_stay_fast(self):
+        import time
+        for c in ("> $(" * 20000, "tee" + " " * 100000, "cd $(a) " * 20000, "X='a' " * 20000, "cd a && " * 20000, "(" * 50000, "xargs" + " -n -0" * 20000, "cat <<EOF\nx > y\nEOF\n" * 10000):
+            t = time.monotonic()
+            st.is_test(c), st.writes(c, "/r")
+            self.assertLess(time.monotonic() - t, 5, c[:20])
 
     def test_many_redirect_targets_stay_fast(self):
         import time
@@ -184,13 +234,59 @@ class HookTest(unittest.TestCase):
         self.assertEqual(self.run_hook(self.edit()), "")
         self.assertTrue(self.run_hook(self.edit(), agent="agent1"))
 
+    def repo(self, *parts):
+        d = os.path.join(self.root, *parts)
+        subprocess.run(["git", "init", "-q", d], check=True)
+        return d
+
     def test_a_worktree_outside_the_project_folder(self):
-        wt = os.path.join(self.root, "wt")
-        os.makedirs(wt)
-        subprocess.run(["git", "init", "-q", wt], check=True)
+        wt, env = self.repo("wt"), {"CLAUDE_PROJECT_DIR": os.path.join(self.root, "proj")}
+        for cwd in (wt, self.root):  # 그 작업 사본에 들어가 있거나, 테스트 명령만 `cd`로 들어갔거나
+            with self.subTest(cwd=cwd):
+                self.run_hook(("Bash", {"command": f"cd {wt} && pytest -q"}), cwd=cwd, env=env)
+                self.assertTrue(self.run_hook(("Edit", {"file_path": os.path.join(wt, "a.py")}), cwd=cwd, env=env))
+
+    def test_editing_another_worktree_is_not_an_edit_after_that_pass(self):  # 12-18 실사용: 테스트는 이 사본, 고친 곳은 저 사본
+        proj, other, nested = self.repo("proj"), self.repo("other"), self.repo("proj", ".claude", "worktrees", "w")
+        env = {"CLAUDE_PROJECT_DIR": proj}
+        self.run_hook(("Bash", {"command": "pytest -q"}), cwd=proj, env=env)
+        for d in (other, nested):
+            self.assertEqual(self.run_hook(("Bash", {"command": f"cd {d} && sed -i '' 's/x/y/' f.py"}), cwd=proj, env=env), "", d)
+            self.assertEqual(self.run_hook(("Edit", {"file_path": os.path.join(d, "a.py")}), cwd=proj, env=env), "", d)
+        self.run_hook(("Bash", {"command": f"cd {other} && python3 -m unittest t"}), cwd=proj, env=env)  # 다른 사본의 통과가 앞 통과를 덮지 않는다
+        self.assertIn("pytest -q", self.run_hook(("Edit", {"file_path": os.path.join(proj, "lib", "a.py")}), cwd=proj, env=env))
+        self.assertEqual(self.run_hook(("Edit", {"file_path": os.path.join(proj, "b.py")}), cwd=proj, env=env), "")
+        self.assertIn("unittest t", self.run_hook(("Bash", {"command": f"cd {other} && echo x > a.py"}), cwd=proj, env=env))
+
+    def test_a_pass_after_cd_into_a_path_with_spaces_belongs_to_that_repository(self):  # 12-23: 지금 저장소의 통과로 적었다
+        for d in ("a", "s p"):
+            os.makedirs(os.path.join(self.root, d, ".git"))
+        a, b = os.path.join(self.root, "a"), os.path.join(self.root, "s p")
+        for i, cd in enumerate((f'cd "{b}"', "cd " + b.replace(" ", "\\ "), "cd '../s p'")):
+            self.run_hook(("Bash", {"command": cd + " && pytest"}), sid=f"c{i}", cwd=a)
+            self.assertEqual(self.run_hook(("Edit", {"file_path": os.path.join(a, "x.py")}), sid=f"c{i}", cwd=a), "", cd)
+            self.assertIn("`pytest`", self.run_hook(("Edit", {"file_path": os.path.join(b, "x.py")}), sid=f"c{i}", cwd=a), cd)
+
+    def test_a_pass_in_a_temp_folder_is_not_a_pass_of_the_repository(self):
+        self.run_hook(("Bash", {"command": "D=$(mktemp -d); cd $D && pytest -q"}))
+        self.assertEqual(self.run_hook(self.edit()), "")
+        self.run_hook(("Bash", {"command": "D=$(mktemp -d); (cd $D && pytest -q); npm test"}))  # 저장소에서도 돌렸다
+        self.assertIn("npm test", self.run_hook(self.edit()))
+        self.run_hook(("Bash", {"command": "cd tests && pytest -q"}))  # git이 아닌 프로젝트의 아래 폴더 — 프로젝트 전체의 통과로 본다
+        self.assertTrue(self.run_hook(self.edit()))
+
+    def test_parallel_edits_tell_once(self):
         self.run_hook(PASS)
-        self.assertTrue(self.run_hook(("Edit", {"file_path": os.path.join(wt, "a.py")}), cwd=wt,
-                                      env={"CLAUDE_PROJECT_DIR": os.path.join(self.root, "proj")}))
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(6) as ex:
+            out = list(ex.map(lambda i: self.run_hook(self.edit(f"p{i}.py")), range(6)))
+        self.assertEqual(sum(map(bool, out)), 1, out)
+
+    def test_the_notice_names_the_test_not_the_first_command(self):  # 12-23 실사용: 23번 중 10번은 적힌 명령에 테스트가 없었다
+        for cmd, want in ((f"cd {self.root} && git diff > /tmp/x && python3 -m unittest lib.test_a 2>&1 | tail -1", "`python3 -m unittest lib.test_a`"),
+                          ("python3 - <<'E'\nx\nE\npytest -k 'a or b' -q", "`pytest -k … -q`")):
+            self.run_hook(("Bash", {"command": cmd}))
+            self.assertIn(want, self.run_hook(self.edit()))
 
     def test_sessions_are_kept_apart(self):
         self.run_hook(PASS, sid="s1")
@@ -221,7 +317,16 @@ class HookTest(unittest.TestCase):
         self.assertNotIn("command", rows[0])  # 명령 원문은 남기지 않는다
 
     def test_bad_input_is_silent(self):
-        for raw in ("", "[]", "{", json.dumps({"tool_name": "Edit", "session_id": "../x"})):
+        self.run_hook(PASS)
+        seen = os.path.join(self.root, ".cache", "baton", "stale-test", "s1")
+        for name, text in (("main.0.json", "{"), ("main.1.json", "[]"), ("main.json", '{"id": "x", "cmd": "pytest", "ts": "1"}')):  # 깨진 상태·옛 판 상태
+            with open(os.path.join(seen, name), "w") as f:
+                f.write(text)
+        self.assertTrue(self.run_hook(self.edit()))
+        self.assertEqual(self.run_hook(self.edit()), "")
+        ev = lambda **k: json.dumps({"tool_name": "Bash", "session_id": "s1", **k})
+        for raw in ("", "[]", "{", json.dumps({"tool_name": "Edit", "session_id": "../x"}), ev(tool_input={"command": ["pytest"]}),
+                    ev(tool_input={"command": "cd 'x\" && ((( pytest"}, cwd=3), ev(tool_input={"command": "echo > \0"}), ev(tool_input="x")):
             r = subprocess.run([sys.executable, HOOK], input=raw, capture_output=True, text=True, timeout=20,
                                env={**os.environ, "XDG_CACHE_HOME": os.path.join(self.root, ".cache")})
             self.assertEqual((r.returncode, r.stdout), (0, ""), raw)

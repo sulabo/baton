@@ -48,7 +48,9 @@ import datetime, os, posixpath, re, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import notes
 
-REF = re.compile(r"(?<![A-Za-z0-9_./-])([A-Za-z0-9_./-]+):([0-9]+)(?![0-9A-Za-z_])`?")   # 닫는 백틱까지 — 표시는 그 뒤에 붙인다
+# 백틱 안은 통째로 경로다(한글·공백·`app/[id]/page.tsx`). 닫는 백틱까지 읽는다 — 표시는 그 뒤에 붙인다
+REF = re.compile(r"((?<=`)[^`\n:]+(?=:[0-9][0-9.,~–-]*`)|(?<![A-Za-z0-9_./-])[A-Za-z0-9_./-]+):([0-9]+)(?![0-9A-Za-z_])`?")
+BARE = re.compile(r"(?<![A-Za-z0-9_./-])[A-Za-z0-9_./-]+$")
 RANGED = re.compile(r"(?:\.\.|[-~–,])[0-9]")   # 붙여 쓴 것만 — `a.py:5 - 3단계`, 줄 넘긴 `- 1번`은 범위가 아니다
 HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 
@@ -56,6 +58,12 @@ HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 def git(root, *args):
     r = subprocess.run(["git", "-C", root] + list(args), capture_output=True, text=True, encoding="utf-8", errors="replace")
     return r.returncode, r.stdout
+
+
+def path_in(text, exists):
+    """REF가 읽은 경로 글에서 있는 파일 → (앞에 붙은 글, 경로). 통째로는 없으면 끝 토막을 본다(`python3 a.py:3`). 둘 다 없으면 None."""
+    bare = BARE.search(text)
+    return next(((text[:i], text[i:]) for i in (0, bare.start() if bare else 0) if exists(text[i:])), None)
 
 
 def move(hunks, line):
@@ -86,7 +94,7 @@ class Repo:
             elif git(self.root, "cat-file", "-e", "%s:%s" % (self.to, path))[0] != 0:
                 self._f[path] = (len(old.splitlines()), None)
             else:
-                code, out = git(self.root, "diff", "-U0", "--no-renames", "--no-ext-diff", "--no-color", "--text", "--no-textconv", self.base, self.to, "--", path)
+                code, out = git(self.root, "diff", "-U0", "--no-renames", "--no-ext-diff", "--no-color", "--text", "--no-textconv", self.base, self.to, "--", ":(literal)" + path)
                 if code != 0:
                     raise ValueError("git diff를 못 읽었다: %s" % path)
                 hs = [(int(m.group(1)), int(m.group(2) or 1), int(m.group(4) or 1))
@@ -110,10 +118,12 @@ def shift(body, repo):
     moved, broken = [], []
 
     def one(m):
-        path, line = m.group(1), int(m.group(2))
-        n, hs = repo.file(path)
-        if n is None:           # 도장 때 저장소에 없던 글 — 참조가 아니다(`12:30` 같은 것)
+        line = int(m.group(2))
+        found = path_in(m.group(1), lambda p: repo.file(p)[0] is not None)
+        if not found:           # 도장 때 저장소에 없던 글 — 참조가 아니다(`12:30` 같은 것)
             return m.group(0)
+        lead, path = found
+        n, hs = repo.file(path)
         rest = body[m.end():]
         if rest.startswith(notes.MARK_LINE):   # 지난 실행이 표시해 둔 참조 — 사람이 고칠 때까지 그대로
             broken.append((path, line))
@@ -126,7 +136,7 @@ def shift(body, repo):
             return m.group(0) + notes.MARK_LINE
         if new != line:
             moved.append((path, line, new))
-            return "%s:%d%s" % (path, new, tick)
+            return "%s%s:%d%s" % (lead, path, new, tick)
         return m.group(0)
 
     return REF.sub(one, body), moved, broken
@@ -142,14 +152,11 @@ def split_fm(text):
     return [], text
 
 
-def stamp(fm_lines, commit, date=None):
-    out = []
-    for l in fm_lines:
-        if l.startswith("checked_commit:"):
-            l = 'checked_commit: "%s"' % commit
-        elif date and l.startswith("checked:"):
-            l = "checked: %s" % date
-        out.append(l)
+def stamp(fm_lines, commit, date):
+    """머리 항목의 도장(날짜·커밋)을 바꾼다. 지워진 항목은 닫는 `---` 앞에 넣는다."""
+    new = {"checked": "checked: %s" % date, "checked_commit": 'checked_commit: "%s"' % commit}
+    out = [new.get(l.split(":")[0], l) for l in fm_lines]
+    out[-1:-1] = [l for l in new.values() if l not in out]
     return out
 
 
@@ -197,7 +204,7 @@ def plan(root, folder, all_notes, checked=(), today=None, base_rev=None):
         if dirty:
             skip(name, "가리키는 파일에 커밋 안 된 수정이 있다: %s" % ", ".join(dirty))
             continue
-        seen = checked == "all" or n["no"] in checked
+        seen = fm_lines and (checked == "all" or n["no"] in checked)   # 머리 항목이 없는 노트에는 도장을 찍을 자리가 없다
         since = []
         for label, key in (("코드", "files"), ("문서", "docs")):
             got = changed(root, base, head, notes.as_list(n["fm"].get(key, []))) if base else []
@@ -213,23 +220,23 @@ def plan(root, folder, all_notes, checked=(), today=None, base_rev=None):
             count["다시 봄"] += 1
             tail = " · 손으로 고칠 참조('%s' 표시): %s" % (notes.MARK_LINE.strip(), hand) if broken else ""
             report.append("%s: 다시 봄 — %s · 도장 %s → %s%s" % (name, shifts, base or "없음", head, tail))
-            writes[n["path"]] = "\n".join(stamp(fm_lines, head, today)) + "\n" + new_body
+            writes[n["path"]] = "\n".join(stamp(fm_lines, head, today) + [new_body])
         elif broken:
             count["사람 몫"] += 1
             report.append("%s: 사람 몫 — 내용이 바뀐 참조 %d개('%s' 표시): %s · %s%s"
                           % (name, len(broken), notes.MARK_LINE.strip(), hand, shifts, info))
             if new_body != body:
-                writes[n["path"]] = "\n".join(fm_lines) + "\n" + new_body
+                writes[n["path"]] = "\n".join(fm_lines + [new_body])
         elif moved:
             count["참조 옮김"] += 1
             report.append("%s: 참조 옮김 — %s%s" % (name, shifts, info))
-            writes[n["path"]] = "\n".join(fm_lines) + "\n" + new_body
+            writes[n["path"]] = "\n".join(fm_lines + [new_body])
         else:
             count["그대로"] += 1
             report.append("%s: 그대로%s" % (name, info))
     index = all_notes.get(notes.INDEX)
     if index is not None:
-        k = sum(1 for m in REF.finditer(index) if git(root, "cat-file", "-e", "%s:%s" % (head, m.group(1)))[0] == 0)
+        k = sum(1 for m in REF.finditer(index) if path_in(m.group(1), lambda p: git(root, "cat-file", "-e", "%s:%s" % (head, p))[0] == 0))
         if k:
             report.append("%s: 줄 참조 %d개는 기준 커밋이 없어 옮기지 않는다 — 직접 본다" % (notes.INDEX, k))
     return report, writes, count

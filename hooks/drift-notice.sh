@@ -91,6 +91,8 @@ if [ -z "$SUM" ]; then    # 요약이 없으면 못 센 것이다 — 조용히 
 fi
 STALE=$(echo "$SUM" | sed -E 's/^(요약: 재확인|Summary: re-check) ([0-9]*).*/\2/'); STALE=${STALE:-0}
 FRESH=$(echo "$SUM" | sed -E 's/.* (신선|fresh) ([0-9]*).*/\2/'); FRESH=${FRESH:-0}
+# 문서만 바뀐 개념은 0이면 요약 줄에 없다. 빼고 말하면 개념 15개에서 "다시 확인할 1개, 그대로 1개"가 된다(12-22)
+DOCS=$(echo "$SUM" | sed -nE 's/.* (문서 확인|check the docs) ([0-9]+).*/\2/p'); DOCS=${DOCS:-0}
 # 파서 경고(fresh.sh의 '주의: 코드 펜스…' · 'Warning: a code fence…')가 있으면 재확인 0건이어도 알린다 — 표에 없는 개념이 있을 수 있다
 PWARN=$(echo "$OUT" | grep -E '^(주의: 코드 펜스|Warning: a code fence)' | sed -E 's/^(주의|Warning): //')
 [ "$STALE" -eq 0 ] && [ -z "$PWARN" ] && exit 0
@@ -104,7 +106,8 @@ if [ "$L" = ko ]; then
   FENCE="개념 지도의 ${FLINE}번째 줄에서 연 코드 블록이 닫히지 않아서, 그 뒤 개념 ${FLOST}개를 읽지 못했어요."
   [ -n "$FLINE" ] && [ -n "$FLOST" ] || FENCE="개념 지도 일부를 읽지 못했어요: ${PW1}."
   if [ "$STALE" -gt 0 ]; then
-    MSG="[baton] 개념 지도에서 다시 확인할 개념이 ${STALE}개 있어요(그대로인 개념 ${FRESH}개). 자세히 보려면 /drift"
+    [ "$DOCS" -gt 0 ] && D_KO=", 문서만 바뀐 개념 ${DOCS}개" || D_KO=""
+    MSG="[baton] 개념 지도에서 다시 확인할 개념이 ${STALE}개 있어요(그대로인 개념 ${FRESH}개${D_KO}). 자세히 보려면 /drift"
     [ -n "$PWARN" ] && MSG="$MSG
 $FENCE"
   else MSG="[baton] $FENCE 자세히 보려면 /drift"; fi
@@ -117,7 +120,8 @@ else
   if [ "$STALE" -gt 0 ]; then
     if [ "$STALE" -eq 1 ]; then MSG="[baton] 1 concept in the concept map needs another look"
     else MSG="[baton] ${STALE} concepts in the concept map need another look"; fi
-    MSG="$MSG (${FRESH} unchanged). For details: /drift"
+    [ "$DOCS" -gt 0 ] && D_EN=", ${DOCS} with only doc changes" || D_EN=""
+    MSG="$MSG (${FRESH} unchanged${D_EN}). For details: /drift"
     [ -n "$PWARN" ] && MSG="$MSG
 $FENCE"
   else MSG="[baton] $FENCE For details: /drift"; fi

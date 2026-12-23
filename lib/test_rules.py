@@ -138,6 +138,32 @@ class DecideTest(unittest.TestCase):
                            capture_output=True, text=True, env=dict(env, BATON_LOG=os.path.join(d, "l.jsonl")))
         self.assertEqual((r.returncode, r.stderr), (0, ""))
 
+    def test_repo_root_is_the_git_top_unless_the_folder_has_its_own_handoff(self):
+        # 12-23: CLAUDE_PROJECT_DIR(대화를 연 폴더)를 그대로 루트로 써서, 하위 폴더에서 열면 최상위의 인계서가 안 들어가고 "없으니 새로 쓰라"고 했다
+        home = os.path.realpath(repo({"plain/x": "", "r/pkg/deep/x": "", "r/own/HANDOFF.md": "h", "r/a": ""}))
+        r = os.path.join(home, "r")
+        git(r, "init", "-q"); git(r, "add", "."); git(r, "commit", "-qm", "i")
+        git(r, "worktree", "add", "-q", os.path.join(home, "wt"))
+        git(r, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", r, "mod")
+        os.symlink(os.path.join(r, "pkg"), os.path.join(home, "link"))
+        os.makedirs(os.path.join(r, "broken", ".git"))  # 빈 .git 폴더는 저장소가 아니다(git과 같다)
+        def root(rel, **env):
+            with mock.patch.dict(os.environ, {"HOME": home, "CLAUDE_PROJECT_DIR": os.path.join(home, rel), **env}):
+                return os.path.relpath(rules.repo_root(), home)
+        for opened, want in (("r", "r"), ("r/pkg/deep", "r"), ("wt/pkg", "wt"), ("r/mod/pkg", "r/mod"), ("link", "r"), ("r/broken", "r")):
+            with self.subTest(opened=opened):
+                self.assertEqual(root(opened), want)
+                top = subprocess.run(["git", "-C", os.path.join(home, opened), "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+                self.assertEqual(os.path.relpath(top.stdout.strip(), home), want)  # git이 말하는 최상위와 같다
+        self.assertEqual(root("r/own"), "r/own")  # 하위 폴더에 따로 둔 인계서는 그대로 쓴다
+        self.assertEqual(root("plain"), "plain")  # git이 아니면 연 폴더
+        git(home, "init", "-q")  # 홈이 git 저장소(설정 파일 모음) — 무관한 폴더가 홈의 인계서를 나눠 쓰지 않는다
+        self.assertEqual((root("plain"), root("."), root("r/pkg")), ("plain", ".", "r"))
+        self.assertEqual(root("plain", HOME="/nonexistent"), ".")
+        with mock.patch.dict(os.environ):  # Codex — 훅이 받은 cwd에서 찾는다
+            os.environ.pop("CLAUDE_PROJECT_DIR", None)
+            self.assertEqual(rules.repo_root(os.path.join(r, "pkg")), r)
+
     def test_machine_prompt(self):
         for p in ['<agent-message from="a3d1">\n[Subagent] HANDOFF 갱신했다', '  <task-notification>\n인계 완료',
                   'Another Claude session sent a message: <cross-session-message from="uds:/tmp/x">이어서']:
@@ -281,6 +307,14 @@ class FreshnessTest(unittest.TestCase):
         git(untracked, "init", "-q"); git(untracked, "add", "a"); git(untracked, "commit", "-qm", "a")
         line = rules.freshness_line(rules.handoff_freshness(untracked, "# Session Handoff (작성: 2026-11-08)\n", self.TODAY))
         self.assertIn("커밋된 적 없어 그 뒤 커밋 수를 못 셌다", line)
+
+    def test_repo_without_commits_is_not_called_non_git(self):
+        r = repo({"HANDOFF.md": "x"})
+        git(r, "init", "-q")
+        line = lambda lang: rules.freshness_line(
+            rules.handoff_freshness(r, "# Session Handoff (작성: 2026-11-08)\n", self.TODAY, lang=lang), lang)
+        self.assertIn("그 뒤 커밋 수를 못 셌다(아직 커밋이 없거나 git 시한 초과·오류)", line("ko"))
+        self.assertIn("Could not count the commits since then (no commits yet, or git timed out or failed).", line("en"))
 
     def test_date_label_variants(self):
         for line in ("# Session Handoff (작성일: 2026-10-01)", "# Handoff — 2026-10-01 작성", "# Handoff (Written: 2026-10-01)",
@@ -474,7 +508,7 @@ class EnglishRulesTest(unittest.TestCase):
         self.assertIn("domain    UNCONFIGURED — not set by a person yet (not counted)", out)
         self.assertIn("handoff   MATCHED — but not injected: the prompt asks to confirm the handoff (matched: handoff)",
                       rules.explain(r, "confirm the handoff"))
-        self.assertEqual(lines[-1], "verdict path: rules (no Jev yet — before roadmap step 4)")
+        self.assertEqual(lines[-1], "domain    UNCONFIGURED — not set by a person yet (not counted)")  # 내부 용어 줄(Jev·compiler.py)로 끝나지 않는다
         self.assertNotRegex(out.replace("세이브", ""), "[가-힣]")  # 개념 이름 말고는 한국어가 없다
         self.assertIn("there is no HANDOFF.md to inject", rules.explain(repo({}), "where were we"))
         self.assertIn("no map (CONCEPTS.md missing or unreadable)", rules.explain(repo({}), "x"))

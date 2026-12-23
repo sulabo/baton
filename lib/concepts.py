@@ -41,8 +41,8 @@ KEY_KO = {v: k for k, v in KEY_EN.items()}
 CONCEPT_WORD = r"(?:개념|\b[Cc]oncepts?)"
 # "개념 12", "개념 1·3" 만 잡는다. 문장 안의 일반 · 구분자는 먹지 않는다.
 REF = re.compile(CONCEPT_WORD + r"\s*(" + NUM + r"(?:\s*[·,]\s*" + NUM + r")*)")
-# `경로.확장자:줄번호` 형태의 근거
-EVIDENCE = re.compile(r"`([A-Za-z0-9_./가-힣-]+\.[a-z][a-z0-9]*):[0-9][0-9,~-]*`")
+# `경로.확장자:줄번호` 형태의 근거. 빈칸이 든 것(`python3 a.py:3`)과 `<경로>.py:3`·`$X/a.py:3` 같은 틀은 뺀다
+EVIDENCE = re.compile(r"`([^`:\s<>$*{}]+\.[a-z][a-z0-9]*):[0-9][0-9,~-]*`")
 # related 전용: '관련' 뒤의 개념 가리킴. 개수("개념 35개")·부정("개념 1은 변경 없음")은 가리킴이 아니다
 REL_NUM = re.compile(CONCEPT_WORD + r"\s*(" + NUM + r"(?:\s*[·,~]\s*" + NUM + r")*)(?!\d|\s*(?:개|종|가지))")
 REL_NEG = re.compile(r"^\S{0,3}\s*(?:은|는)?\s*(?:변경\s*없|그대로|무관)"
@@ -189,7 +189,7 @@ def cmd_refs(lines):
 
 
 def cmd_evidence(lines):
-    seen = sorted({m for line in lines for m in EVIDENCE.findall(line)})
+    seen = sorted({m for line in lines for m in EVIDENCE.findall(line) if not m.startswith("~")})  # ~/…은 저장소 밖이다
     print("\n".join(seen))
 
 
@@ -456,9 +456,10 @@ def stale_docs(body):
 
 
 def cautions(text, ko=True):
-    """착각을 부르는 상태(CAUTION)의 개념만 [dict(num, title, mark, files, why, line)]. 파일을 열 때 한 줄 알리는 훅이 쓴다.
+    """착각을 부르는 상태(CAUTION)의 개념만 [dict(num, title, mark, files, why, line, checked)]. 파일을 열 때 한 줄 알리는 훅이 쓴다.
     files: 그 개념을 알릴 파일. 낡은 문서는 코드가 맞으니 코드가 아니라 '어긋남'이 인용한 낡은 문서를 연 순간 알린다
-    (인용을 못 찾으면 예전처럼 '파일'). why: 요약표 '한 줄' 칸(무엇이 어긋났는지, 잘라서). line: 지도에서 그 절 제목의 줄 번호."""
+    (인용을 못 찾으면 예전처럼 '파일'). why: 요약표 '한 줄' 칸(무엇이 어긋났는지, 잘라서). line: 지도에서 그 절 제목의 줄 번호.
+    checked: 메타 줄의 확인 날짜(없으면 "") — 판정은 그날 것이라, 파일이 그 뒤 바뀌었으면 틀릴 수 있다."""
     lines = unicodedata.normalize("NFC", text).splitlines()
     table = table_cells(lines)
     heads = {}
@@ -480,7 +481,8 @@ def cautions(text, ko=True):
             files = [p for p in stale_docs(body) if p not in files] or files
         why = next((row[c] for c in WHY_COLS if row.get(c)), "")
         out.append({"num": num, "title": name.partition(" — ")[0].strip(), "mark": mark, "files": files,
-                    "why": clip(why, CAUTION_WHY) if why else "", "line": heads.get(num, 0)})
+                    "why": clip(why, CAUTION_WHY) if why else "", "line": heads.get(num, 0),
+                    "checked": (re.search(r"\d{4}-\d\d-\d\d", meta.get("확인", "")) or [""])[0]})
     return out
 
 

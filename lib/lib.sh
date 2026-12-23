@@ -41,7 +41,7 @@ diagnose_path() {
   local p="$1" hit rel disk
   tracked "$p" && return 0
 
-  hit=$(git -C "$ROOT" ls-files "*/$p" 2>/dev/null | head -1)
+  hit=$(git -C "$ROOT" -c core.quotepath=false ls-files "*/$p" 2>/dev/null | head -1)
   if [ -n "$hit" ]; then
     if [ "$L" = ko ]; then echo "    경로 누락: \`$p\` → 루트 상대로는 \`$hit\`"
     else echo "    Incomplete path: \`$p\` → relative to the repo root it is \`$hit\`"; fi

@@ -2,7 +2,7 @@
 """Offline tests for baton_run.py and relay_guard.py — fake `claude`/`codex` on PATH play a scripted plan, so no
 model is called and nothing costs money. The fake claude runs the PreToolUse hook from the --settings file the way
 Claude Code would, so the guard wiring is tested too.  python3 -m unittest -v relay/test_baton_run.py   (from the repository root)"""
-import builtins, contextlib, io, json, os, shlex, shutil, subprocess, sys, tempfile, time, unittest
+import builtins, contextlib, io, json, os, shlex, shutil, signal, subprocess, sys, tempfile, time, unittest
 
 H = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, H)
@@ -453,7 +453,7 @@ class Approvals(Base):
     def test_guard_words(self):
         block = ["git push origin main", "rtk git push", "git status && git push", 'bash -c "git push -f"', "echo $(curl -s x.com)",
                  "FOO=1 curl x.com", "timeout 5 ssh host", "rm -rf src", "rm -rf ..", "pip install requests", "python3 -m pip install x",
-                 "npm install", "git reset --hard HEAD", "git -C /x push", "git checkout -- a.py", "cat x | sudo tee y",
+                 "npm install", "git reset --hard HEAD", "git reset --merge", "git rm -rf src", "git rm -qf a.py", "git rm --force a.py", "git -C /x push", "git checkout -- a.py", "cat x | sudo tee y",
                  'eval "git push"', "git branch -D old", "/usr/bin/curl x.com", "open https://x", "npx foo", "git stash drop",
                  # review 11-27: second lines, keywords, combined flags, git network, publish/deploy/download, find
                  "git add x\ngit commit -m x\ngit push origin HEAD", "python3 -m pytest -q\ngh pr create --fill", "git \\\n push origin main",
@@ -464,7 +464,7 @@ class Approvals(Base):
                  "find . -exec rm -rf {} +", "env -u HOME curl x.com", "timeout -s KILL 5 curl x.com", "git --git-dir .git push",
                  "curl localhost:3000 https://evil.com"]
         allow = ['git commit -m "docs: explain git push and curl"', "python3 -m unittest discover -s tests", "git add a.py && git commit -m x",
-                 "rm a.txt", "npm test", "git reset HEAD a", "git log --oneline | head", 'grep -n "curl" a.sh', 'echo "unbalanced',
+                 "rm a.txt", "npm test", "git reset HEAD a", "git rm -rq src", "git rm -rf --cached src", "git rm --dry-run -f a", "git log --oneline | head", 'grep -n "curl" a.sh', 'echo "unbalanced',
                  "git branch --show-current", "git stash", "git diff HEAD~1", "rm -rf build dist", "rm -f a.pyc", "rm -rf /tmp/x",
                  "curl localhost:3000", "curl -s http://127.0.0.1:8000/health", "command -v gh", "git restore --staged a.py", "git clean -n",
                  "git commit -m \"$(cat <<'EOF'\nfiles that don't open cleanly; curl later\nEOF\n)\"", "cat > x.md <<'EOF'\ndon't open\ngit push\nEOF",
@@ -1504,6 +1504,17 @@ class Design1128(Base):
         self.assertNotIn("--strict-mcp-config", a)
         self.assertEqual(json.loads(rd(e2.settings))["enabledPlugins"], {"baton@baton": False})
 
+    def test_user_settings_follow_claude_config_dir(self):
+        def paths(**kv):
+            e = {k: v for k, v in os.environ.items() if k != "CLAUDE_CONFIG_DIR"}
+            r = subprocess.run([sys.executable, "-c", "import baton_run as b, json; print(json.dumps([b.USER_SETTINGS, b.WATCH]))"],
+                               cwd=os.path.dirname(baton_run.__file__), env=dict(e, **kv), capture_output=True, text=True, check=True)
+            return json.loads(r.stdout)
+        self.assertEqual(paths(), ["~/.claude/settings.json", ["~/.claude/settings.json", "~/.claude/plugins/installed_plugins.json",
+                                                               "~/.codex/config.toml"]])
+        self.assertEqual(paths(CLAUDE_CONFIG_DIR="/x/cfg"), ["/x/cfg/settings.json", ["/x/cfg/settings.json",
+                                                             "/x/cfg/plugins/installed_plugins.json", "~/.codex/config.toml"]])
+
     def test_p4_an_unreadable_user_settings_file_turns_nothing_off(self):
         wr(baton_run.USER_SETTINGS, "{not json")
         self.assertEqual(baton_run.user_plugins(), [])
@@ -1598,7 +1609,7 @@ class Design1128(Base):
         for path in ("/r/.baton/relay-grants.json", os.path.expanduser("~/.zshrc"), "/r/.git/hooks/pre-commit"):
             w = relay_guard.why_blocked("Write", {"file_path": path}, "/r")
             self.assertTrue(w and not relay_guard.inner(w), path)
-        for c in ("rm -rf src", "git reset --hard HEAD", "git branch -D old", "find . -name x -delete", "git commit --amend -m x"):
+        for c in ("rm -rf src", "git reset --hard HEAD", "git reset --merge", "git rm -rf src", "git branch -D old", "find . -name x -delete", "git commit --amend -m x"):
             self.assertTrue(relay_guard.inner(relay_guard.why_blocked("Bash", {"command": c}, "/r")), c)
         self.assertFalse(relay_guard.inner(relay_guard.SWEEP))
         self.assertTrue(relay_guard.inner(relay_guard.why_blocked("Bash", {"command": "rm -rf src && git add -A"}, "/r")), "inner beats SWEEP")
@@ -2334,6 +2345,354 @@ class English(Base):
             self.assertTrue(vf.format(cmd="c", rc=1, out="o").startswith(vf[:12]), lang)
             self.assertEqual(baton_run.LEFT.findall(baton_run.PROTOCOL.replace("N)", "4)"))[-1:], [("4", "")] if lang == "ko" else [("", "4")],
                              "the protocol's format is what LEFT reads")
+
+
+class Starting(Base):
+    def test_a_merge_in_progress_is_refused_and_kept(self):
+        git(self.repo, "checkout", "-q", "-b", "other")
+        wr(f"{self.repo}/o.txt", "o\n")
+        git(self.repo, "add", "o.txt")
+        git(self.repo, "commit", "-q", "-m", "o")
+        git(self.repo, "checkout", "-q", "main")
+        git(self.repo, "merge", "-q", "--no-commit", "--no-ff", "other")
+        rc, out = self.run_main("chat", "--repo", self.repo)
+        self.assertEqual(rc, 1)
+        self.assertIn("merging", out)
+        self.assertIn("finish or abort it first", out)
+        self.assertNotIn("--quit", out)  # git suggests it, and it drops the merge
+        self.assertEqual(git(self.repo, "symbolic-ref", "--short", "HEAD"), "main")
+        git(self.repo, "commit", "-q", "-m", "merged")
+        self.assertEqual(len(git(self.repo, "log", "-1", "--format=%p").split()), 2, "still a merge commit")
+
+
+    def test_run_without_a_readable_task_file_leaves_the_repo_alone(self):
+        with open(f"{self.tmp}/euc.md", "wb") as f:
+            f.write(b"\xc7\xd1\xb1\xdb\n")
+        for p in (f"{self.tmp}/nofile.md", f"{self.tmp}/euc.md", self.tmp):
+            rc, out = self.run_main("run", "--repo", self.repo, "--task", p)
+            self.assertEqual(rc, 1)
+            self.assertIn(p, out)
+            self.assertEqual(git(self.repo, "symbolic-ref", "--short", "HEAD"), "main")
+            self.assertFalse(os.path.exists(f"{self.repo}/.baton"), "no state of a run that never started")
+
+
+    def test_a_shadow_reads_a_diff_that_is_not_utf8(self):
+        self.set_plan([dict(ctx=1000, tools=[dict(tool="Bash", input=dict(command="printf '\\307\\321\\n' > euc.txt"))]),
+                       dict(agent="codex", expect="euc.txt", text=view_text(), usage={}),
+                       dict(ctx=1000, text="SHADOW: OK")])
+        e = self.engine(grow=10 ** 6, shadow=True)
+        e.paragraph(e.send("일"))
+        self.assertEqual(e.state()["shadows"][-1]["verdict"], "ok")
+        self.assertEqual(self.committed(), {"euc.txt"})
+
+
+    def test_unreadable_files_do_not_stop_the_run_and_the_persons_is_never_committed(self):
+        wr(f"{self.repo}/secret", "s\n")
+        os.chmod(f"{self.repo}/secret", 0)
+        self.addCleanup(lambda: os.path.exists(f"{self.repo}/secret") and os.chmod(f"{self.repo}/secret", 0o600))
+        self.set_plan([dict(ctx0=1000, ctx=1200, tools=[dict(tool="Write", input=dict(file_path="app.py", content="x\n")),
+                                                        dict(tool="Bash", input=dict(command="echo a > locked; chmod 000 locked"))]), HANDOFF_STEP])
+        e = self.engine()
+        t = e.send("일")
+        os.chmod(f"{self.repo}/secret", 0o600)  # the person opens it again during the run: still theirs
+        with quiet() as out:
+            e.maybe_switch(t)
+        self.assertEqual(self.committed(), {"app.py", "HANDOFF.md"})
+        self.assertIn("커밋하지 않음", out.getvalue())
+        self.assertIn("locked", out.getvalue())
+
+
+    def test_a_git_repo_made_inside_the_repo_is_left_out_and_said_once(self):
+        for first in ("", " && git add a && git -c user.name=t -c user.email=t@e.invalid commit -qm a"):  # no commit: git add fails; one: an empty link
+            with self.subTest(first=first):
+                shutil.rmtree(f"{self.repo}/v", ignore_errors=True)
+                name = "real1.py" if first else "real.py"
+                wr(f"{self.plan}.pos", "0")
+                self.set_plan([dict(ctx0=1000, ctx=1200, tools=[
+                    dict(tool="Bash", input=dict(command="mkdir v && cd v && git init -q && echo a > a" + first)),
+                    dict(tool="Write", input=dict(file_path=name, content="1\n"))]), dict(HANDOFF_STEP, tools=[]), dict(ctx=1000)])
+                wr(f"{self.repo}/HANDOFF.md", HANDOFF_OK)
+                e = self.engine()
+                with quiet() as out:
+                    e.maybe_switch(e.send("일"))
+                self.assertEqual(self.committed(), {name})
+                self.assertTrue(os.path.exists(f"{self.repo}/v/a"))
+                e.send("또")
+                with quiet() as again:
+                    e._commit(e.seg(), "x")
+                self.assertEqual((out.getvalue().count("v/"), again.getvalue()), (1, ""))
+
+    def test_a_closed_terminal_does_not_stop_the_commit_that_leaves_something_out(self):
+        class Closed(io.StringIO):
+            def write(self, s):
+                raise OSError(5, "Input/output error")
+        self.set_plan([dict(ctx=1000, tools=[dict(tool="Bash", input=dict(command="mkdir v && git -C v init -q; echo 1 > real.py"))])])
+        e = self.engine(grow=10 ** 6)
+        e.send("일")
+        with contextlib.redirect_stdout(Closed()):
+            self.assertEqual(e.salvage(), ["real.py"])
+
+    def test_a_submodule_is_committed_only_when_its_own_head_moved(self):
+        git(self.tmp, "init", "-q", "-b", "main", "lib")
+        git(f"{self.tmp}/lib", "-c", "user.name=t", "-c", "user.email=t@e.invalid", "commit", "-q", "--allow-empty", "-m", "a")
+        git(self.repo, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", f"{self.tmp}/lib", "sub")
+        git(self.repo, "commit", "-q", "-m", "sub")
+        commit = "cd sub && git add x && git -c user.name=t -c user.email=t@e.invalid commit -qm x"
+        self.set_plan([dict(ctx=1000, tools=[dict(tool="Bash", input=dict(command="echo x > sub/x"))]),
+                       dict(ctx=1000, tools=[dict(tool="Bash", input=dict(command=commit))])])
+        e = self.engine(grow=10 ** 6)
+        e.send("일")
+        with quiet() as out:
+            self.assertEqual(e._commit(e.seg(), "x"), [])
+        self.assertIn("sub", out.getvalue())
+        e.send("또")
+        self.assertEqual(e._commit(e.seg(), "x"), ["sub"])
+
+
+    def test_the_merge_line_names_only_a_branch_that_exists(self):
+        empty = f"{self.tmp}/empty"
+        git(self.tmp, "init", "-q", "-b", "main", empty)
+        git(self.repo, "branch", "side")
+        for repo, before, line in ((self.repo, ["switch", "-q", "side"], True), (self.repo, ["switch", "-q", "--detach", "main"], False),
+                                   (empty, None, False)):
+            with self.subTest(before=before):
+                if before:
+                    git(repo, *before)
+                self.set_plan([])
+                with answers("/exit"):
+                    _, out = self.run_main("chat", "--repo", repo)
+                branch = git(repo, "symbolic-ref", "--short", "HEAD")
+                self.assertIn(branch, out.splitlines()[-1])
+                self.assertEqual(f"git switch side && git merge {branch}" in out, line)
+                self.assertEqual("git switch" in out, line, out)
+                git(repo, "branch", "-m", f"was-{line}")  # the next run may start in the same second
+
+
+class Signals(Base):
+    """The real process: a closed terminal (SIGHUP) or SIGTERM commits the work and ends the child, like Ctrl-C."""
+    WORK = "echo $PPID > ../agent.pid; sleep 20"  # $PPID: the fake claude
+
+    def default_signals():  # a background shell job starts with SIGINT ignored, one under nohup with SIGHUP ignored
+        signal.signal(signal.SIGINT, signal.SIG_DFL)
+        signal.signal(signal.SIGHUP, signal.SIG_DFL)
+
+    def start(self, *args, setup=default_signals):
+        e = dict(os.environ, HOME=self.tmp, PYTHONPYCACHEPREFIX=f"{self.tmp}/pyc")
+        p = subprocess.Popen([sys.executable, baton_run.__file__, *args, "--repo", self.repo, "--stage", self.stage], env=e, text=True,
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True, preexec_fn=setup)
+
+        def end():
+            p.kill()  # nothing to do when it ended
+            p.wait()
+            p.stdin.close()
+            p.stdout.close()
+        self.addCleanup(end)
+        return p
+
+    def until(self, path):
+        end = time.time() + 20
+        while not (os.path.exists(path) and rd(path)):
+            self.assertLess(time.time(), end, f"no {path}")
+            time.sleep(0.05)
+        return rd(path).strip()
+
+    def slow_git(self):
+        """A git whose commit says it started and then takes a second."""
+        real = shutil.which("git")
+        # Python, not sh: dash (sh on Ubuntu) unblocks the signals it inherits, which git itself does not
+        wr(f"{self.bin}/git", f"#!{sys.executable}\nimport os, sys, time\nif 'commit' in sys.argv:\n    open({self.tmp + '/committing'!r}, 'w').write('x')\n"
+                              f"    time.sleep(1)\nos.execv({real!r}, [{real!r}] + sys.argv[1:])\n")
+        os.chmod(f"{self.bin}/git", 0o755)
+
+    def subjects(self):
+        return git(self.repo, "log", "--format=%s").splitlines()[:-1]
+
+    def test_a_signal_commits_the_work_and_ends_the_child(self):
+        for cmd, sig in (("run", signal.SIGHUP), ("run", signal.SIGTERM), ("run", signal.SIGINT), ("chat", signal.SIGHUP), ("chat", signal.SIGTERM)):
+            with self.subTest(cmd=cmd, sig=sig):
+                git(self.repo, "checkout", "-q", "main")
+                git(self.repo, "checkout", "-q", "-b", f"baton/{cmd}-{sig}")  # its own work branch: two runs can start in one second
+                for f in (f"{self.plan}.pos", f"{self.tmp}/agent.pid"):
+                    if os.path.exists(f):
+                        os.remove(f)
+                self.set_plan([dict(ctx=1000, tools=[dict(tool="Write", input=dict(file_path="new.py", content="x\n")),
+                                                     dict(tool="Bash", input=dict(command=self.WORK))])])
+                p = self.start(cmd, *(["--task", self.task("일")] if cmd == "run" else []))
+                if cmd == "chat":
+                    p.stdin.write("일\n")
+                    p.stdin.flush()  # stdin stays open: only the signal can end the chat
+                child = int(self.until(f"{self.tmp}/agent.pid"))
+                os.kill(p.pid, sig)
+                p.wait(timeout=15)
+                self.assertEqual(self.state()["status"], "interrupted")
+                self.assertEqual(self.committed(), {"new.py"})
+                with self.assertRaises(ProcessLookupError):
+                    os.kill(child, 0)
+
+    def test_a_second_signal_does_not_cut_the_commit_short(self):
+        self.slow_git()
+        for sig in (signal.SIGHUP, signal.SIGINT):
+            with self.subTest(sig=sig):
+                git(self.repo, "checkout", "-q", "main")
+                git(self.repo, "checkout", "-q", "-b", f"baton/two-{sig}")
+                for f in (f"{self.plan}.pos", f"{self.tmp}/agent.pid", f"{self.tmp}/committing"):
+                    if os.path.exists(f):
+                        os.remove(f)
+                self.set_plan([dict(ctx=1000, tools=[dict(tool="Write", input=dict(file_path="new.py", content="x\n")),
+                                                     dict(tool="Bash", input=dict(command=self.WORK))])])
+                p = self.start("run", "--task", self.task("일"))
+                self.until(f"{self.tmp}/agent.pid")
+                os.killpg(p.pid, sig)
+                self.until(f"{self.tmp}/committing")
+                os.killpg(p.pid, sig)  # the terminal sends it to git too
+                p.wait(timeout=15)
+                self.assertEqual((self.state()["status"], self.committed()), ("interrupted", {"new.py"}))
+                self.assertFalse(os.path.exists(f"{self.repo}/.git/index.lock"))
+
+    def test_a_signal_during_a_normal_commit_waits_for_it(self):
+        self.slow_git()
+        self.set_plan([dict(ctx=1000, text="RELAY: DONE", tools=[dict(tool="Write", input=dict(file_path="new.py", content="x\n"))]), HANDOFF_STEP])
+        p = self.start("run", "--task", self.task("일"))
+        self.until(f"{self.tmp}/committing")
+        os.killpg(p.pid, signal.SIGTERM)
+        p.wait(timeout=15)
+        self.assertEqual(self.subjects(), ["baton relay: segment 1 (claude) → done"], "that commit, whole, and no second one")
+
+    def test_nohup_keeps_ignoring_a_hangup(self):
+        self.set_plan([dict(ctx=1000, text="RELAY: DONE", tools=[dict(tool="Bash", input=dict(command="echo 1 > ../agent.pid; sleep 1"))]), HANDOFF_STEP])
+        p = self.start("run", "--task", self.task("일"), setup=lambda: signal.signal(signal.SIGHUP, signal.SIG_IGN))
+        self.until(f"{self.tmp}/agent.pid")
+        os.kill(p.pid, signal.SIGHUP)
+        self.assertEqual(p.wait(timeout=20), 0)
+        self.assertEqual(self.state()["status"], "done")
+
+    def test_a_signal_ends_the_check_command(self):
+        self.set_plan([dict(ctx=1000)])
+        p = self.start("run", "--task", self.task("일"), "--verify", "echo $$ > ../check.pid; sleep 20; true")
+        check = int(self.until(f"{self.tmp}/check.pid"))
+        os.kill(p.pid, signal.SIGTERM)
+        p.wait(timeout=15)
+        for _ in range(40):  # reaped by init, not by us
+            try:
+                os.kill(check, 0)
+            except ProcessLookupError:
+                return
+            time.sleep(0.05)
+        self.fail("the check command is still running")
+
+    def test_after_kill_9_the_next_run_names_the_files_it_will_not_commit(self):
+        self.set_plan([dict(ctx=1000, tools=[dict(tool="Write", input=dict(file_path="new.py", content="x\n")),
+                                             dict(tool="Bash", input=dict(command="echo $PPID > ../agent.pid; sleep 20"))])])
+        p = self.start("run", "--task", self.task("일"))
+        child = int(self.until(f"{self.tmp}/agent.pid"))
+        p.kill()
+        p.wait()
+        os.kill(child, signal.SIGKILL)
+        with answers("/exit"):
+            _, out = self.run_main("chat", "--repo", self.repo)
+        line = next(x for x in out.splitlines() if "커밋하지 않음" in x)
+        self.assertIn("new.py", line)
+        self.assertIn("지난 실행이 갑자기 꺼져서", line)
+        self.assertIn("new.py", git(self.repo, "status", "--porcelain"), "never committed as the AI's: it may be the person's")
+        with answers("/exit"):  # that chat ended well: the line stays, the guess about a cut-off run goes
+            _, out = self.run_main("chat", "--repo", self.repo)
+        self.assertIn("new.py", out)
+        self.assertNotIn("갑자기", out)
+
+
+class NoCodex(Base):
+    """Codex missing, or there but not usable (not logged in): the relay goes on with Claude, and a passing failure does not count."""
+    LIMIT = dict(ctx=1000, limited=True)
+    CLAUDE = dict(ctx=1000, text="claude answers")
+
+    def setUp(self):
+        super().setUp()
+        self.slept, self.real_sleep = [], baton_run.time.sleep
+        baton_run.time.sleep = self.slept.append  # the engine's rest and run's 30 s before a retry
+        self.addCleanup(setattr, baton_run.time, "sleep", self.real_sleep)
+
+    def rate(self, used, after):
+        return {"five_hour": {"utilization": used, "resetsAt": int(time.time()) + after}}
+
+    def agents(self):
+        return [c["agent"] for c in self.calls()]
+
+    def chat(self, *says, args=()):
+        with answers(*says, "/exit"):
+            return self.run_main("chat", "--repo", self.repo, "--grow", "1000000", *args)
+
+    def test_without_codex_it_says_so_and_runs_claude_only(self):
+        os.remove(f"{self.bin}/codex")
+        self.set_plan([dict(ctx=1000, rate=self.rate(0.91, 100)), HANDOFF_STEP, self.CLAUDE, HANDOFF_STEP])
+        with mock_env(PATH=f"{self.bin}:/usr/bin:/bin"):
+            rc, out = self.chat("일", "또")
+        self.assertEqual((rc, set(self.agents()), self.state()["solo"]), (0, {"claude"}, True))
+        self.assertIn("codex가 없어 Claude만 씀", out)
+        self.assertIn("claude answers", out)
+        self.assertEqual(len(self.slept), 1, "it waited for the window, as --solo does")
+
+    def test_with_codex_nothing_is_said(self):
+        self.set_plan([self.CLAUDE, HANDOFF_STEP])
+        _, out = self.chat("일")
+        self.assertNotIn("Claude만", out)
+        self.assertFalse(self.state()["solo"])
+
+    def test_codex_failing_twice_in_a_row_hands_the_same_request_to_claude(self):
+        self.set_plan([dict(ctx=1000, tools=[dict(tool="Write", input=dict(file_path="a.py", content="x\n"))]), HANDOFF_STEP,  # --simulate-limit-after 1
+                       dict(agent="codex", expect="둘", fail=True), dict(agent="codex", expect="둘 다시", fail=True),
+                       dict(self.CLAUDE, expect="둘 다시"), dict(self.CLAUDE, rate=self.rate(0.95, 100)), HANDOFF_STEP])
+        rc, out = self.chat("하나", "둘", "둘 다시", "셋", args=("--simulate-limit-after", "1"))
+        self.assertEqual((rc, self.agents()), (0, ["claude"] * 2 + ["codex"] * 2 + ["claude"] * 3), "the 95% window later does not go to Codex again")
+        self.assertEqual(out.count("다시 말해 주세요"), 1)
+        self.assertIn("↻ Claude로 (Codex를 쓸 수 없어 이제부터 Claude만 씀: codex exec failed rc=1", out)
+        self.assertEqual(len(self.slept), 1, "no wait for Codex's failure (Claude was open); one for the 95% window")
+
+    def test_one_passing_codex_failure_stays_with_codex(self):
+        ok = dict(agent="codex", writes={"b.py": "x\n"})
+        self.set_plan([dict(self.LIMIT, rate=self.rate(1, 3600)), dict(ok, fail=True), ok, dict(ok, fail=True), ok,
+                       dict(agent="codex", writes={"HANDOFF.md": HANDOFF_OK})])
+        rc, out = self.chat("하나", "하나 다시", "둘", "둘 다시")
+        self.assertEqual(self.agents(), ["claude"] + ["codex"] * 5, "failures apart from each other are not two in a row")
+        self.assertNotIn("Claude만", out)
+
+    def test_codex_down_while_claude_is_limited_rests_until_the_window(self):
+        self.set_plan([dict(self.LIMIT, rate=self.rate(1, 3600)), dict(agent="codex", fail=True), dict(agent="codex", fail=True),
+                       dict(self.CLAUDE, expect="다시"), HANDOFF_STEP])
+        rc, out = self.chat("하나", "다시")
+        self.assertEqual((rc, len(self.slept)), (0, 1))
+        self.assertTrue(3600 <= self.slept[0] <= 3661, self.slept)
+        self.assertIn("Codex는 쓸 수 없음", out)
+        self.assertIn("claude answers", out)
+
+    def test_codex_down_and_a_window_past_the_wait_cap_stops_with_the_work_committed(self):
+        self.set_plan([dict(self.LIMIT, rate=self.rate(1, 9999), tools=[dict(tool="Write", input=dict(file_path="a.py", content="x\n"))]),
+                       dict(agent="codex", fail=True), dict(agent="codex", fail=True)])
+        rc, out = self.chat("하나", "다시", args=("--max-wait", "600"))
+        self.assertEqual((rc, self.slept), (1, []))
+        self.assertIn("Codex는 쓸 수 없다", out)
+        self.assertEqual(git(self.repo, "status", "--porcelain"), "")
+
+    def test_run_goes_on_with_claude_after_its_one_retry(self):
+        self.set_plan([dict(ctx=1000, text="RELAY: NEXT 둘"), HANDOFF_STEP, dict(agent="codex", fail=True), dict(agent="codex", fail=True),
+                       dict(ctx=1000, text="RELAY: DONE"), HANDOFF_STEP])
+        rc, _ = self.run_main("run", "--repo", self.repo, "--task", self.task("일"), "--simulate-limit-after", "1")
+        self.assertEqual((rc, self.state()["status"], self.slept), (0, "done", [30]))
+
+    def test_codex_gone_when_a_real_limit_hits_needs_no_second_try_either(self):
+        self.set_plan([dict(self.LIMIT, rate=self.rate(1, 100), tools=[dict(tool="Bash", input=dict(command=f"rm {self.bin}/codex"))]),
+                       dict(self.CLAUDE, expect="하나"), HANDOFF_STEP])
+        with mock_env(PATH=f"{self.bin}:/usr/bin:/bin"):
+            rc, out = self.chat("하나")
+        self.assertEqual((rc, len(self.slept)), (0, 1))
+        self.assertIn("claude answers", out)
+        self.assertNotIn("다시 말해 주세요", out)
+
+    def test_codex_gone_during_the_run_needs_no_second_try(self):
+        self.set_plan([dict(ctx=1000, tools=[dict(tool="Bash", input=dict(command=f"rm {self.bin}/codex"))]), HANDOFF_STEP, self.CLAUDE, HANDOFF_STEP])
+        with mock_env(PATH=f"{self.bin}:/usr/bin:/bin"):
+            rc, out = self.chat("하나", "둘", args=("--simulate-limit-after", "1"))
+        self.assertEqual((rc, set(self.agents())), (0, {"claude"}))
+        self.assertNotIn("다시 말해 주세요", out)
 
 
 if __name__ == "__main__":

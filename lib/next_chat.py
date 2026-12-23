@@ -10,6 +10,7 @@
   offered → (take) asked → (begin, "예"를 고른 때) saving → (ready) done. 한 대화에 한 번만 묻는다.
   offered·saving일 때만 Stop이 다시 적는다(note_stop). begin이 앞 판정을 지워, 판정은 늘 저장을 맡긴 뒤의 Stop 것이다.
 끄기: BATON_NEXT_CHAT=off. BATON_SPLIT_NOTICE=off나 BATON_HANDOFF_AUTO=off여도 묻지 않는다(인계서 갱신 요청이 없다).
+BATON_HANDOFF_INJECT=off여도 묻지 않는다(새 대화의 "이어서"에 인계서가 들어가지 않는다).
 
   next_chat.py take <sid>            물을 것이 있으면 문구(JSON)를 내고 물은 것으로 적는다. 없으면 아무것도 내지 않는다
   next_chat.py begin <sid>           "예"를 골랐다 — 지금 인계서를 기준으로 잡고 {"ok": true}. 못 적으면 아무것도 내지 않는다(넘어가지 않는다)
@@ -124,7 +125,8 @@ def texts(lang, label, path):
 def take(sid):
     """물을 문구(dict) 또는 None. 도는 일이 있으면 남겨 두고 다음 턴 끝에 다시 본다. 물었다고 못 적으면 묻지 않는다(한 번만이라는 약속)."""
     d = load(sid)
-    if d.get("state") != "offered" or d.get("busy") is not False or config.off("BATON_NEXT_CHAT", d.get("root")):
+    if d.get("state") != "offered" or d.get("busy") is not False or any(
+            config.off(k, d.get("root")) for k in ("BATON_NEXT_CHAT", "BATON_HANDOFF_INJECT")):
         return None
     d["state"] = "asked"
     if not save(sid, d):

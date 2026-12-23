@@ -1,22 +1,23 @@
 ---
 description: Checks whether this plugin is ready to run in this repo. 이 플러그인이 이 저장소에서 돌 준비가 됐는지 점검한다.
-allowed-tools: Bash(python3 ${CLAUDE_PLUGIN_ROOT}/lib/config.py)
+allowed-tools: Bash(python3 ${CLAUDE_PLUGIN_ROOT}/lib/config.py), Bash(python3 ${CLAUDE_PLUGIN_ROOT}/lib/reporoot.py)
 ---
 
 Check the following in order, and for **each one that fails, write one line on what to do about it**. Reply in the
 user's language.
 
 ```bash
-git rev-parse --show-toplevel                                    # is this a git repo
-find . -maxdepth 2 -name CONCEPTS.md                             # is there a concept map
+python3 ${CLAUDE_PLUGIN_ROOT}/lib/reporoot.py                    # the folder where the hooks look for the handoff and the map: <root> below
+git -C "<root>" rev-parse --show-toplevel                        # is it in a git repo
+find "<root>" -maxdepth 2 -name CONCEPTS.md                      # is there a concept map
 grep -c -E '^- \*\*(메타|Meta)\*\*:' <that file>                 # does it have metadata lines (none: freshness can't be computed)
-git ls-files --error-unmatch HANDOFF.md                          # is the handoff tracked (not tracked: no promotion review)
-ls DECISIONS.md                                                  # is there a decision log
+git -C "<root>" ls-files HANDOFF.md                              # is the handoff tracked (no output: not tracked, no promotion review)
+ls "<root>/DECISIONS.md"                                         # is there a decision log
 python3 ${CLAUDE_PLUGIN_ROOT}/lib/config.py                      # was /baton-setup run, can the config file be read, output language
 ls -d "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/skills/{handoff,ontology,baton-setup,relay} 2>/dev/null   # personal skills with the plugin's skill names
 ```
 
-Run the `config.py` line exactly as written (pre-approved, read only). Claude Code fills in the plugin path when it
+Run the `reporoot.py` and `config.py` lines exactly as written (pre-approved, read only). Claude Code fills in the plugin path when it
 loads this file; the plugin-root variable is not set in the shell, so don't replace the path with a shell variable.
 Don't answer each item only with works / doesn't work. When something doesn't work, write **what it stops from
 working**.

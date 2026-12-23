@@ -17,7 +17,7 @@ inside=$(python3 - "$SRC" "$DST" <<'PY'
 import os, sys, unicodedata
 n = lambda p: unicodedata.normalize("NFC", os.path.realpath(p))
 src, dst = n(sys.argv[1]), sys.argv[2]
-while not os.path.isdir(dst): dst = os.path.dirname(dst)
+while not os.path.isdir(dst): dst = os.path.dirname(dst) or "."
 dst = n(dst)
 print("yes" if dst == src or dst.startswith(src + os.sep) else "no")
 PY

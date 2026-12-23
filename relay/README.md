@@ -7,7 +7,7 @@
 ## 1. What you need
 
 - `git`, `python3` 3.9 or later, and the `claude` CLI, logged in.
-- Codex is optional (`codex login` first). Without it, add `--solo`: Claude only, and it waits for the usage window instead.
+- Codex is optional (`codex login` first). Without it, the relay runs on Claude only (the same as `--solo`) and waits for the usage window instead.
 - A git repo. Your branch is left alone: commits go to a new branch `baton/<time>`.
 
 ## 2. Start
@@ -34,6 +34,6 @@ Anything that leaves your machine or is hard to undo (push, network, deploys, wr
 
 ## 5. When you are done
 
-The last line prints the work branch and the `git merge` line to take it. `python3 ~/baton-relay/relay/baton_run.py status --repo .` shows what the last run did. All options: `~/baton-relay/relay/baton -h`.
+The last line prints the work branch and, when you started on a branch, the `git merge` line to take it. `python3 ~/baton-relay/relay/baton_run.py status --repo .` shows what the last run did. All options: `~/baton-relay/relay/baton -h`.
 
 The chat speaks English when baton's language is English (`BATON_LANG`, the settings file, or your locale); set `BATON_LANG=ko` for Korean.

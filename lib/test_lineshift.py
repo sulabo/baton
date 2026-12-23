@@ -156,6 +156,22 @@ class PlanTest(RepoCase):
         report, writes, count = self.plan(checked="all", today="2026-12-05")
         self.assertIn('checked_commit: "%s"' % head, writes["src/세이브.md"])
 
+    def test_checked_puts_back_a_stamp_line_someone_removed(self):
+        # 12-23: "도장 없음 → a0c7463"이라 하고 파일에는 날짜만 썼다
+        for gone in ("checked_commit:", "checked:"):
+            text = "\n".join(l for l in note(self.base, self.BODY).split("\n") if not l.startswith(gone))
+            self.write("concepts/src/세이브.md", text); head = self.commit("no " + gone)
+            report, writes, count = self.plan(checked={1}, today="2026-12-05")
+            fm = notes.parse_note("세이브.md", writes["src/세이브.md"])["fm"]
+            self.assertEqual((fm["checked_commit"], str(fm["checked"]), fm["status"]), (head, "2026-12-05", "일치"), gone)
+
+    def test_a_note_without_front_matter_is_not_said_to_be_stamped(self):
+        body = "# 세이브\n\n- 문서 `docs/g.md:2`.\n"
+        self.write("concepts/src/세이브.md", body); self.commit("no fm")
+        self.write("docs/g.md", "새 줄\ng1\ng2\n"); self.commit("doc")
+        report, writes, count = self.plan(checked="all")
+        self.assertEqual((writes["src/세이브.md"], count["다시 봄"]), (body.replace(":2`", ":3`"), 0))
+
     def test_line_numbers_are_read_against_the_notes_last_commit_not_the_stamp(self):
         # #89 직전: 노트가 도장 뒤 커밋에서 참조만 고쳐졌다. 도장 기준으로 밀면 두 번 민다
         self.write("docs/g.md", "새 줄\ng1\ng2\ng3\ng4\ng5\n"); self.commit("doc 1")
@@ -163,6 +179,23 @@ class PlanTest(RepoCase):
         self.write("docs/g.md", "새 줄\n또 새 줄\ng1\ng2\ng3\ng4\ng5\n"); self.commit("doc 2")
         report, writes, count = self.plan()
         self.assertIn("`docs/g.md:4`", writes["src/세이브.md"])
+
+    def test_paths_with_korean_spaces_or_brackets_move_too(self):
+        # 12-23: 경로를 영문 글자로만 읽어 "옮길 참조가 없다"고 했다
+        paths = ("문서/가이드.md", "app/[id]/page.tsx", "my docs/a.md", "@x/a.ts", "app/(shop)/p.tsx")
+        for p in paths + ("app/i/page.tsx",):
+            self.write(p, "1\n2\n3\n4\n")
+        body = "- " + "·".join("`%s:3`" % p for p in paths) + ", 명령 `python3 src/a.py:4`, 범위 `문서/가이드.md:2-3`"
+        self.write("concepts/src/세이브.md", note(self.base, body)); self.write("concepts/_색인.md", "# 지도\n\n- `문서/가이드.md:1`\n")
+        self.commit("note 2")
+        for p in paths + ("src/a.py",):
+            self.write(p, "새 줄\n" + self.read(p))
+        self.write("app/i/page.tsx", "새 줄\n새 줄\n1\n2\n3\n4\n")   # `[id]`를 글롭으로 읽으면 이 파일의 조각이 섞인다
+        self.commit("code")
+        report, writes, count = self.plan()
+        self.assertIn("- " + "·".join("`%s:4`" % p for p in paths) + ", 명령 `python3 src/a.py:5`, 범위 `문서/가이드.md:2 (줄 확인 필요)-3`",
+                      writes["src/세이브.md"])
+        self.assertIn("줄 참조 1개", report[-1])
 
     def test_things_that_are_not_references_are_left_alone(self):
         self.write("12", "x\n" * 40)                                  # 이름이 숫자인 파일이 있어도 폴더·없는 경로는 안 건드린다

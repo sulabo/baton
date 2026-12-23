@@ -12,8 +12,11 @@
 # characters" — 넘으면 세션 폴더의 파일로 저장하고 경로와 앞 2,000자 미리보기만 넘긴다. "this cap has no setting or environment
 # variable to raise it". 실측(루프 2)도 같다: 8,995자는 그대로 들어갔고, 20,826자는 파일로 빠져 에이전트가 그 파일을 다시 cat했다.
 # ponytail: 여유 400자. 문서의 "characters"가 UTF-16 단위인지는 확인 못 함 — 그렇다면 이모지처럼 BMP 밖 글자는 둘로 센다.
-# 인계서 본문 예산은 머리말·신선도 한 줄(최대 rules.FRESHNESS_MAX)·꼬리 안내 몫을 뺀 나머지다 — 최소 8,724자로(11-24 머리말 문장 추가 뒤)
-# 검사기 상한 8,700자(PR #14)를 늘 넘는다. 영어는 머리말이 길어 신선도 상한이 rules.FRESHNESS_MAX_EN이고 최소 8,714자다.
+# Codex는 따로 자른다(이슈 #109, 0.179.0 소스 hooks/src/output_spill.rs·https://developers.openai.com/codex/hooks "Large hook output"): UTF-8
+# 4바이트를 1토큰으로 세어 2,500토큰(한글 약 3,300자)을 넘으면 앞뒤만 남기고 전체는 임시 파일로 뺀다. hooks.codex.json이 이 훅의 상한을
+# LIMIT_CHARS로 올린다 — 한 글자는 4바이트 이하라 어떤 글이든 들어간다. 그래도 잘리면(다른 호스트·상한 변경) 머리말이 파일을 열라고 한다.
+# 인계서 본문 예산은 머리말·신선도 한 줄(최대 rules.FRESHNESS_MAX)·꼬리 안내 몫을 뺀 나머지다 — 최소 8,703자로(12-23 잘림 조건 추가 뒤)
+# 검사기 상한 8,700자(PR #14)를 늘 넘는다. 영어는 머리말이 길어 신선도 상한이 rules.FRESHNESS_MAX_EN이고 최소 8,705자다.
 # hooks/test_handoff_inject.py HookOutputBudgetTest가 두 언어의 셈을 묶는다.
 # 넘치면 잘랐다는 것을 한 줄로 말한다 — 조용히 자르면 뒤쪽에 있는 다음 행동을 "없음"으로 읽는다.
 # 필독 줄: "관련 파일·심볼" 절에서 (필독)·(must read) 표시가 붙은 항목(최대 3개)을 신선도 줄 바로 뒤 한 줄로 올린다
@@ -26,8 +29,7 @@
 # "그대로 이어서 진행한다"와 함께 주입된 일로 그 뒷문장만 "주장 한두 개를 확인한 뒤 진행"으로 바꿨다(재독 영향 미측정).
 # 신선도는 실제로 넣을 때만 센다(git 합계 rules.GIT_BUDGET 3초) — machine·already로 건너뛸 때는 git을 부르지 않는다.
 # 훅 시한은 10초(hooks.json)다. 신선도는 훅 시작 + HOOK_DEADLINE(8.5초)을 넘겨 쓰지 않고, 시간이 없으면 못 셌다고 적고 넣는다.
-# 그 앞의 repo_root(Codex만)·config.repo_key(설정에 저장소 절이 있을 때)는 git이 멈추면 각 5초 — 그 둘만으로 10초에 닿을 수
-# 있다(이 기능 전부터, PR #16 기준 Codex+설정 10.1초 실측). 그때 훅이 죽으면 인계서는 조용히 안 들어간다 — 이 PR에서 안 고친다.
+# 그 앞의 config.repo_key(설정에 저장소 절이 있을 때)는 git이 멈추면 5초를 쓴다. repo_root는 git을 부르지 않는다(lib/reporoot.py, 12-23).
 # HANDOFF.md에 커밋 안 한 변경이 있으면 신선도 줄 뒤에 "확정 전 초안" 한 줄을 붙인다(DRAFT_LINE 주석, 끄기 BATON_HANDOFF_DRAFT=off).
 # 끄기: BATON_HANDOFF_INJECT=off. 이 스위치들과 추가 트리거 말은 환경변수 또는 설정 파일에서 읽는다(lib/config.py, /baton-setup).
 # 개념 색인: 저장소에 CONCEPTS.md가 있으면 세션의 첫 사람 프롬프트에 한 번 개념 색인(lib/concepts.py index — 개념마다
@@ -73,10 +75,10 @@ from datetime import datetime
 
 PLUGIN = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(PLUGIN, "lib"))
-import concepts, config, handoff_check, i18n, person, rules, runlog
+import concepts, config, handoff_check, i18n, person, reporoot, rules, runlog
 
 LIMIT = 200
-LIMIT_CHARS = 9600  # 훅 출력 전체(문서 상한 10,000자 − 여유 400)
+LIMIT_CHARS = 9600  # 훅 출력 전체(문서 상한 10,000자 − 여유 400). 바꾸면 hooks.codex.json의 additionalContextLimit도 이 값 이상으로
 TAIL_RESERVE = 200  # 잘렸을 때 붙이는 꼬리 안내 몫
 CONCEPT_LIMIT_CHARS = 2000
 HANDOFF_KEEP = handoff_check.MAX_CHARS + 1  # 색인 몫 때문에 인계서 본문 예산을 이 밑으로 줄이지 않는다 — 검사기 상한 + 끝 줄바꿈
@@ -90,8 +92,8 @@ HOOK_DEADLINE = 8.5  # 훅 시작부터 이 초 뒤에는 신선도 git을 부�
 # ponytail: /rewind·다른 훅의 block으로 넣은 맥락이 빠져도 기록 크기는 그대로라 알아채지 못한다 — 다음 "이어서"에서 안 넣는다.
 # 그때는 에이전트가 파일을 직접 읽는다(baton 전 동작). 넣은 줄(hook_additional_context)이 실제로 기록됐는지 보는 쪽으로 올릴 수 있다
 COMPACT_MARKS = (b'"subtype":"compact_boundary"', b'"type":"compacted"')
-HEAD = ("[baton] 아래는 이 저장소 HANDOFF.md의 전문이다(프롬프트가 인계·진행 상황을 가리켜 자동 주입). "
-        "파일을 다시 열 필요 없다. 인계서는 작성 시점의 가설이다 — 다음 행동이 기대는 주장 한두 개만 git·파일로 확인한다. "
+HEAD = ("[baton] 아래는 이 저장소 HANDOFF.md의 전문이다. "
+        "파일을 다시 열 필요 없다 — 잘림 표시(truncated·saved to)가 있으면 연다. 인계서는 작성 시점의 가설이다 — 다음 행동이 기대는 주장 한두 개만 git·파일로 확인한다. "
         "다음 행동은 요청이 아니다: 이어서 하라면 진행하고, 다른 일을 시키면 그 일만 한다. "
         "'소유자 확인'은 되돌릴 수 있으면 권장 기본값대로, 되돌릴 수 없는 것만 묻는다.")
 # 마지막 문장(소유자 결정 11-24): compact 맞대기 실험에서 인계서 갈래에서 실패한 경우가 모두 "사용자에게 확인할 것"을 묻고 멈춘 새 대화였다.
@@ -99,8 +101,8 @@ HEAD = ("[baton] 아래는 이 저장소 HANDOFF.md의 전문이다(프롬프트
 # — 3체인 중 빌드 2, 릴리스 3. 이어서 하라는 요청에서는 그대로 묻지 않고 진행하므로 11-24 문장과 부딪히지 않는다.
 # 영어판은 한국어보다 길어 신선도 한 줄 상한을 rules.FRESHNESS_MAX_EN으로 줄인다 — 두 언어 모두 머리말 + 신선도 상한 + 검사기 상한
 # + 꼬리 몫이 LIMIT_CHARS 안이다(HookOutputBudgetTest). 문장을 더하면서 영어 머리말을 줄여 썼다(docs/GUIDE.md 예시도 바꿔야 한다)
-HEAD_EN = ("[baton] Below is this repo's full HANDOFF.md, injected because the prompt asks about handoff or progress. "
-           "No need to reopen it. It is a hypothesis from when it was written: check the claims the next step depends on. "
+HEAD_EN = ("[baton] Below is this repo's full HANDOFF.md. "
+           "No need to reopen it unless this output is truncated or saved to a file: then read it. It is a hypothesis from when written: check the claims the next step depends on. "
            "Next actions are not requests: do them only if asked to continue, else do just what was asked. "
            "Owner decisions: default if reversible; ask only if irreversible.")
 # 바뀐 줄만(1.5.0 다음 판, 소유자 결정 12-10): 같은 대화에서 인계서가 바뀌면 전문 대신 바뀐 줄만 넣는다. 만든 사람의 14일 기록에서 전문 주입
@@ -112,13 +114,13 @@ HEAD_EN = ("[baton] Below is this repo's full HANDOFF.md, injected because the p
 # ponytail: /rewind·다른 훅의 block으로 앞서 넣은 전문이 빠진 것은 알아채지 못한다(아래 already와 같은 한계) — 머리말이 그때 파일을 열라고 한다.
 DELTA_MAX_RATIO = 0.5
 DELTA_HEAD = ("[baton] 이 대화에 넣은 HANDOFF.md가 그 뒤 바뀌었다. 아래는 바뀐 줄만이다(절 제목 아래 `+` 더하거나 고친 줄, `-` 지운 줄, 표시 없는 줄은 그 앞의 그대로인 줄). "
-              "나머지는 앞서 넣은 그대로다. 앞서 넣은 전문이 맥락에 없으면 파일을 연다.")
+              "나머지는 앞서 넣은 그대로다. 앞서 넣은 전문이 맥락에 없거나 잘렸으면 파일을 연다.")
 DELTA_HEAD_EN = ("[baton] The HANDOFF.md injected earlier in this conversation has changed. Below are only the changed lines "
                  "(under their section heading: `+` added or edited, `-` removed, unmarked = the unchanged line just before). "
-                 "The rest is as injected before. If that full text is no longer in context, open the file.")
-POINTER = ("[baton] 이 저장소에 지난 세션 인계서 HANDOFF.md가 있다{when}. "
+                 "The rest is as injected before. If that full text is no longer in context or was cut off, open the file.")
+POINTER = ("[baton] 이 저장소에 지난 세션 인계서 {name}가 있다{when}. "
            "이 메시지가 이전 작업을 잇는 것이면 먼저 읽고, 아니면 이 줄은 무시한다.")
-POINTER_EN = ("[baton] This repo has a session handoff, HANDOFF.md{when}. "
+POINTER_EN = ("[baton] This repo has a session handoff, {name}{when}. "
               "If this message continues earlier work, read it first; otherwise ignore this line.")
 # 초안 한 줄(BATON_HANDOFF_DRAFT, 기본 켬 — 소유자 결정 12-01 "세션 끝 인계서 자동 초안 + 사람이 고쳐서 확정"): HANDOFF.md에 커밋 안 한
 # 변경이 있으면(git status --porcelain이 무엇이든 내면 — 고침·스테이지·미추적, 무시된 파일은 아님) 신선도 줄 바로 뒤에 붙인다.
@@ -448,15 +450,15 @@ def handoff_pointer(repo, data, machine):
         days = (datetime.date.today() - datetime.date.fromisoformat(day)).days if day else None
     except (OSError, ValueError, TypeError):
         day, days = None, None
-    lang = i18n.lang(repo)
+    lang, name = i18n.lang(repo), reporoot.handoff_name(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
     if lang == "ko":
         when = f"(작성 {day}, {'오늘' if days == 0 else f'{days}일 전'})" if day and days is not None and days >= 0 else ""
-        return POINTER.format(when=when), None
+        return POINTER.format(name=name, when=when), None
     if day and days is not None and days >= 0:
         when = f" (written {day}, " + ("today)" if days == 0 else f"{days} day{'' if days == 1 else 's'} ago)")
     else:
         when = ""
-    return POINTER_EN.format(when=when), None
+    return POINTER_EN.format(name=name, when=when), None
 
 
 def remember_injected(data, sha=None, index=False, pointer=False, text=None, goal=None):
@@ -532,6 +534,17 @@ def take_due(data, prompt, repo, machine):
         return "", None
 
 
+def opened_below(repo, room):
+    """저장소 하위 폴더에서 연 대화면 머리말 첫 문장 끝에 붙일 인계서의 실제 경로(" (…)"), 아니면 "" — 이름만 보고 `HANDOFF.md`로 고쳐 쓰면
+    하위 폴더에 새 파일이 생기고, 그 뒤로는 그것이 최상위의 인계서를 가린다(리뷰 12-23). 신선도 줄이 남긴 자리(room자) 안에서만
+    쓴다: 절대 경로가 넘치면 대화를 연 폴더 기준 경로, 그것도 넘치면 뺀다(인계서가 잘리지 않는 쪽)."""
+    opened = os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
+    name = reporoot.handoff_name(opened)
+    if name != os.path.join(repo, "HANDOFF.md"):
+        return ""
+    return next((f" ({x})" for x in (name, os.path.relpath(name, os.path.realpath(opened))) if len(x) + 3 <= room), "")
+
+
 def inject_handoff(repo, prompt, data, machine=False, hook_deadline=None, reserve=0, limit=LIMIT_CHARS):
     """(넣을 텍스트, 넣은 것 dict, 건너뛴 이유). 조건이 안 맞으면 ("", None, None).
     limit은 이 출력이 쓸 수 있는 글자 수 — 인계서 갱신 요청이 있으면 그 몫을 뺀 값(main).
@@ -572,15 +585,20 @@ def inject_handoff(repo, prompt, data, machine=False, hook_deadline=None, reserv
     deadline = None if hook_deadline is None else min(time.monotonic() + rules.GIT_BUDGET, hook_deadline)
     fresh = rules.safe_freshness(repo, text, deadline, lang)
     fline = rules.freshness_line(fresh, lang)
+    cap = rules.FRESHNESS_MAX if lang == "ko" else rules.FRESHNESS_MAX_EN
     try:
         dline = draft_line(repo, fresh, lang, deadline)
     except Exception:
         dline = ""  # 초안 줄이 깨져도 인계서는 그대로 넣는다
-    if dline and len(fline) + 1 + len(dline) <= (rules.FRESHNESS_MAX if lang == "ko" else rules.FRESHNESS_MAX_EN):
+    if dline and len(fline) + 1 + len(dline) <= cap:
         fline += "\n" + dline
     else:
         dline = ""
-    head = (HEAD if lang == "ko" else HEAD_EN) + "\n" + fline
+    try:
+        where = opened_below(repo, cap - len(fline))  # 초안 줄 다음 순서 — 긴 절대 경로가 "확정 안 된 초안"을 밀어내지 않게
+    except Exception:
+        where = ""  # 경로를 못 구해도 인계서는 그대로 넣는다
+    head = (HEAD if lang == "ko" else HEAD_EN).replace(". ", where + ". ", 1) + "\n" + fline
     try:
         must = handoff_check.must_read_line(text, lang)
     except Exception:
@@ -759,7 +777,7 @@ def main():
     prompt = data.get("prompt", "")
     if not isinstance(prompt, str) or not prompt:
         return
-    repo = rules.repo_root()  # HEAD와 같이 프로세스 cwd 기준(Claude Code는 CLAUDE_PROJECT_DIR, Codex는 세션 cwd에서 훅을 돌린다)
+    repo = rules.repo_root()  # 대화를 연 폴더에서 찾는다(Claude Code는 CLAUDE_PROJECT_DIR, Codex는 훅을 돌리는 세션 cwd)
     # 다른 세션·작업 알림이 보낸 메시지에는 인계서도 개념도 넣지 않는다 — 사람이 부른 것이 아니다
     machine = rules.machine_prompt(prompt)
     # 새 턴 — 저장 검사의 크기 막기 표지(턴에 한 번, hooks/handoff-check.py block_once)를 지운다. 끊긴 턴은 Stop이 없다.

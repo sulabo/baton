@@ -51,7 +51,7 @@ class CautionHookTest(unittest.TestCase):
     def test_stale_doc_fires_on_the_doc_with_why_and_place(self):
         out = self.run_hook(os.path.join(self.root, "docs/guide.md"))
         self.assertEqual(out, "[baton] docs/guide.md — 개념 1 검사 (낡은 문서: 코드와 개념 2가 기준) — 안내서가 옛 상한을 적는다 "
-                              "[근거: CONCEPTS.md:7]")
+                              "(2026-11-20 확인 기준) [근거: CONCEPTS.md:7]")
 
     def test_stale_doc_is_quiet_on_code_and_on_settled_or_unnumbered_cites(self):
         self.assertEqual(self.run_hook(os.path.join(self.root, "lib/check.py")), "")  # 낡은 문서는 코드가 맞다
@@ -69,11 +69,17 @@ class CautionHookTest(unittest.TestCase):
 
     def test_shared_file_lists_only_flagged_concepts(self):
         out = self.run_hook(os.path.join(self.root, "lib/shared.py"))
-        self.assertEqual(out, "[baton] lib/shared.py — 개념 3 조립기 (미구현: 문서가 코드보다 앞섬) [근거: CONCEPTS.md:18]")
+        self.assertEqual(out, "[baton] lib/shared.py — 개념 3 조립기 (미구현: 문서가 코드보다 앞섬) (2026-11-20 확인 기준) [근거: CONCEPTS.md:18]")
 
     def test_dot_file_keeps_its_dot(self):  # 개념 3의 파일
         self.assertIn("개념 3 조립기", self.run_hook(os.path.join(self.root, ".gitignore")))
         self.assertEqual(self.run_hook(os.path.join(self.root, "gitignore"), sid="s3"), "")
+
+    def test_no_check_date_adds_nothing(self):  # 메타 줄에 확인 날짜가 없는 지도
+        with open(os.path.join(self.root, "CONCEPTS.md"), "w", encoding="utf-8") as f:
+            f.write(MAP.replace("확인=2026-11-20(`9cd1928`) · ", ""))
+        self.assertEqual(self.run_hook(os.path.join(self.root, "lib/shared.py")),
+                         "[baton] lib/shared.py — 개념 3 조립기 (미구현: 문서가 코드보다 앞섬) [근거: CONCEPTS.md:18]")
 
     def test_once_per_concept_per_session(self):
         self.assertTrue(self.run_hook(os.path.join(self.root, "lib/shared.py")))
@@ -94,7 +100,7 @@ class CautionHookTest(unittest.TestCase):
     def test_english(self):
         out = self.run_hook(os.path.join(self.root, "docs/guide.md"), extra_env={"BATON_LANG": "en"})
         self.assertEqual(out, "[baton] docs/guide.md — concept 1 검사 (stale doc: the code and concept 2 decide) — "
-                              "안내서가 옛 상한을 적는다 [evidence: CONCEPTS.md:7]")
+                              "안내서가 옛 상한을 적는다 (as of the 2026-11-20 check) [evidence: CONCEPTS.md:7]")
 
 
 if __name__ == "__main__":

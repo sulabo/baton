@@ -271,38 +271,50 @@ def language_line(repo, t):
     return t(f"출력 언어: {lang}(정한 곳: {language_source(src, t)})", f"Output language: {lang} (source: {language_source(src, t)})")
 
 
+def unused(key, value, lang=None):
+    """훅이 적힌 대로 쓰지 않는 값이면 그 까닭, 쓰는 값이면 None. BATON_LOG는 상대 경로도 그대로 쓴다(lib/runlog.py)."""
+    return None if key == "BATON_LOG" else invalid(key, value, lang)
+
+
+def value_lines(repo, lang, t):
+    """이 저장소에 정해 둔 값 한 줄씩(환경변수·설정 파일). 훅이 쓰지 않는 값은 까닭을 붙인다."""
+    lines = []
+    for k in SCALAR_KEYS if repo else ():
+        v = get(k, repo, None)
+        if v is not None:
+            why = unused(k, v, lang)
+            lines.append(f"  {k}={v}{t(' (환경변수)', ' (environment variable)') if k in os.environ else ''}"
+                         + (t(f" — 쓰이지 않는 값: {why}", f" — not used: {why}") if why else ""))
+    for k in LIST_KEYS if repo else ():
+        n = len(terms(k, repo))
+        if n:  # 개인 자료 단어 자체는 다시 출력하지 않는다
+            lines.append(t(f"  {k}: {n}개", f"  {k}: {n} {'entry' if n == 1 else 'entries'}"))
+    return lines
+
+
 def status(repo=None, lang=None):
     """사람이 읽는 설정 상태 몇 줄. 마지막 줄은 출력 언어와 그것을 정한 곳. lang: 이 줄들의 언어(없으면 i18n으로 정한다)."""
     t = tr(repo, lang)
     p = path()
+    rest = value_lines(repo, lang or t("ko", "en"), t) + [language_line(repo, t)]
     if not p:
         return [t("설정 파일: 위치를 못 정함(HOME·XDG_CONFIG_HOME 없음) — 코드 기본값과 환경변수만 쓴다",
                   "Config file: no location (neither HOME nor XDG_CONFIG_HOME is set). Only code defaults and environment "
-                  "variables apply"), language_line(repo, t)]
+                  "variables apply")] + rest
     if not os.path.exists(p):
         return [t(f"설정 파일: 없음({p}) — /baton-setup을 아직 안 돌렸다. 코드 기본값과 환경변수만 쓴다",
-                  f"Config file: none ({p}). /baton-setup has not been run. Only code defaults and environment variables apply"),
-                language_line(repo, t)]
+                  f"Config file: none ({p}). /baton-setup has not been run. Only code defaults and environment variables apply")] + rest
     data = load()
     if data is None:
         return [t(f"설정 파일: 있지만 못 읽음({p}) — 깨진 JSON이거나 권한 문제. 훅은 설정 없이 돈다",
-                  f"Config file: present but unreadable ({p}): broken JSON or a permission problem. The hooks run without it"),
-                language_line(repo, t)]
+                  f"Config file: present but unreadable ({p}): broken JSON or a permission problem. The hooks run without it")] + rest
     lines = [t(f"설정 파일: 읽힘({p}, 권한 {oct(os.stat(p).st_mode & 0o777)[2:]})",
                f"Config file: read ({p}, mode {oct(os.stat(p).st_mode & 0o777)[2:]})")]
     if repo:
         repos = data.get("repos") if isinstance(data.get("repos"), dict) else {}
         has = repo_key(repo) in repos
         lines.append(t(f"이 저장소 절: {'있음' if has else '없음'}", f"Section for this repo: {'yes' if has else 'no'}"))
-        for k in SCALAR_KEYS:
-            v = get(k, repo, None)
-            if v is not None:
-                lines.append(f"  {k}={v}{t(' (환경변수)', ' (environment variable)') if k in os.environ else ''}")
-        for k in LIST_KEYS:
-            n = len(terms(k, repo))
-            if n:  # 개인 자료 단어 자체는 다시 출력하지 않는다
-                lines.append(t(f"  {k}: {n}개", f"  {k}: {n} {'entry' if n == 1 else 'entries'}"))
-    return lines + [language_line(repo, t)]
+    return lines + rest
 
 
 if __name__ == "__main__":

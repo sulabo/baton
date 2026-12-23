@@ -31,7 +31,8 @@ rejected list first.**
 
 ### 2. Write and commit the handoff
 
-Write `HANDOFF.md` at the repo root (with no repository, in the current folder), keeping only the latest copy.
+Write `HANDOFF.md` at the repo root (no repository, or the current folder has its own: there), keeping only
+the latest copy.
 **Update, do not rewrite:** start from the existing file, not from memory — carry forward every line that is still
 true, move finished next actions to "Changes made", and delete only what you know is obsolete. Lines under "Failed
 approaches", "Promotion candidates" and "Rejected" are meant to survive across sessions.
@@ -87,7 +88,7 @@ On Claude Code, the baton Stop hook may add a request to your next prompt (after
 context has grown large; the rules are in `REFERENCE.md`). Before you answer:
 
 - Do step 2 without the commit: update `HANDOFF.md` starting from the current file. If the
-  save-time check says the check passed, do not run the checker; if it says part of the check couldn't run, run the
+  save-time check says it passed or found nothing new, do not run the checker; if it says part of the check couldn't run, run the
   checker (the gate's first part); otherwise fix what it reports, and restore each listed dropped line that is still
   true.
 - Check anything you need in one Bash call before you write (there is no step 1 call on this path: if step 1 shows a
@@ -187,7 +188,7 @@ Korean (한국어):
 ## Promotion stops at a proposal
 
 Forbidden is **filling it in by guessing**. **When the owner tells you the reason and the rejected alternatives, record
-them with the `/decision` skill; if either is missing, do not write the entry.** Raise each candidate with **what** (a
+them in `DECISIONS.md`; if either is missing, do not write the entry.** Raise each candidate with **what** (a
 one-line draft), **why promote** (which versions, how many times, hashes) and **blank fields** ("rejected alternatives",
 "reason") for the owner. When the owner writes it, suggest one `- 관련:` (related) line for the `/ontology` skill
 (format in `REFERENCE.md`). Not sure? Raise it; the owner can reject it.

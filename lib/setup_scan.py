@@ -23,7 +23,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(ROOT, "observer"))
 sys.path.insert(0, os.path.join(ROOT, "observer", "research"))
-import config, i18n, rules
+import config, i18n, reporoot, rules
 import baton_init, split_sim, usage_week
 
 _spec = importlib.util.spec_from_file_location("handoff_check_hook", os.path.join(ROOT, "hooks", "handoff-check.py"))
@@ -177,7 +177,7 @@ def triggers(sessions, root):
 def other_projects(root):
     """~/.claude/projects 아래 폴더마다 세션 하나의 cwd 끝 이름. 이 저장소는 뺀다."""
     names = set()
-    for d in glob.glob(os.path.expanduser("~/.claude/projects/*/")):
+    for d in glob.glob(os.path.join(glob.escape(usage_week.projects_dir()), "*", "")):
         for f in glob.glob(os.path.join(d, "*.jsonl"))[:3]:
             cwd = None
             try:
@@ -224,9 +224,9 @@ def private_candidates(root, lang=None):
     if user and user.lower() not in seen:
         seen.add(user.lower()); out.append({"term": user, "source": t("OS 사용자 이름", "OS user name"), "files": files_with(user)})
     proj = other_projects(root)
-    if not os.path.isdir(os.path.expanduser("~/.claude/projects")):
-        notes.append(t("~/.claude/projects가 없어 다른 프로젝트 이름을 못 셈",
-                       "~/.claude/projects is missing, so other project names could not be counted"))
+    if not os.path.isdir(usage_week.projects_dir()):
+        notes.append(t(f"{usage_week.projects_shown()}가 없어 다른 프로젝트 이름을 못 셈",
+                       f"{usage_week.projects_shown()} is missing, so other project names could not be counted"))
     own = os.path.basename(root).lower()
     shown = 0
     for name in sorted(proj):
@@ -263,9 +263,9 @@ def repo_advice(root, lang=None):
     else:
         tips.append(t("HANDOFF.md 추적됨", "HANDOFF.md is tracked"))
     tips.append(t("DECISIONS.md 있음", "DECISIONS.md exists") if os.path.isfile(os.path.join(root, "DECISIONS.md"))
-                else t("DECISIONS.md가 없다 — 결정이 인계서에만 살다가 사라질 수 있다. 결정이 나오면 /decision으로 시작한다",
+                else t("DECISIONS.md가 없다 — 결정이 인계서에만 살다가 사라질 수 있다. 결정이 나오면 '이 결정과 이유를 DECISIONS.md에 적어줘'",
                        "no DECISIONS.md. Decisions may live only in handoffs and get lost. "
-                       "When a decision is made, start the file with /decision"))
+                       "When a decision is made, ask \"write this decision and its reason to DECISIONS.md\""))
     if rules.concept_path(root)[0]:
         tips.append(t("CONCEPTS.md 있음", "CONCEPTS.md exists"))
     else:
@@ -332,7 +332,8 @@ def language(sessions, root, lang=None):
     return out
 
 
-def scan(root):
+def scan(root, opened=None):
+    """root는 설정 절의 키(git 최상위), opened는 대화를 연 폴더 — 인계서·개념 지도는 훅이 보는 자리(lib/reporoot.py)에서 찾는다."""
     lang = i18n.lang(root)  # 이 실행의 출력 언어 — 한 번만 정해 아래로 넘긴다
     t = config.tr(lang=lang)
     sessions, skipped, nfiles = load_sessions(root)
@@ -347,7 +348,7 @@ def scan(root):
         "nudge": nudge(sessions, lang),
         "triggers": triggers(sessions, root),
         "private_terms": private_candidates(root, lang),
-        "advice": repo_advice(root, lang),
+        "advice": repo_advice(reporoot.of(opened or root), lang),
         "language": language(sessions, root, lang),
     }
 
@@ -357,7 +358,9 @@ def render(r):
     s, n, tg, p = r["sessions"], r["nudge"], r["triggers"], r["private_terms"]
     ex = s["excluded"]
     cur = r["config"]["current"]
-    now = lambda k, d: (t(f" (지금 적용 값 {cur[k]} — 설정 파일·환경변수에서. 그대로 둔다)",
+    bad = {k: why for k, v in cur.items() for why in [config.unused(k, v, r.get("lang"))] if why}
+    now = lambda k, d: (t(f" (정한 값 {cur[k]}는 쓰이지 않는다 — {bad[k]})", f" (the value set, {cur[k]}, is not used: {bad[k]})")
+                        if k in bad else t(f" (지금 적용 값 {cur[k]} — 설정 파일·환경변수에서. 그대로 둔다)",
                           f" (value in effect now: {cur[k]}, from the config file or an environment variable. Left as is)")
                         if k in cur else t(f" (지금 적용 값 {d} — 코드 기본값)", f" (value in effect now: {d}, the code default)"))
     L = [t(f"[baton-setup] {r['repo']} — 읽기만 했다. 아무것도 바꾸지 않았다.", f"[baton-setup] {r['repo']}: read only. Nothing was changed."), ""]
@@ -372,9 +375,9 @@ def render(r):
     L.append(f"  {r['codex']}")
     if not s["files"]:
         L.append(t("  이 저장소 폴더에서 연 Claude Code 세션 기록을 못 찾았다 — 0건이 아니라 못 셈"
-                   "(다른 폴더에서 열었거나, 기록이 지워졌거나, ~/.claude/projects가 없다)",
+                   f"(다른 폴더에서 열었거나, 기록이 지워졌거나, {usage_week.projects_shown()}가 없다)",
                    "  No Claude Code session logs opened in this repo's folder were found. That means could not count, not 0 "
-                   "(the sessions were opened in another folder, the logs were deleted, or ~/.claude/projects is missing)"))
+                   f"(the sessions were opened in another folder, the logs were deleted, or {usage_week.projects_shown()} is missing)"))
     if s["usable"] < r["min_sessions"]:
         L.append(t(f"  표본 {s['usable']}개 — {r['min_sessions']}개 미만이라 문턱은 기본값을 권한다(몇 세션의 우연에 흔들린다)",
                    f"  Sample of {s['usable']}: fewer than {r['min_sessions']}, so the defaults are recommended for the thresholds "
@@ -577,7 +580,7 @@ def main(argv):
     ap.add_argument("repo", nargs="?")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
-    r = scan(here(a.repo))
+    r = scan(here(a.repo), a.repo or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
     print(json.dumps(r, ensure_ascii=False, indent=2) if a.json else render(r))
 
 

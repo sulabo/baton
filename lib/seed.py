@@ -21,7 +21,7 @@ from datetime import date
 sys.dont_write_bytecode = True  # 읽고 한 번 쓰는 명령 — 플러그인 폴더에 __pycache__를 남기지 않는다
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import config, handoff_check, i18n  # noqa: E402
+import config, handoff_check, i18n, reporoot  # noqa: E402
 
 GIT_TIMEOUT = 10
 RECENT_COMMITS = 5   # 최근에 바뀐 파일을 볼 커밋 수
@@ -44,12 +44,12 @@ def git(root, *args):
 
 
 def root_of(path):
-    """(저장소 루트, git 저장소인가). git이 없거나 저장소가 아니면 받은 폴더를 그대로 쓴다."""
+    """(인계서를 둘 저장소 루트, git 저장소인가)."""
     p = os.path.abspath(path)
     if os.path.isfile(p):
         p = os.path.dirname(p)
-    top = git(p, "rev-parse", "--show-toplevel")
-    return (top, True) if top else (p, False)
+    root = reporoot.of(p)  # 주입 훅이 찾는 자리와 같게 — 하위 폴더의 인계서, 홈이 git 저장소인 경우도
+    return root, bool(reporoot.top(p)) and git(root, "rev-parse", "--show-toplevel") is not None
 
 
 def short(text, n=SUBJECT):
@@ -77,7 +77,7 @@ def _status(root):
 
 def _recent(root):
     """최근 커밋 RECENT_COMMITS개에서 바뀐 파일, 최근 것부터. 못 읽으면 빈 목록."""
-    raw = git(root, "log", "-n", str(RECENT_COMMITS), "--name-only", "--format=")
+    raw = git(root, "-c", "core.quotepath=false", "log", "-n", str(RECENT_COMMITS), "--name-only", "--format=")
     if raw is None:
         return []
     out = []
@@ -113,12 +113,14 @@ def collect(path="."):
     root, is_git = root_of(path)
     d = {"root": root, "git": is_git, "name": os.path.basename(root.rstrip(os.sep)) or root,
          "branch": None, "head": None, "subject": None, "head_date": None, "commits": None, "tracked": None,
-         "status": None, "recent": [], "walk": None, "git_missing": False}
+         "status": None, "recent": [], "walk": None, "git_missing": False, "home_git": False}
     if not is_git:
         d["walk"] = _walk(root)
+        d["home_git"] = git(root, "rev-parse", "--show-toplevel") is not None  # 홈 폴더의 저장소 아래 — 그 기록은 이 폴더의 것이 아니다(lib/reporoot.py)
         d["git_missing"] = shutil.which("git") is None  # git이 없어서인지, 저장소가 아니라서인지 구분한다
         return d
-    d["branch"] = git(root, "rev-parse", "--abbrev-ref", "HEAD")
+    b = git(root, "branch", "--show-current")  # 커밋이 없는 저장소에서도 이름이 나온다
+    d["branch"] = "HEAD" if b == "" else b  # 빈 글이면 분리된 HEAD, None이면 못 읽음
     log = git(root, "log", "-1", "--format=%h\x1f%s\x1f%cs")
     if log and log.count("\x1f") == 2:
         d["head"], d["subject"], d["head_date"] = log.split("\x1f")
@@ -177,8 +179,8 @@ def render(d, lang=None, today=None, terms=None):
         where = (branch if branch and branch != "HEAD" else
                  t("없음(분리된 HEAD)", "none (detached HEAD)") if branch else t("읽지 못함", "could not read"))
         shown = f"`{where}`" if branch and branch != "HEAD" else where
-        facts.append(t(f"- [V] 저장소 {d['name']} · 브랜치 {shown} (git rev-parse --abbrev-ref HEAD, {today})",
-                       f"- [V] repo {d['name']}, branch {shown} (git rev-parse --abbrev-ref HEAD, {today})"))
+        facts.append(t(f"- [V] 저장소 {d['name']} · 브랜치 {shown} (git branch --show-current, {today})",
+                       f"- [V] repo {d['name']}, branch {shown} (git branch --show-current, {today})"))
         if d["head"]:
             facts.append(t(f"- [V] 마지막 커밋 {d['head']} {subj} ({d['head_date']}) (git log -1)",
                            f"- [V] last commit {d['head']} {subj} ({d['head_date']}) (git log -1)"))
@@ -187,7 +189,7 @@ def render(d, lang=None, today=None, terms=None):
         if d["commits"] is not None and d["tracked"] is not None:
             facts.append(t(f"- [V] 커밋 {d['commits']:,}개 · 추적 파일 {d['tracked']:,}개 "
                            f"(git rev-list --count HEAD, git ls-files)",
-                           f"- [V] {d['commits']:,} commits, {d['tracked']:,} tracked files "
+                           f"- [V] {d['commits']:,} commit{'' if d['commits'] == 1 else 's'}, {d['tracked']:,} tracked file{'' if d['tracked'] == 1 else 's'} "
                            f"(git rev-list --count HEAD, git ls-files)"))
         if d["status"] is None:
             facts.append(t("- [?] 커밋하지 않은 변경: git status를 읽지 못했다",
@@ -213,6 +215,9 @@ def render(d, lang=None, today=None, terms=None):
         facts.append(t("- [?] git을 찾지 못해 저장소인지 확인하지 못했다 (PATH에 git 없음)",
                        "- [?] git was not found, so whether this is a repo could not be checked (no git on PATH)")
                      if d.get("git_missing") else
+                     t("- [V] 이 폴더만의 git 저장소는 없다 — 홈 폴더의 저장소 아래라 그 기록은 넣지 않았다 (git rev-parse --show-toplevel)",
+                       "- [V] no git repo of its own: it is under the home folder's repo, whose history is left out (git rev-parse --show-toplevel)")
+                     if d.get("home_git") else
                      t("- [V] git 저장소가 아니다 (git rev-parse --show-toplevel)",
                        "- [V] not a git repo (git rev-parse --show-toplevel)"))
         facts.append(t(f"- [V] 폴더 {d['name']} · 파일 {many} (하위 폴더 포함, .으로 시작하는 폴더 제외)",
@@ -302,7 +307,7 @@ def summary(d, lang):
     t = config.tr(lang=lang)
     if not d["git"]:
         return (t("git을 찾지 못함", "git not found") if d.get("git_missing")
-                else t("git 저장소가 아님", "not a git repo"))
+                else t("이 폴더만의 git 저장소가 없음", "no git repo of its own"))
     bits = []
     if d.get("head"):
         bits.append(t(f"마지막 커밋 {d['head']}", f"last commit {d['head']}"))
@@ -365,15 +370,15 @@ def main(argv=None):
     print(t(f"{head}(저장소 {d['name']} · 브랜치 {d['branch'] or '없음'}).",
              f"{head} (repo {d['name']}, branch {d['branch'] or 'none'}).")
           if d["git"] else
-          t(f"{head}(폴더 {d['name']} · git 저장소 아님).", f"{head} (folder {d['name']}, not a git repo)."))
+          t(f"{head}(폴더 {d['name']} · 이 폴더만의 git 저장소 없음).", f"{head} (folder {d['name']}, no git repo of its own)."))
     if existed:
         print(t("  이전 판은 커밋했으면 `git checkout -- HANDOFF.md`로 되살린다",
                 "  If the old one was committed, `git checkout -- HANDOFF.md` brings it back"))
     print(t(f"  근거: {summary(d, lang)}", f"  From: {summary(d, lang)}"))
     print(t("  검사: 문제 없음 (lib/handoff_check.py)", "  Check: no problems (lib/handoff_check.py)"))
     if info["dropped"]:
-        print(t(f"  개인 자료 목록에 걸린 줄 {info['dropped']}개는 초안에서 뺐다",
-                f"  Left out {info['dropped']} line{'' if info['dropped'] == 1 else 's'} that matched the private-words list"))
+        print(t(f"  비밀값·홈 경로·개인 자료 단어가 든 줄 {info['dropped']}개는 초안에서 뺐다",
+                f"  Left out {info['dropped']} line{'' if info['dropped'] == 1 else 's'} with a secret, a home path or a private word"))
     print(t("다음: HANDOFF.md의 [?] 표시를 직접 확인해 [V]로 바꾸고 빈 칸을 채운다. 다 채웠으면 인계서 스킬로 저장하고 커밋한다.",
             "Next: check each [?] in HANDOFF.md, change it to [V], and fill the empty fields. When it is full, save and "
             "commit it with the handoff skill."))

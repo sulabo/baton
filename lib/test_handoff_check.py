@@ -892,6 +892,29 @@ class SkillConfirmTest(unittest.TestCase):
 
 
 class DoctorSkillShadowTest(unittest.TestCase):
+    def test_doctor_asks_the_hooks_rule_for_the_folder(self):
+        # 리뷰 12-23: doctor가 git 최상위를 직접 찾아, 홈이 git 저장소일 때 등에서 훅과 다른 인계서를 점검했다
+        import re, subprocess, tempfile
+        root = os.path.dirname(HERE)
+        with open(os.path.join(root, "commands", "baton-doctor.md"), encoding="utf-8") as f:
+            front, body = f.read().split("\n---\n", 1)
+        block = body.split("```")[1]
+        first = re.search(r"python3 \$\{CLAUDE_PLUGIN_ROOT\}/lib/reporoot\.py(?= )", block).group(0)
+        self.assertIn(f"Bash({first})", front)
+        for line in block.splitlines():
+            if re.search(r"HANDOFF|CONCEPTS|DECISIONS|rev-parse", line):
+                self.assertIn('"<root>', line)
+        with tempfile.TemporaryDirectory() as home:
+            home = os.path.realpath(home)
+            proj, sub = os.path.join(home, "proj"), os.path.join(home, "repo", "pkg")
+            os.makedirs(proj); os.makedirs(sub)
+            for d in (home, os.path.dirname(sub)):
+                subprocess.run(["git", "init", "-q", d], check=True)
+            env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PROJECT_DIR"}
+            for cwd, want in ((proj, proj), (sub, os.path.dirname(sub)), (home, home)):
+                r = subprocess.run([sys.executable, os.path.join(HERE, "reporoot.py")], cwd=cwd, env=dict(env, HOME=home), capture_output=True, text=True)
+                self.assertEqual(r.stdout, want + "\n")
+
     def test_doctor_lists_every_plugin_skill_name(self):
         # 1.0.2: 같은 이름의 개인 스킬(~/.claude/skills/handoff·ontology)이 플러그인 스킬을 가렸다(11-25 실사용, 9월 사본) —
         # /baton-doctor의 ls가 플러그인 스킬 이름(SKILL.md의 name:)을 빠짐없이 본다. 스킬 이름을 바꾸면 이 줄도 바꿔야 한다
@@ -1027,7 +1050,7 @@ class SkillCostRulesTest(unittest.TestCase):
                      "**recommended default**", "Never write `HANDOFF.md` through Bash", "Codex: `apply_patch` gives the hook no path",
                      "End with **exactly these two lines**", "새 세션에서 'HANDOFF.md 읽고 이어서 해줘'라고 시작하세요.", "승격 후보 없음.",
                      "**shorten it to one line**", "raise one only when the owner points it out", "copy the script's format-mismatch line",
-                     "record them with the `/decision` skill; if either is missing, do not write the entry", "Never suggest `/compact`",
+                     "record them in `DECISIONS.md`; if either is missing, do not write the entry", "Never suggest `/compact`",
                      # 1.6.0: Stop이 막지 않아 요청은 다음 프롬프트에 온다 — 인계서 먼저, 그다음 답, 답 끝에 그 한 줄(소유자 12-12)
                      "Before you answer:", "Then answer, ending with the request's one line, word for word"):
             self.assertIn(rule, self.skill)
@@ -1081,6 +1104,23 @@ class InjectBudgetTest(unittest.TestCase):
                 self.assertIn(last, ctx)
                 self.assertNotIn("까지만 넣었다", ctx)
                 self.assertNotIn("went in (limit", ctx)
+
+
+class SubfolderCliTest(unittest.TestCase):
+    def test_missing_file_in_a_subfolder_names_the_repo_handoff(self):
+        # 12-23: 스킬의 커밋 명령을 하위 폴더에서 돌리면 "no such file"만 나왔다
+        with tempfile.TemporaryDirectory() as d:
+            subprocess.run(["git", "init", "-q", d], check=True)
+            os.mkdir(os.path.join(d, "pkg"))
+            env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PROJECT_DIR"}
+            run = lambda: subprocess.run([sys.executable, os.path.join(HERE, "handoff_check.py"), "HANDOFF.md"], cwd=os.path.join(d, "pkg"),
+                                         capture_output=True, text=True, env=dict(env, BATON_LANG="en"))
+            self.assertEqual((run().returncode, run().stdout), (2, "HANDOFF.md: no such file\n"))
+            with open(os.path.join(d, "HANDOFF.md"), "w", encoding="utf-8") as f:
+                f.write(GOOD)
+            r = run()
+            self.assertEqual((r.returncode, r.stdout),
+                             (2, "HANDOFF.md: no such file — this repo's handoff is ../HANDOFF.md: run it again with that path\n"))
 
 
 if __name__ == "__main__":

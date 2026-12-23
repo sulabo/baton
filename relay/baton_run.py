@@ -73,7 +73,7 @@ CLI:  chat --repo DIR [--grow N] [--full-env] [--max-wait S] [--budget USD] [--m
            [--solo] [--verify CMD]   (--shadow-at switch implies --shadow)
       status --repo DIR
 """
-import argparse, hashlib, json, os, re, select, shlex, shutil, signal, subprocess, sys, threading, time
+import argparse, contextlib, hashlib, json, os, re, select, shlex, shutil, signal, subprocess, sys, threading, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import relay_guard
@@ -84,7 +84,8 @@ GUARD = os.path.abspath(relay_guard.__file__)
 CODEX_HOME = f"{BASE}/codex-home"  # own CODEX_HOME: minimal config.toml, no AGENTS.md/hooks/plugins, auth.json SYMLINK
 CODEX_CONFIG = 'model = "gpt-6.1-sol"\nmodel_reasoning_effort = "medium"\napproval_policy = "never"\nsandbox_mode = "workspace-write"\n'
 DOT_CODEX = os.path.expanduser("~/.codex")  # watched, never used: our Codex runs with CODEX_HOME above
-WATCH = ["~/.claude/settings.json", "~/.claude/plugins/installed_plugins.json", "~/.codex/config.toml"]
+CLAUDE_DIR = os.environ.get("CLAUDE_CONFIG_DIR") or "~/.claude"  # the claude we start reads the same folder
+WATCH = [f"{CLAUDE_DIR}/settings.json", f"{CLAUDE_DIR}/plugins/installed_plugins.json", "~/.codex/config.toml"]
 DROP = ("CLAUDE_CODE_PLUGIN_DIRS", "CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_ENTRYPOINT",
         "CLAUDE_CODE_SESSION_ATTENDED", "CLAUDE_CODE_MESSAGING_SOCKET", "CLAUDE_CODE_MESSAGING_TOKEN", "CLAUDE_CODE_SSE_PORT",
         "CLAUDE_CODE_CHILD_NOTES_DIR", "CLAUDE_CODE_EXECPATH", "CLAUDE_PID", "CLAUDE_EFFORT", "CODEX_HOME", "BATON_RELAY_DIR",
@@ -102,7 +103,7 @@ GROW = 79000  # sqrt(2 x 0.369 x 3.32e3 / 0.393e-6); the switch itself is measur
 # P4: tools of a work/handoff/fix session (the shadow has its own). MCP and web tools are left out: the guard denies them
 # anyway, so they only filled the start of every session (11-28 init: 312 tools, 9 MCP servers, 148 skills, 8 plugins).
 LEAN_TOOLS = "Bash,Read,Edit,Write,Glob,Grep,Skill"  # Task left out: 0 uses in the trials and not in --allowedTools (review 11-28)
-USER_SETTINGS = "~/.claude/settings.json"  # read for its enabledPlugins only (tests point it elsewhere)
+USER_SETTINGS = f"{CLAUDE_DIR}/settings.json"  # read for its enabledPlugins only (tests point it elsewhere)
 # P1 review 11-28: the agent's "turns left" does not decide a switch — it can save one switch (~$0.34) per task at most but,
 # kept small, it can defer the switch without end (300 steps x2.2). It is only recorded (chunk "left") to check it later.
 NEAR_LIMIT, NEAR_DEFAULT = {"seven_day": 0.97}, 0.90  # P5: per window; the 7-day one rises ~0.24x as fast as the 5-hour one
@@ -269,6 +270,34 @@ class ApprovalStop(Stop):  # run: an outward call waits for the person — the h
     pass
 
 
+class Ended(KeyboardInterrupt):  # the terminal closed (SIGHUP) or SIGTERM: a Ctrl-C that ends the whole run, not one request
+    pass
+
+
+ENDS = (signal.SIGINT, signal.SIGHUP, signal.SIGTERM)
+
+
+def end_on_signals():
+    """SIGHUP and SIGTERM end the run the way Ctrl-C does: child stopped, work committed, state written."""
+    def end(*_):
+        for s in ENDS:  # a closing terminal sends a second one: it must not cut the commit short
+            signal.signal(s, signal.SIG_IGN)
+        raise Ended
+    for s in (signal.SIGHUP, signal.SIGTERM):
+        if signal.getsignal(s) != signal.SIG_IGN:  # nohup: keep running
+            signal.signal(s, end)
+
+
+@contextlib.contextmanager
+def unbroken():
+    """Ctrl-C, SIGHUP and SIGTERM wait until this is done, for the git started in it too (one killed halfway leaves index.lock)."""
+    old = signal.pthread_sigmask(signal.SIG_BLOCK, ENDS)
+    try:
+        yield
+    finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, old)  # a signal that came meanwhile is raised here
+
+
 now = time.time  # P3's clock (the tests set it)
 
 
@@ -325,8 +354,11 @@ def sha(p):
 
 
 def file_sha(p):
-    with open(p, "rb") as f:
-        return hashlib.sha256(f.read()).hexdigest()
+    try:
+        with open(p, "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest()
+    except OSError:
+        return "unreadable"
 
 
 REPO_CFG = relay_guard.CLAUDE_CFG  # the repo's Claude settings: a change during a run stops it (they can turn the guard off)
@@ -437,13 +469,18 @@ class Engine:
         self.grow, self.threshold, self.budget, self.model, self.max_turns = grow, threshold, budget, model, max_turns
         self.sim_after, self.codex_turns, self.on_event = simulate_limit_after, codex_turns, on_event or (lambda d, s, kind: None)
         self.call_cap, self.retry_after, self.shadow, self.verify = call_cap, retry_after, shadow, verify
-        self.shadow_at, self.solo, self.effort = shadow_at, solo, effort  # effort: claude --effort for every call  # solo: Claude only — the shadow is a fresh Claude, a limit stops the run
+        self.shadow_at, self.solo, self.effort = shadow_at, solo, effort  # effort: claude --effort for every call  # solo: Claude only — the shadow is a fresh Claude, a limit waits for the window
         self.full_env, self.max_wait, self.sleep = full_env, max_wait, time.sleep
         self.person_lib = os.path.join(self.stage, "lib")  # baton 1.0.4 lib/person.py (tests point it at a fake)  # P4: lean child sessions unless full_env; P5: solo waits ≤ max_wait
         self._codex_seen = codex_snapshot()
         self.kind = "work"
         if not shutil.which("claude"):
             raise Stop("claude not found on PATH")
+        self.start_notes = []  # lines for the screen, printed once by chat and run
+        if not solo and not shutil.which("codex"):
+            self.solo = True
+            self.start_notes.append(L("codex가 없어 Claude만 씀(--solo와 같음): 한도에 닿으면 창이 열릴 때까지 기다림",
+                                      "no codex found, so Claude only (the same as --solo): at a usage limit it waits for the window"))
         self.checker = f"{self.stage}/lib/handoff_check.py"
         if not os.path.exists(self.checker):
             raise Stop(f"no checker at {self.checker} (--stage must be a baton plugin folder)")
@@ -476,10 +513,21 @@ class Engine:
         branch = cur if cur.startswith("baton/") else f"baton/{self.run_id}"
         base = (old.get("base_branch") if old.get("branch") == cur else None) or "(unknown)" if cur.startswith("baton/") else cur
         if branch != cur:  # never commit on the person's branch; the working tree comes along unchanged
-            r = subprocess.run(["git", "-C", self.repo, "-c", "core.hooksPath=/dev/null", "checkout", "-q", "-b", branch], capture_output=True, text=True)
+            # switch, not checkout -b: checkout drops a merge in progress without a word, switch refuses
+            r = subprocess.run(["git", "-C", self.repo, "-c", "core.hooksPath=/dev/null", "switch", "-q", "-c", branch], capture_output=True, text=True)
             if r.returncode:
-                raise Stop(f"could not create work branch {branch}: {r.stderr.strip()[-200:]}")
+                why = next((x for x in r.stderr.splitlines() if x.startswith("fatal:")), r.stderr.strip()[-200:])  # not git's `--quit` hint: it drops the merge
+                raise Stop(f"could not create work branch {branch}: {why}" + (" (finish or abort it first)" if "cannot switch branch while" in why else ""))
         self.user_dirty = self._dirty()  # the person's uncommitted files when the run started: not ours unless changed again
+        dirty = sorted(p for p in self.user_dirty if not p.startswith(TOOL_STATE))
+        if dirty:
+            more = L(f" 외 {len(dirty) - 5}개", f" and {len(dirty) - 5} more") if len(dirty) > 5 else ""
+            self.start_notes.append(
+                L("⚠ 시작 전부터 커밋 안 된 파일은 커밋하지 않음(AI가 이제부터 고치면 담김): ",
+                  "⚠ Uncommitted before the start, so not committed (unless the AI changes them from now on): ")
+                + ", ".join(dirty[:5]) + more
+                + (L(" — 지난 실행이 갑자기 꺼져서, 그때 AI가 쓰던 것일 수 있음", " (the last run was cut off, so these may be what its AI was writing)")
+                   if old.get("status") == "running" else ""))
         self.cfg0 = repo_cfg(self.repo)
         self.st = dict(repo=self.repo, run_id=self.run_id, started=time.strftime("%Y-%m-%dT%H:%M:%S"), status="running",
                        threshold=threshold, grow=grow, budget=budget, call_cap=call_cap, model=model, limited_at=None,
@@ -489,7 +537,7 @@ class Engine:
                        totals=dict(claude_usd=0.0, codex_tokens={}, switches=0),
                        shadow=shadow, requests=[], last_answer="", shadows=[], shadow_last=None,
                        start_sha=self.head(), verify=verify, verifies=[], verify_last=None, verify_rejects=0,
-                       shadow_at=shadow_at, solo=solo, dot_codex_between=[], model_effort=[model, effort],
+                       shadow_at=shadow_at, solo=self.solo, dot_codex_between=[], model_effort=[model, effort],
                        full_env=full_env, claude_ready_at=None, turned_back=[])
         self.pack_path = f"{self.dir}/pack.md"
         self._new_segment("claude")
@@ -505,7 +553,8 @@ class Engine:
         return self.st["segments"][-1]
 
     def git(self, *a):
-        return subprocess.run(["git", "-C", self.repo, "-c", "core.quotepath=false", *a], capture_output=True, text=True).stdout.strip()
+        return subprocess.run(["git", "-C", self.repo, "-c", "core.quotepath=false", *a], capture_output=True, text=True,
+                              errors="replace").stdout.strip()  # a diff can hold any bytes
 
     def limit(self, s=None):
         s = s or self.seg()
@@ -543,7 +592,7 @@ class Engine:
             turn = self._claude(s, text, kind) if s["agent"] == "claude" else self._codex(s, text, kind)
         except (KeyboardInterrupt, Stop) as x:
             if isinstance(x, (KeyboardInterrupt, CallFailed)):
-                s["chunks"].append(dict(kind=kind, agent=s["agent"], interrupted=True, ctx=0))
+                s["chunks"].append(dict(kind=kind, agent=s["agent"], interrupted=True, failed=isinstance(x, CallFailed), ctx=0))
             # nothing started (no session, or still only the shadow's), or the session was lost (_claude set it back):
             # the next message still needs the opener
             s["opener"] = s["opener"] or (opened and (not s["session"] or s["session"] == s.get("takeover")))
@@ -586,9 +635,20 @@ class Engine:
             del r[1:-5]
         self.save()
 
+    def _changed(self):
+        """{path: hash} changed since the run started, the person's untouched files and other tools' state left out. A file that
+        could not be read at the start stays the person's: nobody can tell whether it changed."""
+        return {p: h for p, h in self._dirty().items() if self.user_dirty.get(p) not in (h, "unreadable") and not p.startswith(TOOL_STATE)}
+
     def _mine(self):
-        """Paths changed since the run started, the person's untouched files and other tools' state left out."""
-        return sorted(p for p, h in self._dirty().items() if self.user_dirty.get(p) != h and not p.startswith(TOOL_STATE))
+        """The changed paths git can commit: a file it cannot read, or a git repo inside this one, would fail the whole commit
+        or go in as an empty link."""
+        return sorted(p for p, h in self._changed().items() if h != "unreadable" and not (h == "dir" and self._inner_repo(p)))
+
+    def _inner_repo(self, p):
+        """Another git repo at p with nothing to commit here — a submodule whose own HEAD moved is a normal change."""
+        return os.path.lexists(os.path.join(self.repo, p, ".git")) and not self.git(
+            "diff", "--name-only", "--diff-filter=M", "--ignore-submodules=dirty", "HEAD", "--", f":(literal){p.rstrip('/')}")
 
     def pack(self):
         """Rebuild .baton/pack.md from what the runner knows (no model call) and return it."""
@@ -648,13 +708,19 @@ class Engine:
         t0, pre, mine0 = time.time(), self._dirty(), set(self._mine())
         p = subprocess.Popen(self.verify, shell=True, cwd=self.repo, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, text=True, errors="replace", env=env(), start_new_session=True)  # own group
-        try:
-            out, rc = p.communicate(timeout=VERIFY_TIMEOUT)[0], p.returncode
-        except subprocess.TimeoutExpired:
+
+        def end():
             try:
                 os.killpg(p.pid, signal.SIGKILL)  # the whole group: a test runner's children too
-            except ProcessLookupError:
+            except OSError:  # gone already
                 pass
+        try:
+            out, rc = p.communicate(timeout=VERIFY_TIMEOUT)[0], p.returncode
+        except KeyboardInterrupt:  # its own session: a Ctrl-C at the terminal does not reach it
+            end()
+            raise
+        except subprocess.TimeoutExpired:
+            end()
             try:
                 got = p.communicate(timeout=10)[0] or ""
             except subprocess.TimeoutExpired:  # a grandchild that left the group still holds the pipe: stop waiting
@@ -1031,6 +1097,25 @@ class Engine:
                                 + (L(" — 모의 한도 끝", ": simulated limit over") if sim else ""), "claude")
         return None
 
+    def codex_down(self, why):
+        """A call to Codex failed. Once: None — it may pass, so the request is sent again. Twice in a row, or no codex to start:
+        it cannot be used (not logged in, broken), so from here the run is Claude only, as with --solo: a fresh Claude segment,
+        after a rest when Claude's window is not open yet. Returns the switch notice."""
+        s = self.seg()
+        if s["agent"] != "codex" or (shutil.which("codex") and not all(c.get("failed") for c in ([{}] + s["chunks"])[-2:])):
+            return None
+        self.solo = self.st["solo"] = True
+        why, at = " ".join(str(why).split())[:160], None
+        if self.claude_cooling():
+            at = max(self.st.get("claude_ready_at") or 0, (self.st["limited_at"] or 0) + self.retry_after)
+            if at - time.time() + 60 > self.max_wait:
+                self._stop(L(f"Claude는 한도이고 Codex는 쓸 수 없다({why}) — 창이 열리는 때가 기다림 상한보다 멀다",
+                             f"Claude is at its limit and Codex cannot be used ({why}); the window opens later than the wait cap"))
+        n = self._switch("codex-down", L(f"Codex를 쓸 수 없어 이제부터 Claude만 씀: {why}", f"Codex cannot be used, Claude only from here: {why}"), "claude")
+        if at:
+            self._rest(at, L("한도이고 Codex는 쓸 수 없음", "at its limit and Codex cannot be used"))
+        return n
+
     def work_turns(self):
         return sum(c["kind"] == "work" for c in self.seg()["chunks"])
 
@@ -1329,7 +1414,7 @@ class Engine:
 
     def _handoff(self, s):
         self.on_event({"type": "baton", "note": L("인계서 쓰는 중…", "writing the handoff…")}, s, "handoff")
-        if s["switch"] == "limit":  # a really limited agent can't write it: carry the previous HANDOFF.md
+        if s["switch"] in ("limit", "codex-down"):  # an agent that cannot be called can't write it: carry the previous HANDOFF.md
             s["handoff"] = "previous HANDOFF.md (agent limited, could not write)"
             return
         if s["agent"] == "codex" and self._fhash("HANDOFF.md") != s["handoff_hash0"]:
@@ -1399,11 +1484,20 @@ class Engine:
         self._commit(s, nxt)
         return True
 
+    @unbroken()
     def _commit(self, s, nxt, record=True):
         """Commit, on the work branch, only what changed since the run started — see the module docstring."""
         # ponytail: "changed since the run started" also catches edits the person makes in an editor during the run; upgrade
         # path: intersect with the agent's own touched paths (tool events) once Bash-created files can be attributed.
         mine = self._mine()
+        told = self.st.setdefault("not_committed", [])
+        new = sorted(set(self._changed()) - set(mine) - set(told))
+        if new:  # once per path: it is in the working tree only, and a merge of the work branch will not bring it
+            told += new
+            with contextlib.suppress(OSError):  # a closed terminal must not stop the commit below
+                print(L("  · 커밋하지 않음(안에 따로 있는 git 저장소이거나 읽을 수 없는 파일, 작업 폴더에는 그대로 있음): ",
+                        "  · not committed (a git repo inside this one, or a file that cannot be read; still in the working tree): ")
+                      + ", ".join(new[:5]), flush=True)
         here = [p for p in mine if os.path.lexists(os.path.join(self.repo, p))]
         gone = [p for p in mine if p not in here]
         in_head = lambda p: subprocess.run(["git", "-C", self.repo, "cat-file", "-e", f"HEAD:{p}"], capture_output=True).returncode == 0
@@ -1437,6 +1531,7 @@ class Engine:
         self.save()
         return paths
 
+    @unbroken()
     def salvage(self):
         """After a stop: commit the segment's work without a handoff, so nothing done is left only in the working tree."""
         s = self.seg()
@@ -1508,6 +1603,8 @@ def ask(prompt, answers=("y", "n", "a"), e=None):
         if a is None:
             try:
                 print(dim("  · " + e.on_idle(park=False)), flush=True)
+            except Ended:
+                raise
             except KeyboardInterrupt:
                 print(dim(L("\n  (자리 비움 처리를 멈춤)", "\n  (stopped the away handling)")))
             continue
@@ -1614,6 +1711,8 @@ def chat(a):
                 f"fresh session: {rule} · budget ${st['budget']}")))
     print(dim(L("끝낼 때 /exit(인계서를 남김) · 상태 /status · 인계서 없이 끝내기 Ctrl-C",
                 "/exit to end (leaves the handoff) · /status · Ctrl-C ends without a handoff")))
+    for x in e.start_notes:
+        print(x, flush=True)
     code = 0
     try:
         while True:
@@ -1624,6 +1723,8 @@ def chat(a):
             if line is None:  # P3: nobody typed for 55 minutes
                 try:
                     print(dim("  · " + e.on_idle()), flush=True)
+                except Ended:
+                    raise
                 except KeyboardInterrupt:  # the person is back mid-call: the wait ends, the chat goes on
                     print(dim(L("\n  (자리 비움 처리를 멈춤)", "\n  (stopped the away handling)")))
                 continue
@@ -1645,6 +1746,8 @@ def chat(a):
                 if n:
                     print(n, flush=True)
                 turn_loop(e, line, True, lambda e, t: print(footer(e, t)))
+            except Ended:
+                raise
             except KeyboardInterrupt:
                 print(dim(L("\n  (이번 요청을 멈춤 — 한 번 더 Ctrl-C면 끝)", "\n  (stopped this request; Ctrl-C again ends)")))
             except CallFailed as x:
@@ -1669,7 +1772,8 @@ def chat(a):
     finally:
         close(e)
     st = e.state()
-    known = st["base_branch"] not in ("(unknown)", st["branch"])
+    # a real branch only: not "(unknown)", a commit (started detached), or the unborn branch of an empty repo
+    known = st["base_branch"] != st["branch"] and e.git("rev-parse", "-q", "--verify", f"refs/heads/{st['base_branch']}")
     print(dim(f"Claude ${st['totals']['claude_usd']:.2f} · " + L(f"갈아타기 {st['totals']['switches']}번 · 가지 {st['branch']}",
                                                                f"switches {st['totals']['switches']} · branch {st['branch']}")
               + (L(" — 합치려면 ", " — to merge: ") + f"git switch {st['base_branch']} && git merge {st['branch']}" if known else "")))
@@ -1680,12 +1784,22 @@ def turn_loop(e, text, chat_mode, show, final=lambda t: False):
     """One request: the turn, approvals (chat asks, run stops unless final), the paragraph (commit + shadow with --shadow),
     then rule A/C unless final(t)."""
     e.note_request(text)
-    t = e.send(text)
+
+    def send(text):
+        try:
+            return e.send(text)
+        except CallFailed as x:
+            n = e.codex_down(x)
+            if not n:
+                raise
+            print(n, flush=True)  # the request got no answer: the same request goes to Claude
+            return e.send(text)
+    t = send(text)
     while True:
         show(e, t)
         if t["limited"] and not t["simulated"] and e.seg()["agent"] == "claude":
             print(e.maybe_switch(t), flush=True)  # the request got no answer: give the same request to the next agent
-            t = e.send(text)
+            t = send(text)
             continue
         items = e.pending(t)
         if items and t["kind"] == "work":
@@ -1722,8 +1836,14 @@ def turn_loop(e, text, chat_mode, show, final=lambda t: False):
 
 
 def run(a):
+    try:
+        task = read(a.task).strip()  # before the engine: it moves the repo to a work branch
+    except (OSError, ValueError) as x:  # ValueError: not UTF-8
+        raise Stop(f"could not read the task file {a.task}: {x}")
     e = make_engine(a)
-    text = read(a.task).strip() + "\n\n" + PROTOCOL
+    text = task + "\n\n" + PROTOCOL  # after the engine: it sets the language of PROTOCOL
+    for x in e.start_notes:
+        print(x, flush=True)
     try:
         retried = False
         for _ in range(a.max_chunks):
@@ -1868,7 +1988,7 @@ def main(argv=None):
         r.add_argument("--shadow-at", choices=("paragraph", "switch"), default="paragraph",
                        help="when the shadow rehearses: after every paragraph, or once right before each switch")
         r.add_argument("--effort", help="claude --effort level for every Claude call (e.g. low, medium, high)")
-        r.add_argument("--solo", action="store_true", help="Claude only: the shadow is a fresh Claude session, a limit stops the run")
+        r.add_argument("--solo", action="store_true", help="Claude only: the shadow is a fresh Claude session, and a limit waits for the window (up to --max-wait)")
         r.add_argument("--verify", metavar="CMD", help="check command the runner itself runs after each work turn; "
                                                        "`RELAY: DONE` counts only when it passes")
     sub.add_parser("status").add_argument("--repo", default=os.getcwd())
@@ -1881,4 +2001,5 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    end_on_signals()
     sys.exit(main())

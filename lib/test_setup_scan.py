@@ -76,6 +76,56 @@ class ScanTest(ScanFixture):
         self.assertEqual((r["sessions"]["files"], r["sessions"]["usable"]), (1, 1))
         self.assertIn("Codex 세션은 세지 않음", r["codex"])
 
+    def test_sessions_are_read_from_claude_config_dir(self):
+        cfg = os.path.join(self.home, "cfg")
+        r = self.scan()
+        self.assertIn("~/.claude/projects가 없어 다른 프로젝트 이름을 못 셈", "\n".join(r["private_terms"]["notes"]))
+        with mock.patch.dict(os.environ, CLAUDE_CONFIG_DIR=cfg):
+            out = setup_scan.render(self.scan())
+            self.assertIn("~/cfg/projects가 없다)", out)
+            self.assertIn("~/cfg/projects가 없어 다른 프로젝트 이름을 못 셈", out)
+            self.add(session(self.repo, "버그 고쳐줘", [100, 120]))
+            self.add(session(os.path.join(self.home, "other"), "버그 고쳐줘", [100, 120]), project="other")
+            os.rename(os.path.join(self.home, ".claude"), cfg)
+            r = self.scan()
+            self.assertEqual((r["sessions"]["files"], r["sessions"]["usable"]), (1, 1))
+            self.assertEqual(setup_scan.other_projects(config.repo_key(self.repo)), {"other"})
+
+    def test_unusable_value_is_not_called_in_effect(self):
+        with mock.patch.dict(os.environ, BATON_SPLIT_TOKENS="250k"):
+            out = setup_scan.render(self.scan())
+        self.assertNotIn("지금 적용 값 250k", out)
+        self.assertIn("제안 없음 (정한 값 250k는 쓰이지 않는다 — 쉼표로 나눈 1000 이상 정수여야 한다", out)
+
+    def test_advice_names_only_commands_the_plugin_has(self):
+        git = lambda *a: subprocess.run(["git", "-C", self.repo, *a], check=True, capture_output=True)
+        git("init", "-q")
+        root = os.path.dirname(HERE)
+        have = {f[:-3] for f in os.listdir(os.path.join(root, "commands"))} | set(os.listdir(os.path.join(root, "skills")))
+        for lang in ("ko", "en"):
+            tips = "\n".join(setup_scan.repo_advice(config.repo_key(self.repo), lang))
+            self.assertIn("DECISIONS.md", tips)
+            self.assertLessEqual(set(re.findall(r"(?<![\w/.])/([a-z][a-z-]+)", tips)), have)
+
+    def test_advice_looks_at_the_handoff_the_hooks_use(self):
+        # 리뷰 12-23: 하위 폴더에 따로 둔 인계서, 홈이 git 저장소일 때의 폴더에서 훅과 다른 파일을 가리켰다
+        subprocess.run(["git", "init", "-q", self.repo], check=True)
+        sub = os.path.join(self.repo, "pkg")
+        os.mkdir(sub)
+        def advice(folder):
+            return subprocess.run([sys.executable, SCRIPT, folder], capture_output=True, text=True, check=True).stdout
+        self.assertIn("HANDOFF.md가 아직 없다", advice(sub))
+        with open(os.path.join(sub, "HANDOFF.md"), "w", encoding="utf-8") as f:
+            f.write("x\n")
+        self.assertIn("추적되지 않는다", advice(sub))
+        self.assertIn("HANDOFF.md가 아직 없다", advice(self.repo))
+        subprocess.run(["git", "init", "-q", self.home], check=True)
+        with open(os.path.join(self.home, "HANDOFF.md"), "w", encoding="utf-8") as f:
+            f.write("x\n")
+        proj = os.path.join(self.home, "proj")
+        os.mkdir(proj)
+        self.assertIn("HANDOFF.md가 아직 없다", advice(proj))
+
     def test_sample_floor_keeps_defaults(self):
         for _ in range(5):
             self.add(session(self.repo, "작업", [100, 500, 900], edits=["a.py", "b.py", "c.py", "d.py"], handoff_after=4))

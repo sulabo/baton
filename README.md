@@ -122,12 +122,12 @@ Messages are in Korean when your system locale is Korean, and in English otherwi
 
 New in 1.1.0. `relay/baton` is a chat you run in a repo instead of `claude`. When the context gets heavy, it has Claude write the handoff and opens a fresh session that starts from it. When Claude hits a usage limit, it hands the same handoff to Codex and later goes back to a fresh Claude session. You keep typing into the same chat.
 
-You need `git`, `python3` 3.9 or later, and the `claude` CLI. Codex is optional (log in with `codex login` first). Without it, add `--solo`.
+You need `git`, `python3` 3.9 or later, and the `claude` CLI. Codex is optional (log in with `codex login` first). Without it, the relay runs on Claude alone.
 
 ```bash
 git clone https://github.com/sulabo/baton ~/baton-relay
 cd path/to/your-repo
-~/baton-relay/relay/baton          # without Codex: ~/baton-relay/relay/baton --solo
+~/baton-relay/relay/baton          # Claude only even with Codex installed: add --solo
 ```
 
 One-screen walk-through, including a hand-over you can trigger without a real limit: [relay quick start](relay/README.md).

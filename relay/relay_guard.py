@@ -435,7 +435,10 @@ def judge(words, depth=0, repo=None):
         if sub == "commit" and "--amend" in rest:
             return L("이전 커밋 고치기(git commit --amend) — 작업 가지 첫 커밋이면 사용자 커밋을 바꾼다",
                      "amending a commit (git commit --amend): before the work branch's first commit it changes the person's commit")
-        if sub in GIT_HARD | {"restore", "clean"} or (sub == "reset" and "--hard" in rest) \
+        if sub == "rm" and any(re.match(r"^-[a-zA-Z]*f", x) or x.startswith("--f") for x in rest) and not {"--cached", "-n", "--dry-run"} & set(rest):
+            return L("되돌리기 어렵거나 커밋 안 한 수정을 지우는 git 작업(git rm -f) — -f 없는 git rm은 된다",
+                     "a git operation that is hard to undo (git rm -f deletes uncommitted changes; git rm without -f is allowed)")
+        if sub in GIT_HARD | {"restore", "clean"} or (sub == "reset" and {"--hard", "--merge"} & set(rest)) \
                 or (sub == "branch" and {"-d", "-D", "--delete", "-f", "--force", "-m", "-M", "--move"} & set(rest)) \
                 or (sub == "tag" and "-d" in rest) or (sub == "stash" and rest[:1] in (["drop"], ["clear"], ["branch"])) or (sub == "worktree" and rest[:1] in (["remove"], ["add"], ["move"])) \
                 or (sub == "reflog" and rest[:1] == ["expire"]):

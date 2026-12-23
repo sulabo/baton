@@ -692,7 +692,8 @@ def promote_alias(repo, num, phrase, lang=None):
 
 
 def write_whole(path, text):
-    """통째로 바꿔 쓴다 — 쓰다 멈춰도 파일이 반쯤 잘린 채 남지 않게. 권한은 원래 파일 것을 이어받는다."""
+    """통째로 바꿔 쓴다 — 쓰다 멈춰도 파일이 반쯤 잘린 채 남지 않게. 권한은 원래 파일 것을 이어받고, 링크면 가리키는 파일에 쓴다."""
+    path = os.path.realpath(path)
     fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix="." + os.path.splitext(os.path.basename(path))[0] + ".",
                                suffix=".tmp")
     try:
