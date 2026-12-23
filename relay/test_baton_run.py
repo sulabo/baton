@@ -2347,5 +2347,21 @@ class English(Base):
                              "the protocol's format is what LEFT reads")
 
 
+class Starting(Base):
+    def test_a_merge_in_progress_is_refused_and_kept(self):
+        git(self.repo, "checkout", "-q", "-b", "other")
+        wr(f"{self.repo}/o.txt", "o\n")
+        git(self.repo, "add", "o.txt")
+        git(self.repo, "commit", "-q", "-m", "o")
+        git(self.repo, "checkout", "-q", "main")
+        git(self.repo, "merge", "-q", "--no-commit", "--no-ff", "other")
+        rc, out = self.run_main("chat", "--repo", self.repo)
+        self.assertEqual(rc, 1)
+        self.assertIn("merging", out)
+        self.assertEqual(git(self.repo, "symbolic-ref", "--short", "HEAD"), "main")
+        git(self.repo, "commit", "-q", "-m", "merged")
+        self.assertEqual(len(git(self.repo, "log", "-1", "--format=%p").split()), 2, "still a merge commit")
+
+
 if __name__ == "__main__":
     unittest.main()

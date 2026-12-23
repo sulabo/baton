@@ -477,7 +477,8 @@ class Engine:
         branch = cur if cur.startswith("baton/") else f"baton/{self.run_id}"
         base = (old.get("base_branch") if old.get("branch") == cur else None) or "(unknown)" if cur.startswith("baton/") else cur
         if branch != cur:  # never commit on the person's branch; the working tree comes along unchanged
-            r = subprocess.run(["git", "-C", self.repo, "-c", "core.hooksPath=/dev/null", "checkout", "-q", "-b", branch], capture_output=True, text=True)
+            # switch, not checkout -b: checkout drops a merge in progress without a word, switch refuses
+            r = subprocess.run(["git", "-C", self.repo, "-c", "core.hooksPath=/dev/null", "switch", "-q", "-c", branch], capture_output=True, text=True)
             if r.returncode:
                 raise Stop(f"could not create work branch {branch}: {r.stderr.strip()[-200:]}")
         self.user_dirty = self._dirty()  # the person's uncommitted files when the run started: not ours unless changed again
