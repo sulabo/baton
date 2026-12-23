@@ -285,6 +285,8 @@ codex plugin add baton@baton
 
 Codex는 플러그인 훅을 사용자가 신뢰한다고 표시해야 실행합니다. Codex용 플러그인에는 스킬과 훅만 있고 슬래시 명령은 없습니다. `/drift`·`/promote` 대신 스킬을 부릅니다(예: "신선도 점검", "baton 설정해줘").
 
+훅이 `plugin contents changed; hook approval required`로 실패하면 [훅을 다시 승인합니다](#codex-훅-승인).
+
 </details>
 
 ## 릴레이 엔진
@@ -514,6 +516,23 @@ codex plugin marketplace upgrade baton
 codex plugin remove baton@baton            # 제거
 codex plugin marketplace remove baton
 ```
+
+### Codex 훅 승인
+
+`plugin contents changed; hook approval required`가 뜨면 baton 훅이 멈춘 것입니다. 스킬은 그대로 됩니다. 터미널에서 새 `codex`를 열고 `/hooks`에서 baton 훅을 다시 신뢰한 뒤, 대화를 새로 엽니다(열어 둔 대화는 새 승인을 읽지 않을 수 있습니다, [openai/codex#66711](https://github.com/openai/codex/issues/66711)).
+
+Codex는 플러그인 폴더 전체가 승인한 때와 같은지 봅니다. 그런데 시작할 때마다 baton 저장소에 새 커밋이 있으면 플러그인을 다시 받으므로, 버전이 그대로여도 승인이 풀립니다. 설치한 뒤 처음 다시 시작할 때도 한 번 풀립니다. baton 훅은 자기 폴더에 이 승인을 푸는 파일을 쓰지 않습니다(Codex 0.179.0에서 확인).
+
+자주 풀려서 번거로우면 내려받은 폴더로 설치합니다. 그러면 내가 업데이트할 때만 다시 승인합니다.
+
+```bash
+git clone https://github.com/sulabo/baton ~/baton-codex
+codex plugin marketplace remove baton
+codex plugin marketplace add ~/baton-codex
+codex plugin add baton@baton               # 그다음 /hooks에서 신뢰
+```
+
+업데이트는 `git -C ~/baton-codex pull && codex plugin add baton@baton`입니다. `--ref v1.12.0`처럼 태그로 고정하면 시작할 때마다 승인이 풀리니 쓰지 않습니다.
 
 ## 배경
 
