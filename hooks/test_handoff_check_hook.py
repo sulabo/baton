@@ -1029,6 +1029,59 @@ class BashHandoffCheckTest(unittest.TestCase):
         self.assertTrue(self.bash(tool_use_id="toolu_during")["reason"].startswith(BASH_HEAD))
         self.assertIsNotNone(self.bash_ts())
 
+    def test_handoff_of_another_repo_named_in_the_command_is_checked_too(self):
+        # 12-23 기록: ~/baton에서 일하던 AI가 `cd ~/baton-ops && python3 …`로 상한을 넘긴 인계서가 검사 없이 8번 잘려 들어갔다
+        self.session(1000)
+        self.at(self.handoff(GOOD), 500)
+        with tempfile.TemporaryDirectory() as other:
+            p = os.path.join(other, "HANDOFF.md")
+            def put(text, t):
+                with open(p, "w", encoding="utf-8") as f:
+                    f.write(text)
+                self.at(p, t)
+            forms = (f"cd {other} && python3 - <<'EOF'\nopen('HANDOFF.md','w').write(s)\nEOF", f'cd "{other}"\npython3 h.py HANDOFF.md',
+                     f"python3 -c 'open(\"{p}\",\"w\")'", f"python3 gen.py > '{p}'", "cd $HOME/ops; python3 h.py HANDOFF.md")
+            home = os.path.join(self.root, "home")
+            os.makedirs(home)
+            os.symlink(other, os.path.join(home, "ops"))
+            for i, cmd in enumerate(forms):
+                with self.subTest(cmd=cmd):
+                    put(f"# Session Handoff\n- {i}\n", 2000 + 10 * i)
+                    self.call(f"toolu_o{i}", 2000 + 10 * i - 5)
+                    out = self.bash(cmd, tool_use_id=f"toolu_o{i}", extra_env={"HOME": home})
+                    self.assertEqual(out["decision"], "block")
+                    self.assertRegex(out["reason"], r"^\[baton\] 이 Bash 호출 뒤 /\S+/HANDOFF\.md가 바뀌어 있었다\. 인계서 검사 문제가 있다")
+            n = len(self.events())
+            # 이 호출이 바꾼 것이 아니면 조용하다: 호출 전에 바뀐 것, 읽기만 한 것, 말하지 않은 것, 없는 파일
+            put("# Session Handoff\n- 그 저장소의 다른 대화가 고침\n", 3000)
+            self.call("toolu_late", 3005)
+            self.assertIsNone(self.bash(f"cd {other} && git add HANDOFF.md && git commit -m h", tool_use_id="toolu_late"))
+            for i, cmd in enumerate((f"cat {p}", f"cd {other} && wc -l HANDOFF.md | head -3; git diff HANDOFF.md 2>/dev/null",
+                                     f"cd {other} && git pull", f"cat {other}/no/HANDOFF.md $X/HANDOFF.md 'HANDOFF.md")):
+                with self.subTest(cmd=cmd):
+                    put(f"# Session Handoff\n- 읽는 사이 {i}\n", 4000 + i)
+                    self.assertIsNone(self.bash(cmd))
+            self.assertEqual(len(self.events()), n)
+            self.assertIsNone(self.bash_ts())  # 이 저장소의 인계서를 쓴 것은 아니다
+            self.assertIsNone(self.bash(f"cat {p}"))
+            # 다른 저장소의 판은 거기서 일하는 사람이 고쳤을 수 있다 — 읽기만 했으면 AI 판으로 남기지 않는다(lib/person.py)
+            with mock.patch.dict(os.environ, {"XDG_CACHE_HOME": os.path.join(self.root, "cache")}):
+                person = load_hook().person
+                with open(p, encoding="utf-8") as f:
+                    self.assertFalse(person.known(p, f.read()))
+
+    def test_reading_the_handoff_never_says_it_changed(self):
+        # 12-23 기록: `cat`·`wc`·`grep`만 한 호출이 9분 전 다른 창이 고친 것을 자기 탓으로 들었다(호출 줄이 기록에 아직 없던 때)
+        self.session(1000)
+        for i, cmd in enumerate(("cat HANDOFF.md", "wc -l HANDOFF.md", "grep -n x HANDOFF.md | head", "git log --oneline -- HANDOFF.md")):
+            with self.subTest(cmd=cmd):
+                self.at(self.handoff(f"# Session Handoff\n- {i}\n"), 2000 + i)
+                self.assertIsNone(self.bash(cmd))
+        for i, cmd in enumerate(("sed -Ei 's/a/b/' HANDOFF.md", "cat x >> HANDOFF.md")):  # 읽기 명령으로 시작해도 쓰는 것은 검사한다
+            with self.subTest(cmd=cmd):
+                self.at(self.handoff(f"# Session Handoff\n- 쓰기 {i}\n"), 3000 + i)
+                self.assertEqual(self.bash(cmd)["decision"], "block")
+
     def test_call_inside_a_subagent_is_timed_from_the_subagent_record(self):
         # 1.0.3: 서브에이전트 안의 Bash는 호출 줄이 메인 기록에 없다(실제 실행 11-26: 입력에 agent_id, transcript_path는 메인 기록,
         # 호출 줄은 <메인>/subagents/agent-<agent_id>.jsonl) — 거기서 이 호출의 시작을 찾는다
