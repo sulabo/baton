@@ -2499,7 +2499,9 @@ class Signals(Base):
     def slow_git(self):
         """A git whose commit says it started and then takes a second."""
         real = shutil.which("git")
-        wr(f"{self.bin}/git", f'#!/bin/sh\ncase " $* " in *" commit "*) echo x > {self.tmp}/committing; sleep 1;; esac\nexec {real} "$@"\n')
+        # Python, not sh: dash (sh on Ubuntu) unblocks the signals it inherits, which git itself does not
+        wr(f"{self.bin}/git", f"#!{sys.executable}\nimport os, sys, time\nif 'commit' in sys.argv:\n    open({self.tmp + '/committing'!r}, 'w').write('x')\n"
+                              f"    time.sleep(1)\nos.execv({real!r}, [{real!r}] + sys.argv[1:])\n")
         os.chmod(f"{self.bin}/git", 0o755)
 
     def subjects(self):
