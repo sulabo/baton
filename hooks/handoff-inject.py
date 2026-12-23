@@ -34,7 +34,7 @@
 # 끄기: BATON_HANDOFF_INJECT=off. 이 스위치들과 추가 트리거 말은 환경변수 또는 설정 파일에서 읽는다(lib/config.py, /baton-setup).
 # 개념 색인: 저장소에 CONCEPTS.md가 있으면 세션의 첫 사람 프롬프트에 한 번 개념 색인(lib/concepts.py index — 개념마다
 # 이름·제목의 "—" 뒤 한 줄·주요 파일 한 줄, 최대 concepts.INDEX_LIMIT_CHARS자)을 인계서 뒤에 넣는다. 에이전트가 스스로 고른다(북극성 3절 기준선 ②).
-# 인계서의 관련 파일·다음 행동 절에 대표 파일이 나오는 개념은 '(인계서에 나옴)'을 붙여 맨 앞에 둔다(handoff_focus, 로그 concept_index_focus).
+# 인계서의 관련 파일·다음 행동 절에 대표 파일이 나오는 개념은 '(인계서에 나옴)'을 붙여 맨 앞에 둔다(lib/handoff_check.py handoff_focus, 로그 concept_index_focus).
 # 같은 세션 기억 파일에 index_offset으로 따로 적어, 인계서와 색인이 각자 한 번씩 들어간다. 압축 뒤에는 인계서처럼 다시 넣는다.
 # 예산: 색인 몫을 먼저 잡고 인계서 본문 예산을 그만큼 줄이되, HANDOFF_KEEP(검사기 상한 + 끝 줄바꿈) 밑으로는 줄이지 않는다 —
 # 검사기를 통과한 인계서는 색인 때문에 더 잘리지 않는다. 둘 다 안 들어가면 색인을 줄이고, 그래도 안 되면 색인을 빼고 인계서를
@@ -649,35 +649,6 @@ def concept_index(repo, data, machine):
     return concepts.read_text(path), rel, None
 
 
-FOCUS_SECTIONS = [handoff_check.SECTIONS[2][:2], handoff_check.SECTIONS[6][:2]]  # 관련 파일·심볼, 남은 리스크와 다음 행동
-
-
-def handoff_focus(repo):
-    """색인에서 앞에 둘 개념을 고를 인계서 글(concepts.index focus) — 관련 파일·다음 행동 절의 줄(목록 아닌 글도). 두 절의 제목이
-    모두 없는 인계서(다른 양식)면 본문 전체. 없거나 크면 "" — 그러면 예전 순서 그대로. 사실·지난 변경 절은 보지 않는다: 지난 길이지 갈 길이 아니다.
-    전문을 넣지 않는 프롬프트에도 쓴다: 인계서가 있으면 AI는 대개 그 길로 간다(12-18 baton 대화 31개 중 26개가 '이어서')."""
-    path = os.path.join(repo, "HANDOFF.md")
-    try:
-        if os.path.getsize(path) > person.READ_MAX:
-            return ""
-        with open(path, encoding="utf-8", errors="replace") as f:
-            text = f.read()
-    except OSError:
-        return ""
-    out, depth = None, 0  # depth: 지금 든 절의 제목 단계. 그보다 깊은 제목(### 하위 절)은 절 안이다
-    for ln in text.splitlines():
-        d, h = handoff_check.DEPTH.match(ln), handoff_check.HEADING.match(ln)
-        if d:
-            if h and any(h.group(1).startswith(ko) or h.group(1).casefold().startswith(en) for ko, en in FOCUS_SECTIONS):
-                out, depth = (out or []), len(d.group(1))
-                continue
-            if depth and len(d.group(1)) <= depth:
-                depth = 0
-        if depth:
-            out.append(ln)
-    return text if out is None else "\n".join(out)
-
-
 def observe(repo, prompt, data, handoff, concept, skip=None, index_chars=None, index_skip=None, pointer=None, due=None,
             goal=None, goal_skip=None, index_focus=None):
     h = handoff or {}
@@ -802,7 +773,7 @@ def main():
             ilang = i18n.lang(repo)
             iroot = concepts.path_root(os.path.dirname(os.path.join(repo, rel)), repo)  # 지도 경로는 git 최상위 기준
             try:  # 인계서를 못 읽어도 색인은 예전 순서로 간다
-                ifocus = handoff_focus(repo)
+                ifocus = handoff_check.handoff_focus(repo)
             except Exception:
                 ifocus = ""
             itext = concepts.index(mtext, concepts.INDEX_LIMIT_CHARS, rel, lang=ilang, root=iroot, focus=ifocus)
