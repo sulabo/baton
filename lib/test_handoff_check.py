@@ -1027,7 +1027,7 @@ class SkillCostRulesTest(unittest.TestCase):
                      "**recommended default**", "Never write `HANDOFF.md` through Bash", "Codex: `apply_patch` gives the hook no path",
                      "End with **exactly these two lines**", "새 세션에서 'HANDOFF.md 읽고 이어서 해줘'라고 시작하세요.", "승격 후보 없음.",
                      "**shorten it to one line**", "raise one only when the owner points it out", "copy the script's format-mismatch line",
-                     "record them with the `/decision` skill; if either is missing, do not write the entry", "Never suggest `/compact`",
+                     "record them in `DECISIONS.md`; if either is missing, do not write the entry", "Never suggest `/compact`",
                      # 1.6.0: Stop이 막지 않아 요청은 다음 프롬프트에 온다 — 인계서 먼저, 그다음 답, 답 끝에 그 한 줄(소유자 12-12)
                      "Before you answer:", "Then answer, ending with the request's one line, word for word"):
             self.assertIn(rule, self.skill)

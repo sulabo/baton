@@ -263,9 +263,9 @@ def repo_advice(root, lang=None):
     else:
         tips.append(t("HANDOFF.md 추적됨", "HANDOFF.md is tracked"))
     tips.append(t("DECISIONS.md 있음", "DECISIONS.md exists") if os.path.isfile(os.path.join(root, "DECISIONS.md"))
-                else t("DECISIONS.md가 없다 — 결정이 인계서에만 살다가 사라질 수 있다. 결정이 나오면 /decision으로 시작한다",
+                else t("DECISIONS.md가 없다 — 결정이 인계서에만 살다가 사라질 수 있다. 결정이 나오면 '이 결정과 이유를 DECISIONS.md에 적어줘'",
                        "no DECISIONS.md. Decisions may live only in handoffs and get lost. "
-                       "When a decision is made, start the file with /decision"))
+                       "When a decision is made, ask \"write this decision and its reason to DECISIONS.md\""))
     if rules.concept_path(root)[0]:
         tips.append(t("CONCEPTS.md 있음", "CONCEPTS.md exists"))
     else:

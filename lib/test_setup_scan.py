@@ -76,6 +76,16 @@ class ScanTest(ScanFixture):
         self.assertEqual((r["sessions"]["files"], r["sessions"]["usable"]), (1, 1))
         self.assertIn("Codex 세션은 세지 않음", r["codex"])
 
+    def test_advice_names_only_commands_the_plugin_has(self):
+        git = lambda *a: subprocess.run(["git", "-C", self.repo, *a], check=True, capture_output=True)
+        git("init", "-q")
+        root = os.path.dirname(HERE)
+        have = {f[:-3] for f in os.listdir(os.path.join(root, "commands"))} | set(os.listdir(os.path.join(root, "skills")))
+        for lang in ("ko", "en"):
+            tips = "\n".join(setup_scan.repo_advice(config.repo_key(self.repo), lang))
+            self.assertIn("DECISIONS.md", tips)
+            self.assertLessEqual(set(re.findall(r"(?<![\w/.])/([a-z][a-z-]+)", tips)), have)
+
     def test_sample_floor_keeps_defaults(self):
         for _ in range(5):
             self.add(session(self.repo, "작업", [100, 500, 900], edits=["a.py", "b.py", "c.py", "d.py"], handoff_after=4))

@@ -187,7 +187,7 @@ Korean (한국어):
 ## Promotion stops at a proposal
 
 Forbidden is **filling it in by guessing**. **When the owner tells you the reason and the rejected alternatives, record
-them with the `/decision` skill; if either is missing, do not write the entry.** Raise each candidate with **what** (a
+them in `DECISIONS.md`; if either is missing, do not write the entry.** Raise each candidate with **what** (a
 one-line draft), **why promote** (which versions, how many times, hashes) and **blank fields** ("rejected alternatives",
 "reason") for the owner. When the owner writes it, suggest one `- 관련:` (related) line for the `/ontology` skill
 (format in `REFERENCE.md`). Not sure? Raise it; the owner can reject it.

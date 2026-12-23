@@ -425,7 +425,7 @@ A concept whose status starts with the word `retired` (or `폐기됨`, `폐기`)
 - **Must ask the owner** (adding a decision to the log after the fact, marking a reversal) — the value of a decision record is not "what"
   but **"why, and what was rejected"**, and only the person who decided has that.
   **What is banned is not "writing it for them" but "filling it in by guessing".** If the owner gives the reason and the rejected alternatives,
-  write it with the `/decision` skill. If those two are empty, don't write it
+  write it in `DECISIONS.md`. If those two are empty, don't write it
 - **Needs a judgment** — lay out options and ask. Attach a recommendation, but don't push it
 
 **Don't delete** resolved items; **mark them "resolved(date)"** (`해소됨(날짜)` in a Korean map).
