@@ -682,6 +682,14 @@ class CheckEnglishTest(RepoCase):
             with self.subTest(want=want):
                 self.assertIn(want + "\n", out)
 
+    def test_evidence_paths_with_brackets_are_checked(self):  # 12-23: 세지 않고 "지적 없음"이라 했다
+        self.write("app/[id]/page.tsx", "p\n"); self.commit("files")
+        self.write("CONCEPTS.md", "## 1. a\n- **Meta**: status=agrees · checked=unknown · files=`src/a.ts` · neighbors=none\n"
+                                  "Evidence `app/[id]/page.tsx:1` `@x/gone.ts:4` `python3 no.py:3` `<path>.py:3`\n")
+        self.commit("map")
+        rc, out, _ = self.run_check()
+        self.assertIn("    Broken reference: `@x/gone.ts` — no file with that name in the repo\n    → 1 of 2 evidence paths", out)
+
     def test_korean_and_english_status_words_are_both_closed(self):
         lines = "".join(f"## {i}. c{i}\n- **Meta**: status={s} · checked=unknown · files=`src/a.ts` · neighbors=none\n"
                         for i, s in enumerate(["agrees", "Not built yet", "stale doc", "undecided", "two sources of truth",

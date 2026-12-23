@@ -41,8 +41,8 @@ KEY_KO = {v: k for k, v in KEY_EN.items()}
 CONCEPT_WORD = r"(?:개념|\b[Cc]oncepts?)"
 # "개념 12", "개념 1·3" 만 잡는다. 문장 안의 일반 · 구분자는 먹지 않는다.
 REF = re.compile(CONCEPT_WORD + r"\s*(" + NUM + r"(?:\s*[·,]\s*" + NUM + r")*)")
-# `경로.확장자:줄번호` 형태의 근거
-EVIDENCE = re.compile(r"`([A-Za-z0-9_./가-힣-]+\.[a-z][a-z0-9]*):[0-9][0-9,~-]*`")
+# `경로.확장자:줄번호` 형태의 근거. 빈칸이 든 것(`python3 a.py:3`)과 `<경로>.py:3`·`$X/a.py:3` 같은 틀은 뺀다
+EVIDENCE = re.compile(r"`([^`:\s<>$*{}]+\.[a-z][a-z0-9]*):[0-9][0-9,~-]*`")
 # related 전용: '관련' 뒤의 개념 가리킴. 개수("개념 35개")·부정("개념 1은 변경 없음")은 가리킴이 아니다
 REL_NUM = re.compile(CONCEPT_WORD + r"\s*(" + NUM + r"(?:\s*[·,~]\s*" + NUM + r")*)(?!\d|\s*(?:개|종|가지))")
 REL_NEG = re.compile(r"^\S{0,3}\s*(?:은|는)?\s*(?:변경\s*없|그대로|무관)"
