@@ -3,11 +3,15 @@
 인계서 절 제목은 한국어·영어 템플릿 둘 다 읽고, 출력 언어는 BATON_LANG(없으면 로캘)을 따른다."""
 import os
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from test_handoff_check import left_running, own_seconds
+
 PROMOTE = os.path.join(HERE, "promote.sh")
 _CFG = tempfile.TemporaryDirectory()  # 실제 설정 파일(~/.config/baton/config.json, 전역 BATON_LANG 등)을 읽지 않는다
 
@@ -291,6 +295,24 @@ class PromoteStatusTest(PromoteFixture, unittest.TestCase):
         os.chmod(os.path.join(d, "git"), 0o755)
         return d + os.pathsep + os.environ.get("PATH", "")
 
+    def hanging_git(self, pattern, seconds=30):
+        """인자가 pattern에 맞으면 seconds초 멈추는 git. 시한은 거기 닿은 뒤부터 센다 — 시간 지킴이가 부르는 sleep(시한 1초)을 감싸
+        그때까지 기다리게 한다. 안 그러면 느린 기계에서 파이썬·git이 뜨는 동안 시한이 먼저 끝나 보려던 자리에 닿지 못한다(12-23).
+        돌려주는 값: PATH, 닿으면 생기는 파일."""
+        reached = self.tmp("reached")
+        path = self.fake_git(f'case " $* " in {pattern}) : >"{reached}"; /bin/sleep {seconds};; esac')
+        fake = os.path.join(path.split(os.pathsep)[0], "sleep")
+        with open(fake, "w") as f:  # 30초 안에 안 닿으면 그냥 시한을 센다(테스트가 끝없이 돌지 않게)
+            f.write(f'#!/bin/sh\nn=0\nwhile [ ! -e "{reached}" ] && [ $n -lt 600 ]; do /bin/sleep 0.05; n=$((n+1)); done\n'
+                    'exec /bin/sleep "$@"\n')
+        os.chmod(fake, 0o755)
+        return path, reached
+
+    def assert_cut_off(self, reached):
+        """멈춘 git(30초)을 기다리지 않고 돌아왔나 — 닿은 때부터 잰다."""
+        self.assertTrue(os.path.exists(reached))
+        self.assertLess(time.time() - os.path.getmtime(reached), 20)
+
     def test_status_then_log_then_brief(self):
         r = self.repo([handoff_en(["[V] One fact"], ["None"])] * 3)
         with open(os.path.join(r, "a.txt"), "w") as f:
@@ -392,10 +414,9 @@ class PromoteStatusTest(PromoteFixture, unittest.TestCase):
 
     def test_slow_git_is_cut_off_and_exits_0(self):
         r = self.repo([handoff_en(["[V] One fact"], ["None"])] * 3)
-        path = self.fake_git('case " $* " in *" log --format="*) sleep 5;; esac')
-        start = time.monotonic()
+        path, reached = self.hanging_git('*" log --format="*')
         out = self.run_promote(r, "en", brief=True, status=True, PATH=path, BATON_PROMOTE_TIMEOUT="1")
-        self.assertLess(time.monotonic() - start, 4)  # 끊긴 git이 출력 관을 붙잡지 않는다
+        self.assert_cut_off(reached)  # 끊긴 git이 출력 관을 붙잡지 않는다
         ls = out.splitlines()
         self.assertTrue(ls[0].startswith("## "), ls)  # 셈에서 멈춰도 먼저 낸 상태는 남는다(리뷰 11-26)
         self.assertEqual(len(ls), 5, ls)
@@ -404,27 +425,23 @@ class PromoteStatusTest(PromoteFixture, unittest.TestCase):
         ko = self.run_promote(r, "ko", brief=True, PATH=path, BATON_PROMOTE_TIMEOUT="1")
         self.assertTrue(ko.startswith("승격 검토가 1초 안에 끝나지 않아 멈췄다 — 0건이 아니라 못 셈."), ko)
         # 상태 부분에서 멈추면 시한 줄만 남는다
-        path = self.fake_git('case " $* " in *" status "*) sleep 5;; esac')
+        path, reached = self.hanging_git('*" status "*')
         ls = self.run_promote(r, "en", brief=True, status=True, PATH=path, BATON_PROMOTE_TIMEOUT="1").splitlines()
+        self.assert_cut_off(reached)
         self.assertEqual(len(ls), 1, ls)
         self.assertTrue(ls[0].startswith("The promotion review did not finish within 1 s"), ls)
 
     def test_timeout_kills_the_git_children_and_removes_its_temp_files(self):
         # 리뷰 11-26: 시한에 자식 bash만 끊어 그 자식이 부른 git이 남았고, 출력 임시 파일은 끝날 때 지우지 않는 길이 있었다
         r = self.repo([handoff_en(["[V] One fact"], ["None"])] * 3)
-        marker = "37.25"  # 이 테스트의 git만 집는 sleep 값
-        path = self.fake_git(f'case " $* " in *" log --format="*) sleep {marker};; esac')
+        seconds = own_seconds(37)  # 이 테스트의 git만 집는 sleep 값
+        path, reached = self.hanging_git('*" log --format="*', seconds)
         tmp = self.tmp("tmp")
         os.mkdir(tmp)
         out = self.run_promote(r, "en", brief=True, PATH=path, BATON_PROMOTE_TIMEOUT="1", TMPDIR=tmp)
         self.assertTrue(out.startswith("The promotion review did not finish within 1 s"), out)
-        left = ""
-        for _ in range(20):  # 신호가 닿을 때까지 잠깐
-            left = subprocess.run(["pgrep", "-f", f"sleep {marker}"], capture_output=True, text=True).stdout
-            if not left:
-                break
-            time.sleep(0.1)
-        self.assertEqual(left, "")  # 자식이 부른 git(과 그 sleep)까지 묶음째 끊었다
+        self.assertTrue(os.path.exists(reached))
+        self.assertEqual(left_running(seconds), [])  # 자식이 부른 git(과 그 sleep)까지 묶음째 끊었다
         self.assertEqual(os.listdir(tmp), [])
         self.run_promote(r, "en", brief=True, TMPDIR=tmp)  # 끝까지 돈 길도 치운다
         self.assertEqual(os.listdir(tmp), [])
@@ -436,11 +453,11 @@ class PromoteStatusTest(PromoteFixture, unittest.TestCase):
         d = self.tmp("pybin")
         os.mkdir(d)
         with open(os.path.join(d, "python3"), "w") as f:
-            f.write(f'#!/bin/sh\ncase "$1" in *i18n.py) sleep 5;; esac\nexec "{real}" "$@"\n')
+            f.write(f'#!/bin/sh\ncase "$1" in *i18n.py) sleep 30;; esac\nexec "{real}" "$@"\n')
         os.chmod(os.path.join(d, "python3"), 0o755)
         start = time.monotonic()
         out = self.run_promote(r, "ko", brief=True, PATH=d + os.pathsep + os.environ.get("PATH", ""), BATON_PROMOTE_TIMEOUT="1")
-        self.assertLess(time.monotonic() - start, 4)
+        self.assertLess(time.monotonic() - start, 20)  # 멈춘 python(30초)을 기다리지 않는다
         self.assertTrue(out.startswith("승격 검토가 1초 안에 끝나지 않아 멈췄다"), out)  # 언어를 정하기 전에 끊겨도 셸 규칙의 언어로
 
 

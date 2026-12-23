@@ -625,7 +625,23 @@ class DropCheckTest(unittest.TestCase):
             self.assertIn("경고만 있음", r.stdout)
 
 
-def stalling_git(root, seconds="17.25"):
+def own_seconds(whole):
+    """이 프로세스만 쓰는 sleep 값. 모두가 같은 값을 쓰면 옆에서 함께 도는 같은 테스트의 sleep을 우리가 남긴 것으로 센다(12-23)."""
+    return f"{whole}.{os.getpid():07d}"
+
+
+def left_running(seconds, wait=5):
+    """`sleep <seconds>`로 남은 프로세스들. 끊긴 프로세스가 사라질 때까지 잠깐 본다 — 새어 나온 sleep은 wait보다 오래 산다."""
+    import time
+    end = time.monotonic() + wait
+    while True:
+        left = subprocess.run(["pgrep", "-f", f"sleep {seconds}"], capture_output=True, text=True).stdout.split()
+        if not left or time.monotonic() > end:
+            return left
+        time.sleep(0.1)
+
+
+def stalling_git(root, seconds):
     """cat-file에서 멈추는 git 감싸개(exec하지 않는 #!/bin/sh — 손자 sleep이 파이프를 잡는다). 다른 하위 명령은 진짜 git으로.
     돌려주는 값: 이 폴더를 앞에 붙인 PATH."""
     import shutil
@@ -649,7 +665,8 @@ class CommittedTimeoutTest(unittest.TestCase):
                 f.write(GOOD)
             g = git_repo(root); g("add", "HANDOFF.md"); g("commit", "-qm", "h")
             self.assertEqual(handoff_check.committed(p), GOOD)
-            with mock.patch.dict(os.environ, {"PATH": stalling_git(root)}):
+            seconds = own_seconds(17)
+            with mock.patch.dict(os.environ, {"PATH": stalling_git(root, seconds)}):
                 t = time.monotonic()
                 with self.assertRaises(handoff_check.ReadFailed):  # 시한 초과는 "이전 판 없음"이 아니다
                     handoff_check.committed(p, 1.0)
@@ -659,9 +676,7 @@ class CommittedTimeoutTest(unittest.TestCase):
             self.assertLess(took, 1.8, took)
             self.assertEqual(warned, {"ko": ["빠진 줄은 확인하지 못했어요(이전 판을 읽지 못함)."],
                                       "en": ["Dropped lines weren't checked (couldn't read the previous version)."]})
-            time.sleep(0.2)
-            left = subprocess.run(["pgrep", "-f", "sleep 17.25"], capture_output=True, text=True).stdout.split()
-            self.assertEqual(left, [])  # 손자까지 묶음째 끝냈다
+            self.assertEqual(left_running(seconds), [])  # 손자까지 묶음째 끝냈다
 
     def test_no_previous_version_is_silent_but_failures_are_not(self):
         with tempfile.TemporaryDirectory() as root:
