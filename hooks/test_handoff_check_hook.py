@@ -1059,7 +1059,7 @@ class BashHandoffCheckTest(unittest.TestCase):
         self.assertIsNotNone(self.bash_ts())
 
     def test_handoff_of_another_repo_named_in_the_command_is_checked_too(self):
-        # 12-23 기록: ~/baton에서 일하던 AI가 `cd ~/baton-ops && python3 …`로 상한을 넘긴 인계서가 검사 없이 8번 잘려 들어갔다
+        # 12-23 기록: 한 저장소에서 일하던 AI가 `cd ~/other && python3 …`로 옆 저장소의 상한을 넘긴 인계서가 검사 없이 8번 잘려 들어갔다
         self.session(1000)
         self.at(self.handoff(GOOD), 500)
         with tempfile.TemporaryDirectory() as other:
