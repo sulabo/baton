@@ -25,10 +25,12 @@ class TestCommandTest(unittest.TestCase):
         for c in ("python3 - <<'E'\nopen('f.py', 'w').write('1')\nE\npython3 -m unittest t", "cat > a.py <<EOF\nit's x\nEOF\ncd x && pytest -q",
                   'git commit -qm "$(cat <<\'EOF\'\nfix: it\'s\nEOF\n)" && npm test', "git ls-files -z 'test_*.py' | xargs -0 python3 -m unittest",
                   "ls test_*.py | HOME=$H xargs -n 1 -P 4 python3 -m unittest", "for t in a b; do python3 -m unittest $t; done",
-                  "if true; then pytest; fi"):
+                  "if true; then pytest; fi", "cat > a <<'END-X'\nq\nEND-X\npytest", "cat > a <<END.X\nq\nEND.X\npytest", "cat > a <<\"END X\"\nq\nEND X\npytest",
+                  "n=$((1 << k))\npytest", "((n = 1<<k)); cat <<E\nq\nE\npytest", "cat <<A <<'B C'\nq\nA\nq\nB C\npytest"):
             self.assertTrue(st.is_test(c), c)
         for c in ("cat > run.sh <<'EOF'\npytest -q\nEOF", "cat > run.sh <<'EOF'\npytest -q\nEOF\nchmod +x run.sh", "ls | xargs grep pytest",
-                  "for f in a; do echo pytest; done", "echo $(date) pytest", "xargs", "do", "cat <<EOF\npytest"):
+                  "for f in a; do echo pytest; done", "echo $(date) pytest", "xargs", "do", "cat <<EOF\npytest",
+                  "cat <<\\EOF\npytest\nEOF", "cat <<'END-X'\npytest\nEND\nEND-X", "x=$((1 << k)); cat <<E\npytest\nE", "(cd a; cat <<E)\npytest\nE", "((cd a) && ls) > b; cat <<E\npytest\nE"):
             self.assertFalse(st.is_test(c), c)
 
     def test_not_runners(self):

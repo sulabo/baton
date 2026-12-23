@@ -45,7 +45,8 @@ class _Quoted:
 
 QUOTED = _Quoted()  # grep "a|b" 의 | 와 > 는 명령이 아니다
 FD = re.compile(r"\d?>&\d|\d>\s*/dev/null|(?<![\d>])>\s*/dev/null")  # 2>&1 · 2>/dev/null · >/dev/null 은 파일에 쓰지 않는다
-HEREDOC_OPEN = re.compile(r"(?<!<)<<(?!<)-?[ \t]*['\"]?(\w+)['\"]?")
+# 끝말은 따옴표 안 전체('END X')이거나 셸 기호 전까지(END-X, \EOF)다. `((…))` 안의 `<<`는 시프트라 heredoc이 아니다
+HEREDOC_OPEN = re.compile(r"""(\(\()|(\)\))|(?<!<)<<(?!<)-?[ \t]*(?:'(\w[^'\n]*)'|"(\w[^"\n]*)"|\\?(\w[^\s;&|<>()'"`$]*))""")
 WRITES = re.compile(r">|\bsed\s+-i\b|-exec\b|-delete\b")  # 리다이렉트·제자리 고치기·find로 실행하기는 읽기가 아니다
 TOKEN_KEYS = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
 TAIL_BYTES = 512 * 1024
@@ -62,7 +63,15 @@ def strip_heredocs(cmd):
                 ends.pop(0)
             continue
         out.append(line)
-        ends = HEREDOC_OPEN.findall(line)
+        held, inside = [], False  # `((` 뒤의 것은 `))`로 닫히면 시프트, 안 닫히면 겹친 서브셸 안의 heredoc이다
+        for opened, closed, *end in HEREDOC_OPEN.findall(line):
+            if opened or closed:
+                ends += held if opened else []
+                held = []
+                inside = bool(opened)
+            else:
+                (held if inside else ends).append("".join(end))
+        ends += held
     return "\n".join(out)
 
 
