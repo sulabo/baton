@@ -507,7 +507,8 @@ class Engine:
         return self.st["segments"][-1]
 
     def git(self, *a):
-        return subprocess.run(["git", "-C", self.repo, "-c", "core.quotepath=false", *a], capture_output=True, text=True).stdout.strip()
+        return subprocess.run(["git", "-C", self.repo, "-c", "core.quotepath=false", *a], capture_output=True, text=True,
+                              errors="replace").stdout.strip()  # a diff can hold any bytes
 
     def limit(self, s=None):
         s = s or self.seg()

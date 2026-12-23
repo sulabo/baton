@@ -2374,5 +2374,15 @@ class Starting(Base):
             self.assertFalse(os.path.exists(f"{self.repo}/.baton"), "no state of a run that never started")
 
 
+    def test_a_shadow_reads_a_diff_that_is_not_utf8(self):
+        self.set_plan([dict(ctx=1000, tools=[dict(tool="Bash", input=dict(command="printf '\\307\\321\\n' > euc.txt"))]),
+                       dict(agent="codex", expect="euc.txt", text=view_text(), usage={}),
+                       dict(ctx=1000, text="SHADOW: OK")])
+        e = self.engine(grow=10 ** 6, shadow=True)
+        e.paragraph(e.send("일"))
+        self.assertEqual(e.state()["shadows"][-1]["verdict"], "ok")
+        self.assertEqual(self.committed(), {"euc.txt"})
+
+
 if __name__ == "__main__":
     unittest.main()
