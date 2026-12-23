@@ -2437,5 +2437,24 @@ class Starting(Base):
         self.assertEqual(e._commit(e.seg(), "x"), ["sub"])
 
 
+    def test_the_merge_line_names_only_a_branch_that_exists(self):
+        empty = f"{self.tmp}/empty"
+        git(self.tmp, "init", "-q", "-b", "main", empty)
+        git(self.repo, "branch", "side")
+        for repo, before, line in ((self.repo, ["switch", "-q", "side"], True), (self.repo, ["switch", "-q", "--detach", "main"], False),
+                                   (empty, None, False)):
+            with self.subTest(before=before):
+                if before:
+                    git(repo, *before)
+                self.set_plan([])
+                with answers("/exit"):
+                    _, out = self.run_main("chat", "--repo", repo)
+                branch = git(repo, "symbolic-ref", "--short", "HEAD")
+                self.assertIn(branch, out.splitlines()[-1])
+                self.assertEqual(f"git switch side && git merge {branch}" in out, line)
+                self.assertEqual("git switch" in out, line, out)
+                git(repo, "branch", "-m", f"was-{line}")  # the next run may start in the same second
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1692,7 +1692,8 @@ def chat(a):
     finally:
         close(e)
     st = e.state()
-    known = st["base_branch"] not in ("(unknown)", st["branch"])
+    # a real branch only: not "(unknown)", a commit (started detached), or the unborn branch of an empty repo
+    known = st["base_branch"] != st["branch"] and e.git("rev-parse", "-q", "--verify", f"refs/heads/{st['base_branch']}")
     print(dim(f"Claude ${st['totals']['claude_usd']:.2f} · " + L(f"갈아타기 {st['totals']['switches']}번 · 가지 {st['branch']}",
                                                                f"switches {st['totals']['switches']} · branch {st['branch']}")
               + (L(" — 합치려면 ", " — to merge: ") + f"git switch {st['base_branch']} && git merge {st['branch']}" if known else "")))
