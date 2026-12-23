@@ -1,5 +1,5 @@
 ---
-name: ontology
+name: driftmap
 allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/lib/fresh.sh *) Bash(${CLAUDE_PLUGIN_ROOT}/lib/check.sh *) Bash(python3 ${CLAUDE_PLUGIN_ROOT}/lib/concepts.py *) Bash(python3 ${CLAUDE_PLUGIN_ROOT}/lib/candidates.py scan *)
 description: Builds a concept-level graph of the project's knowledge and keeps it fresh. Checks where decisions, code and docs say different things, where there are two sources of truth, and where references are broken, then creates or updates CONCEPTS.md. The output is an LLM wiki that an AI can quote directly. Triggers on English requests such as "build a concept map", "map the concepts in this repo", "find where the docs and code disagree", "check this repo for drift", "concept graph", "is CONCEPTS.md still fresh", "show concept candidates", "alias candidates". Also triggers on Korean requests such as "개념 지도 만들어줘", "지식 정리해줘", "문서랑 코드 안 맞는 거 찾아줘", "온톨로지 점검", "개념 그래프", "신선도 점검", "개념 후보 보여줘", "별칭 후보".
 ---

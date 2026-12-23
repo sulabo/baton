@@ -200,6 +200,8 @@ Instruction files such as `AGENTS.md` or `DECISIONS.md` don't go in `files=`. Th
 | `/cost-check` | Works out what your last 30 days of sessions cost at API prices, and how much less on paper had each moved to a fresh session past 250K tokens. Reads only |
 | `/baton-gauge` | Turns on the context gauge in Claude Code's status line: context in tokens and the room left before auto-compact (or a % of the window when it compacts at the window), and about how many fewer tokens each call would read after a handoff now (an estimate). Writes your settings only after you say yes |
 
+The concept map skill is now `/baton:driftmap`. Its old name, `/baton:ontology`, is gone; asking in words works as before.
+
 ### Tune it to your history (optional, once)
 
 The default thresholds come from the author's history. `/baton-setup` runs the same method on yours and proposes changes (on Codex, ask "set up baton" to call the skill). Nothing in baton's config changes until you pick. The one thing it writes without asking is the auto-compact window, below.

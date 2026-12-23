@@ -14,15 +14,15 @@ grep -c -E '^- \*\*(메타|Meta)\*\*:' <that file>                 # does it hav
 git -C "<root>" ls-files HANDOFF.md                              # is the handoff tracked (no output: not tracked, no promotion review)
 ls "<root>/DECISIONS.md"                                         # is there a decision log
 python3 ${CLAUDE_PLUGIN_ROOT}/lib/config.py                      # was /baton-setup run, can the config file be read, output language
-ls -d "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/skills/{handoff,ontology,baton-setup,relay} 2>/dev/null   # personal skills with the plugin's skill names
+ls -d "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/skills/{handoff,driftmap,baton-setup,relay,ontology} 2>/dev/null   # personal skills with the plugin's skill names, old one (ontology) included
 ```
 
 Run the `reporoot.py` and `config.py` lines exactly as written (pre-approved, read only). Claude Code fills in the plugin path when it
 loads this file; the plugin-root variable is not set in the shell, so don't replace the path with a shell variable.
 Don't answer each item only with works / doesn't work. When something doesn't work, write **what it stops from
 working**.
-If the `skills/` line prints a folder, warn about it: the plugin's skills are named `handoff`, `ontology`,
-`baton-setup` and `relay`, and a personal skill with the same name hides the plugin's one, so "write a handoff" or "build a concept
+If the `skills/` line prints a folder, warn about it: the plugin's skills are named `handoff`, `driftmap`,
+`baton-setup` and `relay` (`driftmap` was `ontology` before), and a personal skill with one of these names can hide the plugin's one, so "write a handoff" or "build a concept
 map" runs that personal copy (often an older one) instead. Recommend moving the folder out of `skills/` (for example to
 `~/.claude/skills-backup/`); don't move it yourself. No output means none of those folders exists.
 No config file means the thresholds are the author's defaults (recommend `/baton-setup`). If it exists but can't be
