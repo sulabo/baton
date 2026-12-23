@@ -55,6 +55,13 @@ class StagePluginTest(unittest.TestCase):
             self.assertEqual(self.run_(dst).returncode, 2, dst)
         self.assertFalse(os.path.exists(os.path.join(self.repo, "x")))
 
+    def test_relative_target_in_a_folder_that_does_not_exist_yet(self):  # 12-23: 빈 글에서 끝없이 돌았다
+        script = os.path.join(self.repo, "tools", "stage-plugin.sh")
+        r = sh("bash", "-c", 'ulimit -t 5; exec bash "$0" "$1"', script, "out/plugin", cwd=self.tmp)  # 또 끝없이 돌면 여기서 끊긴다
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(os.path.exists(os.path.join(self.out, "plugin", "a.txt")))
+        self.assertEqual(sh("bash", script, "x", cwd=self.repo).returncode, 2)  # 저장소 안은 여전히 거부
+
     def test_refuses_foreign_folder_but_reruns_over_own_copy(self):
         os.makedirs(self.out); self._w(os.path.join(self.out, "keep"), "k")
         self.assertEqual(self.run_(self.out).returncode, 2)
