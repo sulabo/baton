@@ -1046,6 +1046,8 @@ class BashHandoffCheckTest(unittest.TestCase):
         keep = lambda es: [e for e in es if not any(x in h["command"] for h in e["hooks"] for x in claude_only)]
         self.assertEqual(claude.pop("modules"), ["./next-chat.ts"])  # 화면 모듈은 Claude Code만 안다
         want = dict(claude, hooks={k: keep(v) for k, v in claude["hooks"].items() if k in codex_events and keep(v)})
+        # 훅 출력 상한은 Codex만의 항목이다(이슈 #109 — 안 적으면 2,500토큰에서 자른다). 값은 HookOutputBudgetTest가 본다
+        self.assertEqual(codex["hooks"]["UserPromptSubmit"][0]["hooks"][0].pop("additionalContextLimit"), 9600)
         self.assertEqual(codex, want)
         self.assertTrue(any("scout-hint.py" in h["command"] for e in claude["hooks"]["PostToolUse"] for h in e["hooks"]))
         self.assertIn("PostToolUseFailure", claude["hooks"])
