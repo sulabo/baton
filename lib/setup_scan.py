@@ -357,7 +357,9 @@ def render(r):
     s, n, tg, p = r["sessions"], r["nudge"], r["triggers"], r["private_terms"]
     ex = s["excluded"]
     cur = r["config"]["current"]
-    now = lambda k, d: (t(f" (지금 적용 값 {cur[k]} — 설정 파일·환경변수에서. 그대로 둔다)",
+    bad = {k: why for k, v in cur.items() for why in [config.unused(k, v, r.get("lang"))] if why}
+    now = lambda k, d: (t(f" (정한 값 {cur[k]}는 쓰이지 않는다 — {bad[k]})", f" (the value set, {cur[k]}, is not used: {bad[k]})")
+                        if k in bad else t(f" (지금 적용 값 {cur[k]} — 설정 파일·환경변수에서. 그대로 둔다)",
                           f" (value in effect now: {cur[k]}, from the config file or an environment variable. Left as is)")
                         if k in cur else t(f" (지금 적용 값 {d} — 코드 기본값)", f" (value in effect now: {d}, the code default)"))
     L = [t(f"[baton-setup] {r['repo']} — 읽기만 했다. 아무것도 바꾸지 않았다.", f"[baton-setup] {r['repo']}: read only. Nothing was changed."), ""]

@@ -91,6 +91,12 @@ class ScanTest(ScanFixture):
             self.assertEqual((r["sessions"]["files"], r["sessions"]["usable"]), (1, 1))
             self.assertEqual(setup_scan.other_projects(config.repo_key(self.repo)), {"other"})
 
+    def test_unusable_value_is_not_called_in_effect(self):
+        with mock.patch.dict(os.environ, BATON_SPLIT_TOKENS="250k"):
+            out = setup_scan.render(self.scan())
+        self.assertNotIn("지금 적용 값 250k", out)
+        self.assertIn("제안 없음 (정한 값 250k는 쓰이지 않는다 — 쉼표로 나눈 1000 이상 정수여야 한다", out)
+
     def test_advice_names_only_commands_the_plugin_has(self):
         git = lambda *a: subprocess.run(["git", "-C", self.repo, *a], check=True, capture_output=True)
         git("init", "-q")
