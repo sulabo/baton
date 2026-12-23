@@ -10,7 +10,40 @@ READ = {"Read", "Grep", "Glob", "LS"}
 CMD = re.compile(r"^(?:rtk\s+(?:proxy\s+)?)?(?:/usr/bin/|/bin/)?(?:cat|sed|head|tail|less|grep|rg|find|ls|tree|wc|nl|awk"
                  r"|git\s+(?:log|show|diff|status|grep|ls-files|blame))\b")
 NEUTRAL = re.compile(r"^(?:cd|echo)\b")  # 자리 옮기기·구분선 출력은 탐색을 막지도 더하지도 않는다
-QUOTED = re.compile(r"'[^']*'|\"(?:[^\"\\]|\\.)*\"")  # grep "a|b" 의 | 와 > 는 명령이 아니다
+
+
+class _Quoted:
+    """따옴표 묶음(정규식 PAT와 같은 답)을 글 길이에 비례하는 시간에 찾는다. 정규식만 쓰면 닫히지 않은 `"` 뒤의 `\\"`마다 끝까지 다시 읽는다
+    (90KB 명령에 26초 — 훅 시한 10초를 넘겼다, 12-23). 닫히지 않은 묶음 안의 `"`는 모두 `\\"`라 거기서 시작해도 같은 자리에서 막힌다."""
+    PAT = re.compile(r"'[^']*'|\"(?:[^\"\\]|\\.)*\"")
+    BODY = re.compile(r"\"(?:[^\"\\]|\\.)*")
+    MARK = re.compile("['\"]")
+
+    def finditer(self, text):
+        pos = dead = 0  # dead 앞의 "는 닫히지 않는다
+        while True:
+            q = self.MARK.search(text, pos)
+            if not q:
+                return
+            pos = q.end()
+            if q.group() == '"' and q.start() < dead:
+                continue
+            m = self.PAT.match(text, q.start())
+            if m:
+                pos = m.end()
+                yield m
+            elif q.group() == '"':
+                dead = self.BODY.match(text, q.start()).end()
+
+    def sub(self, repl, text):
+        out, pos = [], 0
+        for m in self.finditer(text):
+            out += [text[pos:m.start()], repl(m) if callable(repl) else repl]
+            pos = m.end()
+        return "".join(out) + text[pos:]
+
+
+QUOTED = _Quoted()  # grep "a|b" 의 | 와 > 는 명령이 아니다
 FD = re.compile(r"\d?>&\d|\d>\s*/dev/null|(?<![\d>])>\s*/dev/null")  # 2>&1 · 2>/dev/null · >/dev/null 은 파일에 쓰지 않는다
 HEREDOC_OPEN = re.compile(r"(?<!<)<<(?!<)-?[ \t]*['\"]?(\w+)['\"]?")
 WRITES = re.compile(r">|\bsed\s+-i\b|-exec\b|-delete\b")  # 리다이렉트·제자리 고치기·find로 실행하기는 읽기가 아니다

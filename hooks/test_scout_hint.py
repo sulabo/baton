@@ -173,5 +173,24 @@ class StreakTest(unittest.TestCase):
         self.assertEqual(explore.streak([]), (0, None, 0))
 
 
+class QuotedTest(unittest.TestCase):
+    """따옴표 묶음 찾기(explore.QUOTED) — 정규식과 같은 답, 길이에 비례하는 시간. 정규식만 쓰면 `\\"` 3만 개에 26초였다(리뷰 12-23)."""
+
+    def test_same_answer_as_the_pattern(self):
+        import itertools
+        up = lambda m: m.group(0).upper()
+        for n in range(8):
+            for parts in itertools.product(("'", '"', "\\", "a", "\n"), repeat=n):
+                s = "".join(parts)
+                self.assertEqual([m.span() for m in explore.QUOTED.finditer(s)], [m.span() for m in explore.QUOTED.PAT.finditer(s)], repr(s))
+                self.assertEqual(explore.QUOTED.sub(up, s), explore.QUOTED.PAT.sub(up, s), repr(s))
+
+    def test_unpaired_quotes_are_fast(self):
+        import time
+        t = time.monotonic()
+        self.assertTrue(explore.is_explore("Bash", {"command": "cat a " + '\\"' * 100_000}))
+        self.assertLess(time.monotonic() - t, 1.0)
+
+
 if __name__ == "__main__":
     unittest.main()
