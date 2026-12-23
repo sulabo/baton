@@ -164,6 +164,23 @@ class PlanTest(RepoCase):
         report, writes, count = self.plan()
         self.assertIn("`docs/g.md:4`", writes["src/세이브.md"])
 
+    def test_paths_with_korean_spaces_or_brackets_move_too(self):
+        # 12-23: 경로를 영문 글자로만 읽어 "옮길 참조가 없다"고 했다
+        paths = ("문서/가이드.md", "app/[id]/page.tsx", "my docs/a.md", "@x/a.ts", "app/(shop)/p.tsx")
+        for p in paths + ("app/i/page.tsx",):
+            self.write(p, "1\n2\n3\n4\n")
+        body = "- " + "·".join("`%s:3`" % p for p in paths) + ", 명령 `python3 src/a.py:4`, 범위 `문서/가이드.md:2-3`"
+        self.write("concepts/src/세이브.md", note(self.base, body)); self.write("concepts/_색인.md", "# 지도\n\n- `문서/가이드.md:1`\n")
+        self.commit("note 2")
+        for p in paths + ("src/a.py",):
+            self.write(p, "새 줄\n" + self.read(p))
+        self.write("app/i/page.tsx", "새 줄\n새 줄\n1\n2\n3\n4\n")   # `[id]`를 글롭으로 읽으면 이 파일의 조각이 섞인다
+        self.commit("code")
+        report, writes, count = self.plan()
+        self.assertIn("- " + "·".join("`%s:4`" % p for p in paths) + ", 명령 `python3 src/a.py:5`, 범위 `문서/가이드.md:2 (줄 확인 필요)-3`",
+                      writes["src/세이브.md"])
+        self.assertIn("줄 참조 1개", report[-1])
+
     def test_things_that_are_not_references_are_left_alone(self):
         self.write("12", "x\n" * 40)                                  # 이름이 숫자인 파일이 있어도 폴더·없는 경로는 안 건드린다
         body = "- 시각 12:30, 폴더 `src:3`, 없는 `nope.py:2`, 비율 3:2, 끝을 넘는 `docs/g.md:99`, 진짜 `docs/g.md:5`."
