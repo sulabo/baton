@@ -208,6 +208,12 @@ class CliTest(SeedFixture):
         self.assertTrue(out.stdout.startswith("# Session Handoff"))
         self.assertFalse(os.path.exists(path))
 
+    def test_left_out_lines_name_every_reason(self):
+        self.write("a.py")
+        self.commit("copy from /Users/alice/proj")  # 홈 경로 — 개인 자료 목록은 비어 있다
+        self.assertIn("비밀값·홈 경로·개인 자료 단어가 든 줄 2개는 초안에서 뺐다", self.cli("--force").stdout)
+        self.assertIn("Left out 2 lines with a secret, a home path or a private word", self.cli("--force", lang="en").stdout)
+
     def test_it_never_commits(self):
         self.write("a.py")
         self.commit("feat: add a")

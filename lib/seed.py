@@ -373,8 +373,8 @@ def main(argv=None):
     print(t(f"  근거: {summary(d, lang)}", f"  From: {summary(d, lang)}"))
     print(t("  검사: 문제 없음 (lib/handoff_check.py)", "  Check: no problems (lib/handoff_check.py)"))
     if info["dropped"]:
-        print(t(f"  개인 자료 목록에 걸린 줄 {info['dropped']}개는 초안에서 뺐다",
-                f"  Left out {info['dropped']} line{'' if info['dropped'] == 1 else 's'} that matched the private-words list"))
+        print(t(f"  비밀값·홈 경로·개인 자료 단어가 든 줄 {info['dropped']}개는 초안에서 뺐다",
+                f"  Left out {info['dropped']} line{'' if info['dropped'] == 1 else 's'} with a secret, a home path or a private word"))
     print(t("다음: HANDOFF.md의 [?] 표시를 직접 확인해 [V]로 바꾸고 빈 칸을 채운다. 다 채웠으면 인계서 스킬로 저장하고 커밋한다.",
             "Next: check each [?] in HANDOFF.md, change it to [V], and fill the empty fields. When it is full, save and "
             "commit it with the handoff skill."))
