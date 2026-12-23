@@ -51,7 +51,8 @@
           {
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/handoff-inject.py\"",
-            "timeout": 10
+            "timeout": 10,
+            "additionalContextLimit": 9600
           }
         ]
       }

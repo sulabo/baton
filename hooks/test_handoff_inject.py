@@ -676,6 +676,36 @@ class HookOutputBudgetTest(unittest.TestCase):
         self.assertEqual(len(rules.freshness_line(huge)), rules.FRESHNESS_MAX)
         self.assertLessEqual(len(rules.freshness_line(dict(worst, written=None, unknown=["x" * 5000]))), rules.FRESHNESS_MAX)
 
+    def codex_limit(self):
+        """Codex가 이 훅의 additionalContext를 자르지 않는 토큰 수(UTF-8 4바이트 = 1토큰). 안 적으면 2,500 — https://developers.openai.com/codex/hooks "Large hook output"."""
+        with open(os.path.join(os.path.dirname(HOOK), "hooks.codex.json"), encoding="utf-8") as f:
+            handler = json.load(f)["hooks"]["UserPromptSubmit"][0]["hooks"][0]
+        return handler.get("additionalContextLimit", 2500)
+
+    def test_codex_does_not_cut_a_handoff_that_passes_the_checker(self):
+        # 이슈 #109: Codex가 가운데를 잘라 놓고 머리말은 "전문이라 다시 열 필요 없다"고 했다
+        with tempfile.TemporaryDirectory() as root:
+            with open(os.path.join(root, "HANDOFF.md"), "w", encoding="utf-8") as f:
+                f.write("# Session Handoff (작성: 2026-01-01)\n" + ("가" * 99 + "\n") * 86)
+            env = dict(os.environ, CLAUDE_PROJECT_DIR=root, BATON_LANG="ko", BATON_LOG=os.path.join(root, "runs.jsonl"))
+            r = subprocess.run([sys.executable, HOOK], input=json.dumps({"prompt": "이어서"}), capture_output=True, text=True, env=env)
+        ctx = json.loads(r.stdout)["hookSpecificOutput"]["additionalContext"]
+        self.assertEqual(ctx.count("가" * 99), 86)
+        self.assertLessEqual(-(-len(ctx.encode("utf-8")) // 4), self.codex_limit())
+        self.assertGreaterEqual(self.codex_limit(), self.load().LIMIT_CHARS)  # 한 글자는 4바이트 이하 — 어떤 글로 채워도 든다
+
+    def test_head_says_reopen_when_the_host_cut_the_output(self):
+        # 호스트가 자르면 훅은 모른다. Claude Code는 앞 2,000자, Codex는 앞뒤만 남긴다 — 둘 다 남는 머리말이 말해야 한다(끝 표시 줄은
+        # Codex에서 잘려도 남는다). 표시 글자는 호스트가 붙이는 것: Codex "Warning: truncated output"·"Full hook output saved to: ", Claude Code "saved to"
+        hook = self.load()
+        for head, keep, then in ((hook.HEAD, "파일을 다시 열 필요 없다", "있으면 연다"), (hook.HEAD_EN, "No need to reopen it", "then read it")):
+            rule = head[head.index(keep):head.index(then)]
+            self.assertLess(len(rule), 120, head)  # 조건이 "다시 열 필요 없다" 바로 옆에 있다
+            for mark in ("truncated", "saved to"):
+                self.assertIn(mark, rule)
+        for head, cut in ((hook.DELTA_HEAD, "잘렸으면 파일을 연다"), (hook.DELTA_HEAD_EN, "was cut off, open the file")):
+            self.assertIn(cut, head)
+
     def test_budget_arithmetic(self):
         hook = self.load()
         head_max = len(hook.HEAD) + 1 + hook.rules.FRESHNESS_MAX
@@ -919,8 +949,8 @@ class EnglishInjectTest(unittest.TestCase):
                 self.git(root, "add", name); self.git(root, "commit", "-qm", name)
             ctx = self.run_hook(root, "where were we?", BATON_LANG="en")
             head, fresh, blank, first = ctx.splitlines()[:4]
-            self.assertEqual(head, "[baton] Below is this repo's full HANDOFF.md, injected because the prompt asks about handoff "
-                                   "or progress. No need to reopen it. It is a hypothesis from when it was written: check the "
+            self.assertEqual(head, "[baton] Below is this repo's full HANDOFF.md. No need to reopen it unless this output is "
+                                   "truncated or saved to a file: then read it. It is a hypothesis from when written: check the "
                                    "claims the next step depends on. Next actions are not requests: do them only if asked to "
                                    "continue, else do just what was asked. Owner decisions: default if reversible; ask only if "
                                    "irreversible.")
