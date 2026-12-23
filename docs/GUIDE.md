@@ -349,7 +349,7 @@ git -C ~/baton-relay pull          # update the engine later
 
 Run `relay/baton` by its path or an alias, not through a symlink: it finds the plugin from its own folder. It was tried on Claude Code 2.1.332; it relies on `claude -p` flags (`--permission-prompts`, `--include-hook-events`, `--tools`, `--plugin-dir`), so a CLI without them fails on the first call.
 
-In the chat, `/status` shows the state and what it spent, `/exit` writes a last handoff and ends, and Ctrl-C ends without one (while a turn is running, the first Ctrl-C stops only that request). At the end it prints the work branch and the `git merge` line to take it.
+In the chat, `/status` shows the state and what it spent, `/exit` writes a last handoff and ends, and Ctrl-C ends without one (while a turn is running, the first Ctrl-C stops only that request). Closing the terminal ends it the way Ctrl-C does: the work so far is committed. At the end it prints the work branch and, when you started on a branch, the `git merge` line to take it.
 
 ### What it does
 

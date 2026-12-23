@@ -73,7 +73,7 @@ CLI:  chat --repo DIR [--grow N] [--full-env] [--max-wait S] [--budget USD] [--m
            [--solo] [--verify CMD]   (--shadow-at switch implies --shadow)
       status --repo DIR
 """
-import argparse, hashlib, json, os, re, select, shlex, shutil, signal, subprocess, sys, threading, time
+import argparse, contextlib, hashlib, json, os, re, select, shlex, shutil, signal, subprocess, sys, threading, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import relay_guard
@@ -268,6 +268,34 @@ class CallFailed(Stop):  # one call gave no result (crash, kill, timeout): chat 
 
 class ApprovalStop(Stop):  # run: an outward call waits for the person — the handoff is written before stopping (P3)
     pass
+
+
+class Ended(KeyboardInterrupt):  # the terminal closed (SIGHUP) or SIGTERM: a Ctrl-C that ends the whole run, not one request
+    pass
+
+
+ENDS = (signal.SIGINT, signal.SIGHUP, signal.SIGTERM)
+
+
+def end_on_signals():
+    """SIGHUP and SIGTERM end the run the way Ctrl-C does: child stopped, work committed, state written."""
+    def end(*_):
+        for s in ENDS:  # a closing terminal sends a second one: it must not cut the commit short
+            signal.signal(s, signal.SIG_IGN)
+        raise Ended
+    for s in (signal.SIGHUP, signal.SIGTERM):
+        if signal.getsignal(s) != signal.SIG_IGN:  # nohup: keep running
+            signal.signal(s, end)
+
+
+@contextlib.contextmanager
+def unbroken():
+    """Ctrl-C, SIGHUP and SIGTERM wait until this is done, for the git started in it too (one killed halfway leaves index.lock)."""
+    old = signal.pthread_sigmask(signal.SIG_BLOCK, ENDS)
+    try:
+        yield
+    finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, old)  # a signal that came meanwhile is raised here
 
 
 now = time.time  # P3's clock (the tests set it)
@@ -485,6 +513,16 @@ class Engine:
             if r.returncode:
                 raise Stop(f"could not create work branch {branch}: {r.stderr.strip()[-200:]}")
         self.user_dirty = self._dirty()  # the person's uncommitted files when the run started: not ours unless changed again
+        self.start_notes = []  # lines for the screen, printed once by chat and run
+        dirty = sorted(p for p in self.user_dirty if not p.startswith(TOOL_STATE))
+        if dirty:
+            more = L(f" 외 {len(dirty) - 5}개", f" and {len(dirty) - 5} more") if len(dirty) > 5 else ""
+            self.start_notes.append(
+                L(f"⚠ 시작 전부터 커밋 안 된 파일 {len(dirty)}개는 커밋하지 않음(AI가 이제부터 고치면 담김): ",
+                  f"⚠ {len(dirty)} files uncommitted before the start are not committed (unless the AI changes them from now on): ")
+                + ", ".join(dirty[:5]) + more
+                + (L(" — 지난 실행이 갑자기 꺼져서, 그때 AI가 쓰던 것일 수 있음", " (the last run was cut off, so these may be what its AI was writing)")
+                   if old.get("status") == "running" else ""))
         self.cfg0 = repo_cfg(self.repo)
         self.st = dict(repo=self.repo, run_id=self.run_id, started=time.strftime("%Y-%m-%dT%H:%M:%S"), status="running",
                        threshold=threshold, grow=grow, budget=budget, call_cap=call_cap, model=model, limited_at=None,
@@ -665,13 +703,19 @@ class Engine:
         t0, pre, mine0 = time.time(), self._dirty(), set(self._mine())
         p = subprocess.Popen(self.verify, shell=True, cwd=self.repo, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, text=True, errors="replace", env=env(), start_new_session=True)  # own group
-        try:
-            out, rc = p.communicate(timeout=VERIFY_TIMEOUT)[0], p.returncode
-        except subprocess.TimeoutExpired:
+
+        def end():
             try:
                 os.killpg(p.pid, signal.SIGKILL)  # the whole group: a test runner's children too
-            except ProcessLookupError:
+            except OSError:  # gone already
                 pass
+        try:
+            out, rc = p.communicate(timeout=VERIFY_TIMEOUT)[0], p.returncode
+        except KeyboardInterrupt:  # its own session: a Ctrl-C at the terminal does not reach it
+            end()
+            raise
+        except subprocess.TimeoutExpired:
+            end()
             try:
                 got = p.communicate(timeout=10)[0] or ""
             except subprocess.TimeoutExpired:  # a grandchild that left the group still holds the pipe: stop waiting
@@ -1416,6 +1460,7 @@ class Engine:
         self._commit(s, nxt)
         return True
 
+    @unbroken()
     def _commit(self, s, nxt, record=True):
         """Commit, on the work branch, only what changed since the run started — see the module docstring."""
         # ponytail: "changed since the run started" also catches edits the person makes in an editor during the run; upgrade
@@ -1460,6 +1505,7 @@ class Engine:
         self.save()
         return paths
 
+    @unbroken()
     def salvage(self):
         """After a stop: commit the segment's work without a handoff, so nothing done is left only in the working tree."""
         s = self.seg()
@@ -1531,6 +1577,8 @@ def ask(prompt, answers=("y", "n", "a"), e=None):
         if a is None:
             try:
                 print(dim("  · " + e.on_idle(park=False)), flush=True)
+            except Ended:
+                raise
             except KeyboardInterrupt:
                 print(dim(L("\n  (자리 비움 처리를 멈춤)", "\n  (stopped the away handling)")))
             continue
@@ -1637,6 +1685,8 @@ def chat(a):
                 f"fresh session: {rule} · budget ${st['budget']}")))
     print(dim(L("끝낼 때 /exit(인계서를 남김) · 상태 /status · 인계서 없이 끝내기 Ctrl-C",
                 "/exit to end (leaves the handoff) · /status · Ctrl-C ends without a handoff")))
+    for x in e.start_notes:
+        print(x, flush=True)
     code = 0
     try:
         while True:
@@ -1647,6 +1697,8 @@ def chat(a):
             if line is None:  # P3: nobody typed for 55 minutes
                 try:
                     print(dim("  · " + e.on_idle()), flush=True)
+                except Ended:
+                    raise
                 except KeyboardInterrupt:  # the person is back mid-call: the wait ends, the chat goes on
                     print(dim(L("\n  (자리 비움 처리를 멈춤)", "\n  (stopped the away handling)")))
                 continue
@@ -1668,6 +1720,8 @@ def chat(a):
                 if n:
                     print(n, flush=True)
                 turn_loop(e, line, True, lambda e, t: print(footer(e, t)))
+            except Ended:
+                raise
             except KeyboardInterrupt:
                 print(dim(L("\n  (이번 요청을 멈춤 — 한 번 더 Ctrl-C면 끝)", "\n  (stopped this request; Ctrl-C again ends)")))
             except CallFailed as x:
@@ -1752,6 +1806,8 @@ def run(a):
         raise Stop(f"could not read the task file {a.task}: {x}")
     e = make_engine(a)
     text = task + "\n\n" + PROTOCOL  # after the engine: it sets the language of PROTOCOL
+    for x in e.start_notes:
+        print(x, flush=True)
     try:
         retried = False
         for _ in range(a.max_chunks):
@@ -1909,4 +1965,5 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    end_on_signals()
     sys.exit(main())

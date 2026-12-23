@@ -2,7 +2,7 @@
 """Offline tests for baton_run.py and relay_guard.py — fake `claude`/`codex` on PATH play a scripted plan, so no
 model is called and nothing costs money. The fake claude runs the PreToolUse hook from the --settings file the way
 Claude Code would, so the guard wiring is tested too.  python3 -m unittest -v relay/test_baton_run.py   (from the repository root)"""
-import builtins, contextlib, io, json, os, shlex, shutil, subprocess, sys, tempfile, time, unittest
+import builtins, contextlib, io, json, os, shlex, shutil, signal, subprocess, sys, tempfile, time, unittest
 
 H = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, H)
@@ -2454,6 +2454,132 @@ class Starting(Base):
                 self.assertEqual(f"git switch side && git merge {branch}" in out, line)
                 self.assertEqual("git switch" in out, line, out)
                 git(repo, "branch", "-m", f"was-{line}")  # the next run may start in the same second
+
+
+class Signals(Base):
+    """The real process: a closed terminal (SIGHUP) or SIGTERM commits the work and ends the child, like Ctrl-C."""
+    WORK = "echo $PPID > ../agent.pid; sleep 20"  # $PPID: the fake claude
+
+    def start(self, *args, setup=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL)):  # a background shell job starts with it ignored
+        e = dict(os.environ, HOME=self.tmp, PYTHONPYCACHEPREFIX=f"{self.tmp}/pyc")
+        p = subprocess.Popen([sys.executable, baton_run.__file__, *args, "--repo", self.repo, "--stage", self.stage], env=e, text=True,
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True, preexec_fn=setup)
+
+        def end():
+            p.kill()  # nothing to do when it ended
+            p.wait()
+            p.stdin.close()
+            p.stdout.close()
+        self.addCleanup(end)
+        return p
+
+    def until(self, path):
+        end = time.time() + 20
+        while not (os.path.exists(path) and rd(path)):
+            self.assertLess(time.time(), end, f"no {path}")
+            time.sleep(0.05)
+        return rd(path).strip()
+
+    def slow_git(self):
+        """A git whose commit says it started and then takes a second."""
+        real = shutil.which("git")
+        wr(f"{self.bin}/git", f'#!/bin/sh\ncase " $* " in *" commit "*) echo x > {self.tmp}/committing; sleep 1;; esac\nexec {real} "$@"\n')
+        os.chmod(f"{self.bin}/git", 0o755)
+
+    def subjects(self):
+        return git(self.repo, "log", "--format=%s").splitlines()[:-1]
+
+    def test_a_signal_commits_the_work_and_ends_the_child(self):
+        for cmd, sig in (("run", signal.SIGHUP), ("run", signal.SIGTERM), ("run", signal.SIGINT), ("chat", signal.SIGHUP), ("chat", signal.SIGTERM)):
+            with self.subTest(cmd=cmd, sig=sig):
+                git(self.repo, "checkout", "-q", "main")
+                git(self.repo, "checkout", "-q", "-b", f"baton/{cmd}-{sig}")  # its own work branch: two runs can start in one second
+                for f in (f"{self.plan}.pos", f"{self.tmp}/agent.pid"):
+                    if os.path.exists(f):
+                        os.remove(f)
+                self.set_plan([dict(ctx=1000, tools=[dict(tool="Write", input=dict(file_path="new.py", content="x\n")),
+                                                     dict(tool="Bash", input=dict(command=self.WORK))])])
+                p = self.start(cmd, *(["--task", self.task("일")] if cmd == "run" else []))
+                if cmd == "chat":
+                    p.stdin.write("일\n")
+                    p.stdin.flush()  # stdin stays open: only the signal can end the chat
+                child = int(self.until(f"{self.tmp}/agent.pid"))
+                os.kill(p.pid, sig)
+                p.wait(timeout=15)
+                self.assertEqual(self.state()["status"], "interrupted")
+                self.assertEqual(self.committed(), {"new.py"})
+                with self.assertRaises(ProcessLookupError):
+                    os.kill(child, 0)
+
+    def test_a_second_signal_does_not_cut_the_commit_short(self):
+        self.slow_git()
+        for sig in (signal.SIGHUP, signal.SIGINT):
+            with self.subTest(sig=sig):
+                git(self.repo, "checkout", "-q", "main")
+                git(self.repo, "checkout", "-q", "-b", f"baton/two-{sig}")
+                for f in (f"{self.plan}.pos", f"{self.tmp}/agent.pid", f"{self.tmp}/committing"):
+                    if os.path.exists(f):
+                        os.remove(f)
+                self.set_plan([dict(ctx=1000, tools=[dict(tool="Write", input=dict(file_path="new.py", content="x\n")),
+                                                     dict(tool="Bash", input=dict(command=self.WORK))])])
+                p = self.start("run", "--task", self.task("일"))
+                self.until(f"{self.tmp}/agent.pid")
+                os.killpg(p.pid, sig)
+                self.until(f"{self.tmp}/committing")
+                os.killpg(p.pid, sig)  # the terminal sends it to git too
+                p.wait(timeout=15)
+                self.assertEqual((self.state()["status"], self.committed()), ("interrupted", {"new.py"}))
+                self.assertFalse(os.path.exists(f"{self.repo}/.git/index.lock"))
+
+    def test_a_signal_during_a_normal_commit_waits_for_it(self):
+        self.slow_git()
+        self.set_plan([dict(ctx=1000, text="RELAY: DONE", tools=[dict(tool="Write", input=dict(file_path="new.py", content="x\n"))]), HANDOFF_STEP])
+        p = self.start("run", "--task", self.task("일"))
+        self.until(f"{self.tmp}/committing")
+        os.killpg(p.pid, signal.SIGTERM)
+        p.wait(timeout=15)
+        self.assertEqual(self.subjects(), ["baton relay: segment 1 (claude) → done"], "that commit, whole, and no second one")
+
+    def test_nohup_keeps_ignoring_a_hangup(self):
+        self.set_plan([dict(ctx=1000, text="RELAY: DONE", tools=[dict(tool="Bash", input=dict(command="echo 1 > ../agent.pid; sleep 1"))]), HANDOFF_STEP])
+        p = self.start("run", "--task", self.task("일"), setup=lambda: signal.signal(signal.SIGHUP, signal.SIG_IGN))
+        self.until(f"{self.tmp}/agent.pid")
+        os.kill(p.pid, signal.SIGHUP)
+        self.assertEqual(p.wait(timeout=20), 0)
+        self.assertEqual(self.state()["status"], "done")
+
+    def test_a_signal_ends_the_check_command(self):
+        self.set_plan([dict(ctx=1000)])
+        p = self.start("run", "--task", self.task("일"), "--verify", "echo $$ > ../check.pid; sleep 20; true")
+        check = int(self.until(f"{self.tmp}/check.pid"))
+        os.kill(p.pid, signal.SIGTERM)
+        p.wait(timeout=15)
+        for _ in range(40):  # reaped by init, not by us
+            try:
+                os.kill(check, 0)
+            except ProcessLookupError:
+                return
+            time.sleep(0.05)
+        self.fail("the check command is still running")
+
+    def test_after_kill_9_the_next_run_names_the_files_it_will_not_commit(self):
+        self.set_plan([dict(ctx=1000, tools=[dict(tool="Write", input=dict(file_path="new.py", content="x\n")),
+                                             dict(tool="Bash", input=dict(command="echo $PPID > ../agent.pid; sleep 20"))])])
+        p = self.start("run", "--task", self.task("일"))
+        child = int(self.until(f"{self.tmp}/agent.pid"))
+        p.kill()
+        p.wait()
+        os.kill(child, signal.SIGKILL)
+        with answers("/exit"):
+            _, out = self.run_main("chat", "--repo", self.repo)
+        line = next(x for x in out.splitlines() if "커밋하지 않음" in x)
+        self.assertIn("new.py", line)
+        self.assertIn("지난 실행이 갑자기 꺼져서", line)
+        self.assertIn("new.py", git(self.repo, "status", "--porcelain"), "never committed as the AI's: it may be the person's")
+        with answers("/exit"):  # that chat ended well: the line stays, the guess about a cut-off run goes
+            _, out = self.run_main("chat", "--repo", self.repo)
+        self.assertIn("new.py", out)
+        self.assertNotIn("갑자기", out)
 
 
 if __name__ == "__main__":
