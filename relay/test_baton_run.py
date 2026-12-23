@@ -2384,5 +2384,21 @@ class Starting(Base):
         self.assertEqual(self.committed(), {"euc.txt"})
 
 
+    def test_unreadable_files_do_not_stop_the_run_and_the_persons_is_never_committed(self):
+        wr(f"{self.repo}/secret", "s\n")
+        os.chmod(f"{self.repo}/secret", 0)
+        self.addCleanup(lambda: os.path.exists(f"{self.repo}/secret") and os.chmod(f"{self.repo}/secret", 0o600))
+        self.set_plan([dict(ctx0=1000, ctx=1200, tools=[dict(tool="Write", input=dict(file_path="app.py", content="x\n")),
+                                                        dict(tool="Bash", input=dict(command="echo a > locked; chmod 000 locked"))]), HANDOFF_STEP])
+        e = self.engine()
+        t = e.send("일")
+        os.chmod(f"{self.repo}/secret", 0o600)  # the person opens it again during the run: still theirs
+        with quiet() as out:
+            e.maybe_switch(t)
+        self.assertEqual(self.committed(), {"app.py", "HANDOFF.md"})
+        self.assertIn("커밋하지 않음", out.getvalue())
+        self.assertIn("locked", out.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()

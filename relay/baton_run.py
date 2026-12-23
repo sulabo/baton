@@ -326,8 +326,11 @@ def sha(p):
 
 
 def file_sha(p):
-    with open(p, "rb") as f:
-        return hashlib.sha256(f.read()).hexdigest()
+    try:
+        with open(p, "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest()
+    except OSError:
+        return "unreadable"
 
 
 REPO_CFG = relay_guard.CLAUDE_CFG  # the repo's Claude settings: a change during a run stops it (they can turn the guard off)
@@ -589,9 +592,14 @@ class Engine:
             del r[1:-5]
         self.save()
 
+    def _changed(self):
+        """{path: hash} changed since the run started, the person's untouched files and other tools' state left out. A file that
+        could not be read at the start stays the person's: nobody can tell whether it changed."""
+        return {p: h for p, h in self._dirty().items() if self.user_dirty.get(p) not in (h, "unreadable") and not p.startswith(TOOL_STATE)}
+
     def _mine(self):
-        """Paths changed since the run started, the person's untouched files and other tools' state left out."""
-        return sorted(p for p, h in self._dirty().items() if self.user_dirty.get(p) != h and not p.startswith(TOOL_STATE))
+        """The changed paths git can commit (a file it cannot read would fail the whole commit)."""
+        return sorted(p for p, h in self._changed().items() if h != "unreadable")
 
     def pack(self):
         """Rebuild .baton/pack.md from what the runner knows (no model call) and return it."""
@@ -1407,6 +1415,12 @@ class Engine:
         # ponytail: "changed since the run started" also catches edits the person makes in an editor during the run; upgrade
         # path: intersect with the agent's own touched paths (tool events) once Bash-created files can be attributed.
         mine = self._mine()
+        told = self.st.setdefault("not_committed", [])
+        new = sorted(set(self._changed()) - set(mine) - set(told))
+        if new:  # once per path: it is in the working tree only, and a merge of the work branch will not bring it
+            told += new
+            print(L("  · 커밋하지 않음(읽을 수 없는 파일, 작업 폴더에는 그대로 있음): ",
+                    "  · not committed (cannot be read; still in the working tree): ") + ", ".join(new[:5]), flush=True)
         here = [p for p in mine if os.path.lexists(os.path.join(self.repo, p))]
         gone = [p for p in mine if p not in here]
         in_head = lambda p: subprocess.run(["git", "-C", self.repo, "cat-file", "-e", f"HEAD:{p}"], capture_output=True).returncode == 0
