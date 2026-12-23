@@ -173,6 +173,7 @@ if __name__ == "__main__":
         sys.exit(0)
 
 import config, handoff_check, i18n, next_chat, rules
+from explore import strip_heredocs
 
 LIST_MAX = 10  # 자동 쓰기 요청에 이름을 적는 파일 수. 나머지는 개수만
 OUT_MAX = 9600  # 검사 결과(reason·additionalContext)의 상한 — 주입 훅과 같은 여유
@@ -684,7 +685,6 @@ READ_ONLY_AGENTS = {"explore", "plan", "claude-code-guide", "web-fetch"}
 READ_ONLY_WORDS = ("explore", "review", "verif", "critic", "architect", "analyst", "scientist", "document-specialist", "planner", "tracer")
 WORK_BUDGET = 4.0  # 넘길 일 세기의 시한(초). Stop 훅 시한은 10초 — 넘으면 편집 도구만 센다
 CMD_SCAN = 16384  # Bash 명령 하나에서 보는 글자 수. 넘으면 앞뒤 8KB만(붙여 넣은 긴 글·긴 heredoc)
-HEREDOC_OPEN = re.compile(r"(?<!<)<<(?!<)-?[ \t]*['\"]?(\w+)['\"]?")
 QUOTED = re.compile(r"'[^']*'|\"(?:[^\"\\]|\\.)*\"")
 PLAIN = re.compile(r"[\w./${}~+:-]*")  # 따옴표 안이 경로처럼 생겼으면 남긴다("HANDOFF.md") — 아니면 지운다('$1>3')
 TESTS = re.compile(r"\(\([^()\n]*\)\)|\[\[[^\n]*?\]\]")  # (( a > b )) · [[ a > b ]]의 >는 리다이렉트가 아니다
@@ -693,19 +693,6 @@ SEGMENT = re.compile(r"\|\||&&|[;|&\n()]")
 WRAPPERS = {"sudo", "env", "xargs", "time", "nice", "nohup", "command", "exec", "rtk", "proxy"}
 SCRATCH = ("/dev/", "/tmp/", "/private/tmp/", "/var/folders/", "/private/var/folders/", "$TMPDIR", "${TMPDIR}", "${TMPDIR:-")
 HANDOFF_FILE = re.compile(r"HANDOFF(?:[_-][^/]+)?\.md")
-
-
-def strip_heredocs(cmd):
-    """heredoc 본문 줄을 뺀다 — 여는 줄에서 끝말을 모아, 그 끝말과 같은 줄까지 건너뛴다(줄 단위 한 번, 정규식 되돌이 없음)."""
-    out, ends = [], []
-    for line in cmd.split("\n"):
-        if ends:
-            if line.strip() == ends[0]:
-                ends.pop(0)
-            continue
-        out.append(line)
-        ends = HEREDOC_OPEN.findall(line)
-    return "\n".join(out)
 
 
 def bash_writes(cmd):

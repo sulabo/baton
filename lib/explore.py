@@ -12,10 +12,25 @@ CMD = re.compile(r"^(?:rtk\s+(?:proxy\s+)?)?(?:/usr/bin/|/bin/)?(?:cat|sed|head|
 NEUTRAL = re.compile(r"^(?:cd|echo)\b")  # 자리 옮기기·구분선 출력은 탐색을 막지도 더하지도 않는다
 QUOTED = re.compile(r"'[^']*'|\"(?:[^\"\\]|\\.)*\"")  # grep "a|b" 의 | 와 > 는 명령이 아니다
 FD = re.compile(r"\d?>&\d|\d>\s*/dev/null|(?<![\d>])>\s*/dev/null")  # 2>&1 · 2>/dev/null · >/dev/null 은 파일에 쓰지 않는다
+HEREDOC_OPEN = re.compile(r"(?<!<)<<(?!<)-?[ \t]*['\"]?(\w+)['\"]?")
 WRITES = re.compile(r">|\bsed\s+-i\b|-exec\b|-delete\b")  # 리다이렉트·제자리 고치기·find로 실행하기는 읽기가 아니다
 TOKEN_KEYS = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
 TAIL_BYTES = 512 * 1024
 WIDE_BYTES = 8 * 1024 * 1024  # 끊는 호출이 꼬리에 없을 때 한 번 더 넓혀 읽는 양(도구 결과가 크면 512KB에 호출이 몇 개뿐이다)
+
+
+def strip_heredocs(cmd):
+    """heredoc 본문 줄을 뺀다 — 여는 줄에서 끝말을 모아, 그 끝말과 같은 줄까지 건너뛴다. 낡은 테스트 훅(hooks/stale-test.py)과
+    넘길 일 세기(hooks/handoff-check.py)가 같이 쓴다(줄 단위 한 번, 정규식 되돌이 없음)."""
+    out, ends = [], []
+    for line in cmd.split("\n"):
+        if ends:
+            if line.strip() == ends[0]:
+                ends.pop(0)
+            continue
+        out.append(line)
+        ends = HEREDOC_OPEN.findall(line)
+    return "\n".join(out)
 
 
 def is_explore(name, inp):
