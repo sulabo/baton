@@ -41,7 +41,7 @@ PY
 rm -rf "$DST"; mkdir -p "$DST"
 git -C "$SRC" rev-parse --short HEAD > "$DST/$MARK"   # 표지를 먼저 — 복사가 도중에 실패해도 다음 실행이 이 폴더를 치울 수 있다
 (cd "$SRC" && tar -c --null -T "$LIST" -f -) | tar xf - -C "$DST"
-# 저장소의 Codex 마켓플레이스는 GitHub의 codex 가지를 가리킨다(#154). 그대로 두면 이 사본으로 깔아도 내 변경 대신 릴리스 판이 깔린다
+# 저장소의 Codex 마켓플레이스는 GitHub의 codex-plugin 가지를 가리킨다(#154). 그대로 두면 이 사본으로 깔아도 내 변경 대신 릴리스 판이 깔린다
 python3 - "$DST/.agents/plugins/marketplace.json" <<'PY'
 import json, os, sys
 path = sys.argv[1]

@@ -8,7 +8,7 @@ import json, os, re
 EDIT = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 READ = {"Read", "Grep", "Glob", "LS"}
 # (( a > b )) · [[ a > b ]]의 >는 리다이렉트가 아니다(쓰기 판정 두 훅이 쓴다). [[는 명령 자리의 낱말일 때만이다 — `ls a[[]* > f`는 쓰기다. 묶음 1은 [[ 앞의 글
-TESTS = re.compile(r"\(\([^()\n]*\)\)|((?:^|[;&|({!\n]|\b(?:if|elif|while|until|then|do|else)\s)[ \t]*)\[\[\s[^\n]{0,1000}?\s\]\]")
+TESTS = re.compile(r"\(\([^()\n]*\)\)|((?:^|[;&|(){!\n]|\b(?:if|elif|while|until|then|do|else|time)\s)[ \t]*)\[\[\s[^\n]{0,1000}?\s\]\]")
 CMD = re.compile(r"^(?:rtk\s+(?:proxy\s+)?)?(?:/usr/bin/|/bin/)?(?:cat|sed|head|tail|less|grep|rg|find|ls|tree|wc|nl|awk"
                  r"|git\s+(?:log|show|diff|status|grep|ls-files|blame))\b")
 NEUTRAL = re.compile(r"^(?:cd|echo)\b")  # 자리 옮기기·구분선 출력은 탐색을 막지도 더하지도 않는다

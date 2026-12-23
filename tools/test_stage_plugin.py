@@ -63,7 +63,7 @@ class StagePluginTest(unittest.TestCase):
         self.assertTrue(os.path.exists(os.path.join(self.out, "plugin", "a.txt")))
         self.assertEqual(sh("bash", script, "x", cwd=self.repo).returncode, 2)  # 저장소 안은 여전히 거부
 
-    def test_codex_installs_this_copy_not_the_released_branch(self):  # 12-23 #154: 저장소의 marketplace.json은 GitHub의 codex 가지를 가리킨다
+    def test_codex_installs_this_copy_not_the_released_branch(self):  # 12-23 #154: 저장소의 marketplace.json은 GitHub의 codex-plugin 가지를 가리킨다
         folder = os.path.join(self.repo, ".agents", "plugins"); os.makedirs(folder)
         shutil.copy(os.path.join(os.path.dirname(SCRIPT), "..", ".agents", "plugins", "marketplace.json"), folder)
         self.assertEqual(self.run_(self.out).returncode, 0)

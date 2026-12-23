@@ -1534,6 +1534,7 @@ class BashWritesTest(unittest.TestCase):
             "make test > ${TMPDIR:-/tmp}/x.log": (False, False), 'echo x > "a:b.txt"': (True, False), "python3 x.py > /tmp/o.txt": (False, False),
             "cat tee.txt; echo cp mv": (False, False), "(( a > 3 )) && echo ok": (False, False), "[[ $a > b ]] && echo ok": (False, False),
             "ls a[[]* > f && [[ -f b ]]": (True, False),  # 글롭의 [[는 견주기가 아니다
+            "case $x in a) [[ $n > $m ]] && ls;; esac": (False, False), "time [[ $a > $b ]]": (False, False),
             "awk '$1>3' f.txt": (False, False), "python3 - <<'EOF'\nprint(1 > 2)\nEOF": (False, False), "ls 2>&1 | head": (False, False),
             "sed -n '1,5p' f": (False, False), "cat HANDOFF.md": (False, False), "cat <<<'here > x'": (False, False),
             # 문서에 적은 한계(docstring ponytail) — 바뀌면 문서도 고친다
