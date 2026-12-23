@@ -244,7 +244,7 @@ class HookTest(unittest.TestCase):
         self.run_hook(("Bash", {"command": f"cd {other} && python3 -m unittest t"}), cwd=proj, env=env)  # 다른 사본의 통과가 앞 통과를 덮지 않는다
         self.assertIn("pytest -q", self.run_hook(("Edit", {"file_path": os.path.join(proj, "lib", "a.py")}), cwd=proj, env=env))
         self.assertEqual(self.run_hook(("Edit", {"file_path": os.path.join(proj, "b.py")}), cwd=proj, env=env), "")
-        self.assertTrue(self.run_hook(("Bash", {"command": f"cd {other} && echo x > a.py"}), cwd=proj, env=env))
+        self.assertIn("unittest t", self.run_hook(("Bash", {"command": f"cd {other} && echo x > a.py"}), cwd=proj, env=env))
 
     def test_a_pass_in_a_temp_folder_is_not_a_pass_of_the_repository(self):
         self.run_hook(("Bash", {"command": "D=$(mktemp -d); cd $D && pytest -q"}))
@@ -258,6 +258,12 @@ class HookTest(unittest.TestCase):
         with ThreadPoolExecutor(6) as ex:
             out = list(ex.map(lambda i: self.run_hook(self.edit(f"p{i}.py")), range(6)))
         self.assertEqual(sum(map(bool, out)), 1, out)
+
+    def test_the_notice_names_the_test_not_the_first_command(self):  # 12-23 실사용: 23번 중 10번은 적힌 명령에 테스트가 없었다
+        for cmd, want in ((f"cd {self.root} && git diff > /tmp/x && python3 -m unittest lib.test_a 2>&1 | tail -1", "`python3 -m unittest lib.test_a`"),
+                          ("python3 - <<'E'\nx\nE\npytest -k 'a or b' -q", "`pytest -k … -q`")):
+            self.run_hook(("Bash", {"command": cmd}))
+            self.assertIn(want, self.run_hook(self.edit()))
 
     def test_sessions_are_kept_apart(self):
         self.run_hook(PASS, sid="s1")

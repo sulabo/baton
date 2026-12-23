@@ -172,10 +172,9 @@ def failed(resp):
     return isinstance(resp, str) and bool(FAILED_OUT.search(resp))
 
 
-def shown(cmd):
-    first = cmd.strip().splitlines()[0] if cmd.strip() else ""
-    first = first.replace("`", "'")
-    return first if len(first) <= 80 else first[:79] + "…"
+def shown(p):
+    p = " ".join(p.split()).replace("''", "…").replace("`", "'")
+    return p if len(p) <= 80 else p[:79] + "…"
 
 
 def message(lang, cmd, ts):
@@ -207,7 +206,7 @@ def main():
         passes = {}  # 테스트를 돌린 저장소마다 첫 테스트 조각. 임시 폴더(None)에서 돌린 것은 어느 저장소의 통과도 아니다
         for p, here, _ in steps(cmd, cwd):
             if RUNNER.match(p) and here:
-                passes.setdefault(top(here) or (repo if inside(os.path.join(here, "x"), repo, here) else here), shown(cmd))
+                passes.setdefault(top(here) or (repo if inside(os.path.join(here, "x"), repo, here) else here), shown(p))
         os.makedirs(seen, mode=0o700, exist_ok=True)
         for root, test in passes.items():
             state = os.path.join(seen, f"{who}.{zlib.crc32(os.path.realpath(root).encode('utf-8', 'surrogatepass')):08x}.json")
