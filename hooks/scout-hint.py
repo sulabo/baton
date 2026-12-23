@@ -40,10 +40,10 @@ def message(lang, n, ctx):
 
 
 def main():
-    import config, explore, i18n, rules, runlog
     data = json.load(sys.stdin)
     if not isinstance(data, dict) or data.get("tool_name") not in TOOLS or data.get("agent_id"):
         return
+    import explore, runlog
     if not explore.is_explore(data.get("tool_name"), data.get("tool_input")):
         return
     seen = runlog.session_dir("scout", data.get("session_id"))
@@ -56,7 +56,8 @@ def main():
         n, start, ctx = explore.streak(explore.tail_calls(path, explore.WIDE_BYTES))
     if not n or not start:
         return
-    repo = rules.repo_root()  # 기록으로 걸러진 뒤에만 — 설정을 읽으면 git을 부를 수 있다
+    import config, reporoot  # 기록으로 걸러진 뒤에만 — 설정을 읽으면 git을 부를 수 있다
+    repo = reporoot.of(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())  # rules.repo_root와 같다 — rules는 개념 지도 모듈까지 불러온다
     if config.off("BATON_SCOUT_HINT", repo):
         return
     tokens = number("BATON_SCOUT_TOKENS", repo, DEFAULT_TOKENS)
@@ -71,6 +72,7 @@ def main():
         os.close(os.open(os.path.join(seen, key), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
     except OSError:  # 이미 있음(같은 구간·병렬 호출) 또는 못 씀 — 알리지 않는다
         return
+    import i18n
     lang = i18n.lang(repo)
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": message(lang, n, ctx)}},
                      ensure_ascii=False))

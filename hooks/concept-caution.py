@@ -19,22 +19,37 @@ def note_paths(path, rel, notes):
     return {str(n["no"]): "%s/%s" % (base, n["path"]) for n in notes.concept_notes(notes.read_dir(vault)) if n.get("no") is not None}
 
 
+def named(name, dirs):
+    """dirs의 지도 어디든 파일 이름이 글자 그대로 나오나 — 안 나오면 알릴 것이 없다. Read마다 돌아서 무거운 모듈을 부르기 전에 거른다.
+    지도 자리는 rules.concept_path가 볼 수 있는 곳 전부다(어느 것이 먼저인지는 거기서 정한다)."""
+    for p in (os.path.join(d, *sub, "CONCEPTS.md") for d in dirs for sub in ((), ("docs",))):
+        if os.path.isfile(p):
+            with open(p, encoding="utf-8", errors="replace") as f:
+                if name in unicodedata.normalize("NFC", f.read()):
+                    return True
+    return False
+
+
 def main():
-    import concepts, config, notes, rules, runlog
     data = json.load(sys.stdin)
     fp = (data.get("tool_input") or {}).get("file_path")
     if data.get("tool_name") != "Read" or not isinstance(fp, str) or not fp:
         return
-    repo = rules.repo_root()
+    import reporoot
+    opened = os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
+    repo = reporoot.of(opened)
+    target = os.path.relpath(os.path.realpath(fp), os.path.realpath(repo))
+    if target.startswith(".."):
+        return
+    target = unicodedata.normalize("NFC", target.replace(os.sep, "/"))
+    if not named(os.path.basename(target), dict.fromkeys((opened, repo))):
+        return
+    import concepts, config, notes, rules, runlog
     if config.off("BATON_CONCEPT_CAUTION", repo):
         return
     path, rel = rules.concept_path(repo)
     if not path:
         return
-    target = os.path.relpath(os.path.realpath(fp), os.path.realpath(repo))
-    if target.startswith(".."):
-        return
-    target = unicodedata.normalize("NFC", target.replace(os.sep, "/"))
     ko = concepts.lang_of(None) == "ko"
     hits = [c for c in concepts.cautions(concepts.read_text(path), ko)
             if target in (f[2:] if f.startswith("./") else f for f in c["files"])]

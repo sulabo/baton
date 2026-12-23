@@ -53,6 +53,17 @@ class CautionHookTest(unittest.TestCase):
         self.assertEqual(out, "[baton] docs/guide.md — 개념 1 검사 (낡은 문서: 코드와 개념 2가 기준) — 안내서가 옛 상한을 적는다 "
                               "(2026-11-20 확인 기준) [근거: CONCEPTS.md:7]")
 
+    def test_other_files_skip_heavy_modules(self):
+        # Read마다 돈다 — 지도에 이름이 없는 파일과 저장소 밖 파일은 설정·지도 모듈을 부르지 않는다(12-24: 빈 파이썬보다 70ms 넘게 더 들었다)
+        code = ("import runpy, sys\ntry:\n    runpy.run_path(sys.argv[1], run_name='__main__')\nexcept SystemExit:\n    pass\n"
+                "print(','.join(m for m in ('config', 'concepts', 'notes', 'rules') if m in sys.modules))")
+        env = dict(os.environ, CLAUDE_PROJECT_DIR=self.root, XDG_CACHE_HOME=os.path.join(self.root, ".cache"))
+        for name, heavy in (("lib/other.py", False), ("../out/check.py", False), ("lib/check.py", True)):
+            with self.subTest(name=name):
+                data = {"session_id": "s1", "tool_name": "Read", "tool_input": {"file_path": os.path.join(self.root, name)}}
+                r = subprocess.run([sys.executable, "-c", code, HOOK], input=json.dumps(data), capture_output=True, text=True, env=env)
+                self.assertEqual((bool(r.stdout.strip()), r.stderr), (heavy, ""))
+
     def test_stale_doc_is_quiet_on_code_and_on_settled_or_unnumbered_cites(self):
         self.assertEqual(self.run_hook(os.path.join(self.root, "lib/check.py")), "")  # 낡은 문서는 코드가 맞다
         self.assertEqual(self.run_hook(os.path.join(self.root, "docs/old.md")), "")  # 해소된 줄의 인용
