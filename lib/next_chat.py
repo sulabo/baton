@@ -131,13 +131,14 @@ def note_stop(sid, data, context, wrote):
     save(sid, d)
 
 
-def texts(lang, label, path):
-    # 작성일을 고치게 하는 까닭: 질문을 미룬 사이 인계서를 이미 썼으면 더 적을 것이 없는데, ready는 이 턴에 고친 것만 믿는다
+def texts(lang, label, path, saved=False):
+    # saved: 질문을 미룬 사이 이미 쓴 인계서 뒤에 한 일이 없다 — 더 적을 것이 없을 수 있는데 ready는 이 턴에 고친 것만 믿어서, 작성일이라도 고치게 한다.
+    # 일이 남았으면 이 길을 알려 주지 않는다 — ready가 거절해 한 번뿐인 질문이 헛되이 끝난다
     if lang == "ko":
         return {"question": f"대화가 {label}을 넘었어요. 인계서를 저장하고 새 대화로 이어 갈까요?",
                 "header": "새 대화", "yes": "새 대화로 이어 가기", "no": "지금은 안 함",
                 "prompt": f"인계서({path})를 지금 상태로 갱신해 줘. 곧 새 대화에서 이어 갈 거라, 아직 안 적은 결정과 다음 할 일도 적어 줘. "
-                          "더 적을 것이 없으면 첫 줄의 작성일만 오늘 날짜와 지금 시각(HH:MM)으로 바꿔 줘. "
+                          + ("더 적을 것이 없으면 첫 줄의 작성일만 오늘 날짜와 지금 시각(HH:MM)으로 바꿔 줘. " if saved else "") +
                           "서브에이전트에 맡기지 말고 직접 고치고, 다른 일이나 커밋은 하지 마.",
                 "resume": "이어서",
                 "kept": "그사이 다른 요청이나 알림이 왔거나 쓰던 글이 있어서 대화를 비우지 않았어요. 넘어가려면 /clear를 입력하고 \"이어서\"라고 해 보세요.",
@@ -146,8 +147,9 @@ def texts(lang, label, path):
     return {"question": f"This conversation passed {label}. Save a handoff and continue in a new conversation?",
             "header": "New chat", "yes": "Continue in a new one", "no": "Not now",
             "prompt": f"Update the handoff ({path}) to the current state. I'm about to continue in a new conversation, so include "
-                      "decisions and next steps that aren't written down yet. If nothing is missing, just change the date on its first "
-                      "line to today's date and the current time (HH:MM). Edit it yourself instead of delegating, do nothing else, and don't commit.",
+                      "decisions and next steps that aren't written down yet. "
+                      + ("If nothing is missing, just change the date on its first line to today's date and the current time (HH:MM). " if saved else "") +
+                      "Edit it yourself instead of delegating, do nothing else, and don't commit.",
             "resume": "where were we",
             "kept": "Another request or notification came in, or you have a draft, so the conversation was not cleared. To move, type /clear and say "
                     "\"where were we\".",
@@ -165,7 +167,7 @@ def take(sid):
     if not save(sid, d):
         return None
     log(sid, "asked")
-    return texts(d.get("lang"), d.get("label"), handoff(d))
+    return texts(d.get("lang"), d.get("label"), handoff(d), saved=bool(d.get("full")) and d["full"] == digest(handoff(d)))
 
 
 def begin(sid):

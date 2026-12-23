@@ -259,14 +259,15 @@ class Stop(Base):
         self.stop(461_000, edits=edits)
         between()
         prompt = self.cli("take", SID)["prompt"]
-        self.assertIn("오늘 날짜와 지금 시각(HH:MM)", prompt)
         self.cli("begin", SID)
         with open(self.handoff, encoding="utf-8") as f:
             new = f.read().replace("2026-12-22", "2026-12-24 14:05")
         self.assertEqual(rules.WRITTEN.search(new.splitlines()[0]).group(1), "2026-12-24")
         self.write(new); self.edited()
         self.stop(462_000, edits=("HANDOFF.md",))
-        return self.cli("ready", SID)["ok"]
+        ok = self.cli("ready", SID)["ok"]
+        self.assertEqual("오늘 날짜와 지금 시각(HH:MM)" in prompt, ok)  # 날짜만 바꾸라는 말은 그래도 통과할 때만 한다
+        return ok
 
     def test_only_the_date_line_changed_and_nothing_was_left_out(self):
         self.assertTrue(self.only_the_date_line(("a.py", "HANDOFF.md")))
