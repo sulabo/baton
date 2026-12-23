@@ -2,6 +2,8 @@ name: Release
 
 # Push a v* tag -> GitHub Release whose body is docs/releases/<tag>.md.
 # A tag with a suffix (v1.2.0-beta.1) becomes a prerelease.
+# The `codex` branch (what Codex installs, #154) moves before the release is created: both steps can be rerun after a
+# failure in this order, but `gh release create` fails on a second run, so a branch push after it could never be retried.
 on:
   push:
     tags: ["v*"]
@@ -23,17 +25,29 @@ jobs:
           persist-credentials: false
       - name: Tag matches manifests and CHANGELOG
         run: python3 tools/check_versions.py --tag "$GITHUB_REF_NAME"
+      - name: Release notes exist
+        run: |
+          notes="docs/releases/${GITHUB_REF_NAME}.md"
+          if [ ! -f "$notes" ]; then
+            echo "::error::release notes not found: $notes"
+            exit 1
+          fi
+      - name: Move the codex branch to this tag (prereleases don't)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: |
+          gh auth setup-git
+          tools/codex-branch.sh "$GITHUB_REF_NAME"
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
-          notes="docs/releases/${TAG}.md"
-          if [ ! -f "$notes" ]; then
-            echo "::error::release notes not found: $notes"
-            exit 1
-          fi
           prerelease=()
           case "$TAG" in *-*) prerelease=(--prerelease) ;; esac
-          gh release create "$TAG" --verify-tag --title "$TAG" --notes-file "$notes" "${prerelease[@]}"
+          gh release create "$TAG" --verify-tag --title "$TAG" --notes-file "docs/releases/${TAG}.md" "${prerelease[@]}"
