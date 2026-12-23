@@ -537,7 +537,7 @@ def take_due(data, prompt, repo, machine):
 def opened_below(repo, room):
     """저장소 하위 폴더에서 연 대화면 머리말 첫 문장 끝에 붙일 인계서의 실제 경로(" (…)"), 아니면 "" — 이름만 보고 `HANDOFF.md`로 고쳐 쓰면
     하위 폴더에 새 파일이 생기고, 그 뒤로는 그것이 최상위의 인계서를 가린다(리뷰 12-23). 신선도 줄이 남긴 자리(room자) 안에서만
-    쓴다: 절대 경로가 넘치면 대화를 연 폴더 기준 경로, 그것도 넘치면 뺀다(인계서가 잘리지 않는 쪽)."""
+    쓴다: 절대 경로가 넘치면 대화를 연 폴더 기준 경로, 그것도 넘치면 뺀다(인계서가 잘리지 않는 쪽). room은 인계서 전문을 넣고 남는 자리도 넘지 않는다."""
     opened = os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
     name = reporoot.handoff_name(opened)
     if name != os.path.join(repo, "HANDOFF.md"):
@@ -595,16 +595,17 @@ def inject_handoff(repo, prompt, data, machine=False, hook_deadline=None, reserv
     else:
         dline = ""
     try:
-        where = opened_below(repo, cap - len(fline))  # 초안 줄 다음 순서 — 긴 절대 경로가 "확정 안 된 초안"을 밀어내지 않게
-    except Exception:
-        where = ""  # 경로를 못 구해도 인계서는 그대로 넣는다
-    head = (HEAD if lang == "ko" else HEAD_EN).replace(". ", where + ". ", 1) + "\n" + fline
-    try:
         must = handoff_check.must_read_line(text, lang)
     except Exception:
         must = ""  # 필독 줄이 깨져도 인계서는 그대로 넣는다
-    if must:
-        head += "\n" + must
+    head = (HEAD if lang == "ko" else HEAD_EN) + "\n" + fline + ("\n" + must if must else "")
+    # 경로는 초안 줄 다음 순서 — 긴 절대 경로가 "확정 안 된 초안"도 인계서 끝도 밀어내지 않게. 경로를 빼도 전문이 안 들어가면 그대로 둔다
+    spare = limit - len(head) - TAIL_RESERVE - (len(text) + 1)
+    try:
+        where = opened_below(repo, min(cap - len(fline), spare if spare >= 0 else cap))
+    except Exception:
+        where = ""  # 경로를 못 구해도 인계서는 그대로 넣는다
+    head = head.replace(". ", where + ". ", 1)
     full = limit - len(head) - TAIL_RESERVE  # 신선도 한 줄을 먼저 만들고 실제 길이를 뺀다
 
     def cut(budget):
