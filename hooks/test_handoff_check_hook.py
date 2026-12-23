@@ -172,7 +172,7 @@ class HandoffCheckHookTest(unittest.TestCase):
             env["PYTHONPYCACHEPREFIX"] = os.path.join(d, "pyc")
             go = lambda: subprocess.run([sys.executable, os.path.join(HERE, "run.py"), script], capture_output=True, text=True, env=env).stdout
             self.assertEqual(go(), "ran\n")
-            pyc = [os.path.join(r, n) for r, _, ns in os.walk(d) for n in ns if n.endswith(".pyc")]
+            pyc = [os.path.join(r, n) for r, _, ns in os.walk(d) for n in ns if n.startswith("hook.") and n.endswith(".pyc")]
             self.assertEqual(len(pyc), 1)
             with open(pyc[0], "rb") as f:
                 good = f.read()
