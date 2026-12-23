@@ -334,6 +334,14 @@ class Promote(Base):
         self.assertEqual(g["nodes"]["1"]["aliases"], ["체크포인트"])
         self.assertEqual(g["nodes"]["2"]["aliases"], ["스테이지", "웨이브"])
 
+    def test_a_linked_map_stays_a_link(self):  # 12-23: 링크가 일반 파일로 바뀌고 원본은 그대로였다
+        link, real = os.path.join(self.repo, "CONCEPTS.md"), os.path.join(self.repo, "real.md")
+        os.rename(link, real); os.symlink("real.md", link)
+        candidates.promote_alias(self.repo, "2", "웨이브")
+        self.assertTrue(os.path.islink(link))
+        with open(real, encoding="utf-8") as fh:
+            self.assertIn("· 별칭=스테이지, 웨이브\n", fh.read())
+
     def test_keeps_human_written_value_and_crlf(self):
         with open(os.path.join(self.repo, "CONCEPTS.md"), "w", encoding="utf-8", newline="") as fh:
             fh.write(MAP.replace("별칭=스테이지", "별칭=스테이지(옛 이름), `맵`").replace("\n", "\r\n"))
