@@ -156,6 +156,22 @@ class PlanTest(RepoCase):
         report, writes, count = self.plan(checked="all", today="2026-12-05")
         self.assertIn('checked_commit: "%s"' % head, writes["src/세이브.md"])
 
+    def test_checked_puts_back_a_stamp_line_someone_removed(self):
+        # 12-23: "도장 없음 → a0c7463"이라 하고 파일에는 날짜만 썼다
+        for gone in ("checked_commit:", "checked:"):
+            text = "\n".join(l for l in note(self.base, self.BODY).split("\n") if not l.startswith(gone))
+            self.write("concepts/src/세이브.md", text); head = self.commit("no " + gone)
+            report, writes, count = self.plan(checked={1}, today="2026-12-05")
+            fm = notes.parse_note("세이브.md", writes["src/세이브.md"])["fm"]
+            self.assertEqual((fm["checked_commit"], str(fm["checked"]), fm["status"]), (head, "2026-12-05", "일치"), gone)
+
+    def test_a_note_without_front_matter_is_not_said_to_be_stamped(self):
+        body = "# 세이브\n\n- 문서 `docs/g.md:2`.\n"
+        self.write("concepts/src/세이브.md", body); self.commit("no fm")
+        self.write("docs/g.md", "새 줄\ng1\ng2\n"); self.commit("doc")
+        report, writes, count = self.plan(checked="all")
+        self.assertEqual((writes["src/세이브.md"], count["다시 봄"]), (body.replace(":2`", ":3`"), 0))
+
     def test_line_numbers_are_read_against_the_notes_last_commit_not_the_stamp(self):
         # #89 직전: 노트가 도장 뒤 커밋에서 참조만 고쳐졌다. 도장 기준으로 밀면 두 번 민다
         self.write("docs/g.md", "새 줄\ng1\ng2\ng3\ng4\ng5\n"); self.commit("doc 1")

@@ -152,14 +152,11 @@ def split_fm(text):
     return [], text
 
 
-def stamp(fm_lines, commit, date=None):
-    out = []
-    for l in fm_lines:
-        if l.startswith("checked_commit:"):
-            l = 'checked_commit: "%s"' % commit
-        elif date and l.startswith("checked:"):
-            l = "checked: %s" % date
-        out.append(l)
+def stamp(fm_lines, commit, date):
+    """머리 항목의 도장(날짜·커밋)을 바꾼다. 지워진 항목은 닫는 `---` 앞에 넣는다."""
+    new = {"checked": "checked: %s" % date, "checked_commit": 'checked_commit: "%s"' % commit}
+    out = [new.get(l.split(":")[0], l) for l in fm_lines]
+    out[-1:-1] = [l for l in new.values() if l not in out]
     return out
 
 
@@ -207,7 +204,7 @@ def plan(root, folder, all_notes, checked=(), today=None, base_rev=None):
         if dirty:
             skip(name, "가리키는 파일에 커밋 안 된 수정이 있다: %s" % ", ".join(dirty))
             continue
-        seen = checked == "all" or n["no"] in checked
+        seen = fm_lines and (checked == "all" or n["no"] in checked)   # 머리 항목이 없는 노트에는 도장을 찍을 자리가 없다
         since = []
         for label, key in (("코드", "files"), ("문서", "docs")):
             got = changed(root, base, head, notes.as_list(n["fm"].get(key, []))) if base else []
@@ -223,17 +220,17 @@ def plan(root, folder, all_notes, checked=(), today=None, base_rev=None):
             count["다시 봄"] += 1
             tail = " · 손으로 고칠 참조('%s' 표시): %s" % (notes.MARK_LINE.strip(), hand) if broken else ""
             report.append("%s: 다시 봄 — %s · 도장 %s → %s%s" % (name, shifts, base or "없음", head, tail))
-            writes[n["path"]] = "\n".join(stamp(fm_lines, head, today)) + "\n" + new_body
+            writes[n["path"]] = "\n".join(stamp(fm_lines, head, today) + [new_body])
         elif broken:
             count["사람 몫"] += 1
             report.append("%s: 사람 몫 — 내용이 바뀐 참조 %d개('%s' 표시): %s · %s%s"
                           % (name, len(broken), notes.MARK_LINE.strip(), hand, shifts, info))
             if new_body != body:
-                writes[n["path"]] = "\n".join(fm_lines) + "\n" + new_body
+                writes[n["path"]] = "\n".join(fm_lines + [new_body])
         elif moved:
             count["참조 옮김"] += 1
             report.append("%s: 참조 옮김 — %s%s" % (name, shifts, info))
-            writes[n["path"]] = "\n".join(fm_lines) + "\n" + new_body
+            writes[n["path"]] = "\n".join(fm_lines + [new_body])
         else:
             count["그대로"] += 1
             report.append("%s: 그대로%s" % (name, info))
