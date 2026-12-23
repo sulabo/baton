@@ -272,7 +272,7 @@ Moving to a new conversation takes three steps: save a handoff, type `/clear`, a
 - **When it doesn't clear**: it never clears unless you picked it. Even then, it leaves the conversation alone if this conversation didn't update the handoff or the handoff failed its check, if you stopped the save, if you sent a new request meanwhile or have a draft in the prompt box, or if background work or a scheduled wake-up is pending. It then tells you in one line how to move by hand (except when you stopped it yourself). A request sent at the very moment clearing starts may not be caught.
 - **The cleared conversation**: the same as typing `/clear` yourself. baton doesn't delete the session log. The handoff stays an uncommitted draft.
 - **Where it works**: Claude Code in a terminal only, tried on 2.1.355. The desktop app, VS Code and Codex don't ask and work as before. Whether it makes people move more often has not been measured.
-- **Turn off**: `BATON_NEXT_CHAT=off`. It also doesn't ask with `BATON_SPLIT_NOTICE=off` or `BATON_HANDOFF_AUTO=off`.
+- **Turn off**: `BATON_NEXT_CHAT=off`. It also doesn't ask with `BATON_SPLIT_NOTICE=off`, `BATON_HANDOFF_AUTO=off` or `BATON_HANDOFF_INJECT=off`.
 
 ### Stale test pass note
 

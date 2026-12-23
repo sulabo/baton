@@ -107,8 +107,9 @@ class Take(Base):
 
     def test_switch_off_and_unwritable_state(self):
         self.offer()
-        with mock.patch.dict(os.environ, {"BATON_NEXT_CHAT": "off"}):
-            self.assertIsNone(next_chat.take(SID))
+        for key in ("BATON_NEXT_CHAT", "BATON_HANDOFF_INJECT"):  # 주입을 껐으면 새 대화의 "이어서"에 인계서가 안 들어간다
+            with mock.patch.dict(os.environ, {key: "off"}):
+                self.assertIsNone(next_chat.take(SID), key)
         with mock.patch.object(next_chat, "save", return_value=False):
             self.assertIsNone(next_chat.take(SID))
         self.assertIsNotNone(next_chat.take(SID))
