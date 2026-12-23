@@ -879,6 +879,11 @@ class HandoffCheckHookTest(unittest.TestCase):
     def test_threshold_and_switch(self):
         self.write([edit("/r/a.py")])
         self.assertIsNotNone(self.stop(extra_env={"BATON_HANDOFF_NUDGE_FILES": "1"}))
+        for v in ("0", "-1", "1_0", "x", "", "9" * 5000):  # 진단이 "쓰이지 않는다"고 하는 값이면 기본 3 (12-23: 0이 1로 쓰였다)
+            self.write([edit("/r/a.py"), edit("/r/b.py")])
+            self.assertIsNone(self.stop(sid="s2", extra_env={"BATON_HANDOFF_NUDGE_FILES": v}), v[:5])
+            self.write([edit("/r/a.py"), edit("/r/b.py"), edit("/r/c.py")])
+            self.assertIsNotNone(self.stop(sid="t" + str(len(v)) + v[:1].strip("-"), extra_env={"BATON_HANDOFF_NUDGE_FILES": v}), v[:5])
         self.write([edit("/r/a.py"), edit("/r/b.py"), edit("/r/c.py")])
         self.assertIsNone(self.stop(sid="s3", extra_env={"BATON_HANDOFF_NUDGE": "off"}))
 

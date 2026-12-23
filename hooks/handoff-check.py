@@ -1087,7 +1087,8 @@ def on_stop(data):
     files = []
     if nudge_on and not os.path.exists(state):  # F는 세션에 한 번(제안이든 자동 쓰기든)
         try:
-            need = max(1, int(config.get("BATON_HANDOFF_NUDGE_FILES", repo, "3")))
+            need = config.get("BATON_HANDOFF_NUDGE_FILES", repo, "3")
+            need = 3 if config.invalid("BATON_HANDOFF_NUDGE_FILES", need, "en") else int(need)
         except ValueError:
             need = 3
         try:
