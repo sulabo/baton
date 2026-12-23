@@ -181,22 +181,27 @@ OUT_MAX = 9600  # 검사 결과(reason·additionalContext)의 상한 — 주입 
 HOOK_DEADLINE = 8.0
 
 EDIT_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}  # 제안 문턱에 세는 편집. 검사 matcher에 NotebookEdit가 없는 것은 HANDOFF.md를 못 고쳐서다
-_split = []  # split_mod가 한 번 불러온 hooks/split-notice.py(또는 None)
+_mods = {}  # hook_mod가 한 번 불러온 다른 훅(또는 None)
+
+
+def hook_mod(name):
+    """다른 훅 파일(hooks/<name>.py)을 모듈로. 못 불러오면 None."""
+    if name not in _mods:
+        try:
+            import importlib.util
+            spec = importlib.util.spec_from_file_location(name.replace("-", "_"), os.path.join(PLUGIN, "hooks", name + ".py"))
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            _mods[name] = mod
+        except Exception:
+            _mods[name] = None
+    return _mods[name]
 
 
 def split_mod():
     """맥락 재기·알림 문장(hooks/split-notice.py). Stop에서만 부른다 — 편집·Bash 뒤마다 불러오면 느리다(리뷰 11-26).
     못 불러오면 None: 저장 검사(비밀값 막기)는 살고 맥락 까닭만 꺼진다. /baton-setup 스캐너(lib/setup_scan.py)도 이것을 쓴다."""
-    if not _split:
-        try:
-            import importlib.util
-            spec = importlib.util.spec_from_file_location("split_notice", os.path.join(PLUGIN, "hooks", "split-notice.py"))
-            mod = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(mod)
-            _split.append(mod)
-        except Exception:
-            _split.append(None)
-    return _split[0]
+    return hook_mod("split-notice")
 
 
 off = config.off
@@ -438,8 +443,34 @@ def on_bash(data):
         return
 
 
+def untold(data, path, warned):
+    """warned 중 이 대화(서브에이전트는 저마다)가 이 파일에 대해 아직 듣지 않은 것 — 상관없는 줄을 고칠 때마다 같은 경고가 되풀이됐다(12-23 기록:
+    표시 없음·빠진 줄 경고 108번 중 69번이 글자까지 같은 되풀이). 고쳐서 사라졌다가 다시 생긴 것과, 압축으로 앞서 들은 말이 요약에
+    묻혔을 때는 다시 말한다. 기억을 못 남기면 다 말한다."""
+    who = re.sub(r"[^\w-]", "_", str(data.get("agent_id") or "main"))[:64]
+    p, tr = seen_file(data.get("session_id"), path, f".told-{who}"), data.get("transcript_path")
+    if data.get("agent_id") and isinstance(tr, str):
+        tr = subagent_file(tr, data["agent_id"])
+    told, now = [], [text_sha(w) for w in warned]
+    try:
+        with open(p, encoding="utf-8") as f:
+            d = json.load(f)
+        if any(x in d["told"] for x in now) and not hook_mod("handoff-inject").compacted_since(tr, int(d["offset"])):
+            told = d["told"]
+    except Exception:
+        told = []
+    try:
+        size = os.path.getsize(tr)
+    except (OSError, TypeError):
+        size = 0
+    if not now and not (p and os.path.exists(p)) or not write_state(p, json.dumps({"told": now, "offset": size})):
+        return warned
+    return [w for w, h in zip(warned, now) if h not in told]
+
+
 def check_handoff(path, data, t0, text=None, bash=False, name="HANDOFF.md"):
     """HANDOFF.md 하나를 검사해 모델에게 돌려준다(막기·경고·통과 한 줄). 편집 도구(on_edit)와 Bash(on_bash)가 같이 쓴다.
+    같은 경고는 다시 적지 않고 몇 개가 그대로인지만 말한다(untold) — 막는 문제와 크기 경고는 늘 다시 말한다. name은 Bash 문장에 적을 파일 이름.
     검사한 내용은 이 대화·이 파일의 기억에 남긴다(remember). bash면 쓰기를 본 것이 아니라 호출 뒤에 바뀐 것을 본 것이라 그대로 말하고
     (리뷰 11-26), 그 시각을 <해시>.bash_ts로 남긴다(Stop이 인계서 쓰기로 센다). 그 기억을 못 남기면 아무 말도 하지 않는다 — 한 번만이라는
     약속을 못 지키면 말하지 않는다(split.mark·version_notice와 같은 규칙)."""
@@ -480,9 +511,9 @@ def check_handoff(path, data, t0, text=None, bash=False, name="HANDOFF.md"):
         problems = [p for p in problems if p not in sized] if soft else problems
     partial = False  # 경고 규칙·빠진 줄 검사가 오류로 못 돌았나 — 그러면 통과라고 하지 않는다
     try:
-        warned = soft + handoff_check.warnings(text, strict=False, lang=lang)
+        warned = handoff_check.warnings(text, strict=False, lang=lang)
     except Exception:
-        warned, partial = soft, True  # 경고 규칙이 깨져도 막아야 할 문제는 그대로 돌려준다
+        warned, partial = [], True  # 경고 규칙이 깨져도 막아야 할 문제는 그대로 돌려준다
     try:  # 남은 시간만 쓴다. 깨져도 나머지는 그대로
         deadline = min(time.monotonic() + handoff_check.DROP_BUDGET, t0 + HOOK_DEADLINE)
         if deadline - time.monotonic() > 0.2:
@@ -493,8 +524,15 @@ def check_handoff(path, data, t0, text=None, bash=False, name="HANDOFF.md"):
                             "dropped lines, just not checked"))
     except Exception:
         partial = True
+    total = len(soft) + len(warned)
+    warned = soft + untold(data, path, warned)
+    kept = total - len(warned)
     note = t("[baton] HANDOFF.md 검사 일부를 돌리지 못했어요 — 검사기를 직접 돌려 주세요.",
              "[baton] Part of the HANDOFF.md check couldn't run — run the checker yourself.") if partial else ""
+    if kept:
+        note = "\n".join(x for x in (t(f"[baton] 앞서 알린 경고 {kept}개는 그대로다.",
+                                       f"[baton] {kept} warning{'' if kept == 1 else 's'} from an earlier check still "
+                                       f"appl{'ies' if kept == 1 else 'y'}."), note) if x)
     if bash:  # 스킬 규칙을 한 번 더(도구 이름은 쓰지 않는다 — Codex의 편집 도구는 apply_patch다)
         note = "\n".join(x for x in (note, t("[baton] HANDOFF.md는 편집 도구로 고친다 — Bash로 쓰면 쓴 뒤에야 검사된다.",
                                               "[baton] Change HANDOFF.md with your file-editing tool; a Bash write is checked "
@@ -511,8 +549,8 @@ def check_handoff(path, data, t0, text=None, bash=False, name="HANDOFF.md"):
                 t("[baton] HANDOFF.md 검사 통과({n}줄·{c}자{m}).", "[baton] HANDOFF.md check passed ({n} lines, {c} chars{m})."))
     event = data.get("hook_event_name") if data.get("hook_event_name") in BASH_EVENTS else "PostToolUse"  # 출력은 받은 이벤트 이름으로
     rec = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "event": "handoff_check",
-           "session_id": data.get("session_id"), "problems": len(problems), "warnings": len(warned)}
-    rec.update({"tool": "Bash"} if bash else {}, **({"softened": len(soft)} if soft else {}),
+           "session_id": data.get("session_id"), "problems": len(problems), "warnings": total}
+    rec.update({"tool": "Bash"} if bash else {}, **({"softened": len(soft)} if soft else {}), **({"repeated": kept} if kept else {}),
                **({"failed_call": True} if event == "PostToolUseFailure" else {}))
     runlog.append(rec)
     if problems and event == "PostToolUseFailure":  # 이미 실패한 호출이라 막아도 얻는 게 없고, 이 이벤트의 block은 문서가 엇갈린다

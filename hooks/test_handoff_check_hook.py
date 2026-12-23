@@ -583,7 +583,7 @@ class HandoffCheckHookTest(unittest.TestCase):
         self.assertIn("rtk가 감싼 diff", self.post(p)["hookSpecificOutput"]["additionalContext"])
         self.handoff(ai.replace("설치 스크립트 고치기", "설치 스크립트를 고치기"))  # 사람: 다른 절의 오타만
         self.assertIn("바깥에서 고쳐졌다", self.inject("이어서"))
-        self.assertIn("rtk가 감싼 diff", self.post(p)["hookSpecificOutput"]["additionalContext"])
+        self.assertIn("앞서 알린 경고 1개는 그대로다", self.post(p)["hookSpecificOutput"]["additionalContext"])  # 경고는 그대로 서 있다
 
     def committed_old(self):
         from test_handoff_check import DropCheckTest, git_repo
@@ -1081,6 +1081,34 @@ class BashHandoffCheckTest(unittest.TestCase):
             with self.subTest(cmd=cmd):
                 self.at(self.handoff(f"# Session Handoff\n- 쓰기 {i}\n"), 3000 + i)
                 self.assertEqual(self.bash(cmd)["decision"], "block")
+
+    def test_same_warning_is_said_once_until_it_changes_or_the_context_is_compacted(self):
+        # 12-23 기록: 상관없는 줄을 고칠 때마다 같은 경고가 되풀이됐다(108번 중 69번, 한 대화에서 26번)
+        self.session()
+        bad = lambda extra="": GOOD.replace("- 없음\n", "- 표시 없는 주장\n", 1) + extra
+        def save(text, **payload):
+            out = self.run_hook(dict({"hook_event_name": "PostToolUse", "tool_name": "Edit", "session_id": "s1", "cwd": self.root,
+                                      "tool_input": {"file_path": self.handoff(text)}, "transcript_path": self.transcript}, **payload))
+            return out.get("reason") or out["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("[?]", save(bad()))
+        again = save(bad("- 줄 1\n"))
+        self.assertRegex(again, r"^\[baton\] HANDOFF\.md 검사 통과\([^\n]*\)\.\n\[baton\] 앞서 알린 경고 1개는 그대로다\.$")
+        self.assertEqual([(e["warnings"], e.get("repeated")) for e in self.events()], [(1, None), (1, 1)])
+        self.assertIn("[?]", save(bad("- 줄 1\n"), agent_id="a1"))  # 서브에이전트는 본 대화가 들은 말을 모른다
+        self.assertIn("[?]", save(bad("- 줄 1\n"), session_id="s2"))
+        blocked = save(bad("- path /Users/someone/x\n"))  # 막는 문제는 늘 말한다
+        self.assertIn("홈 절대경로", blocked)
+        self.assertTrue(blocked.endswith("[baton] 앞서 알린 경고 1개는 그대로다."), blocked)
+        self.assertIn("홈 절대경로", save(bad("- path /Users/someone/x\n")))
+        self.assertNotIn("앞서 알린", save(GOOD))  # 고쳤다가
+        self.assertIn("[?]", save(bad()))  # 다시 생기면 다시 말한다
+        with open(self.transcript, "a", encoding="utf-8") as f:
+            f.write('{"type":"system","subtype":"compact_boundary"}\n')
+        self.assertIn("[?]", save(bad("- 줄 2\n")))  # 압축으로 앞서 들은 말이 요약에 묻혔다
+        self.assertNotIn("[?]", save(bad("- 줄 3\n")))
+        en = self.post(self.handoff(bad("- 줄 4\n")), extra_env={"BATON_LANG": "en"})["hookSpecificOutput"]["additionalContext"]
+        en = self.post(self.handoff(bad("- 줄 5\n")), extra_env={"BATON_LANG": "en"})["hookSpecificOutput"]["additionalContext"]
+        self.assertTrue(en.endswith("\n[baton] 1 warning from an earlier check still applies."), en)
 
     def test_call_inside_a_subagent_is_timed_from_the_subagent_record(self):
         # 1.0.3: 서브에이전트 안의 Bash는 호출 줄이 메인 기록에 없다(실제 실행 11-26: 입력에 agent_id, transcript_path는 메인 기록,
