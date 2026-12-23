@@ -4,4 +4,9 @@ import sys
 
 __file__ = sys.argv[1]
 del sys.argv[0]
-exec(type(__loader__)("__main__", __file__).get_code("__main__"))
+loader = type(__loader__)("__main__", __file__)
+try:
+    code = loader.get_code("__main__")
+except (EOFError, ValueError, TypeError):  # 캐시 파일이 깨졌다 — 그대로 죽으면 저장 검사(비밀값 막기)가 조용히 꺼진다
+    code = loader.source_to_code(loader.get_data(__file__), __file__)
+exec(code)

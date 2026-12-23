@@ -158,6 +158,7 @@ class DriftNoticeTest(DriftNoticeBase):
     def test_off_switch_from_env_or_config(self):
         self.commit({"CONCEPTS.md": STALE_MAP, "a.txt": "a\n"})
         self.assertIsNone(self.run_hook(BATON_DRIFT_NOTICE="off"))
+        self.assertIsNotNone(self.run_hook(BATON_DRIFT_NOTICE="on\noff", XDG_CACHE_HOME=os.path.join(self.tmp.name, "c2")))  # 줄바꿈이 든 값이 언어·개념 수 자리를 밀지 않는다
         cfg = os.path.join(self.tmp.name, "cfg")
         os.makedirs(os.path.join(cfg, "baton"))
         with open(os.path.join(cfg, "baton", "config.json"), "w", encoding="utf-8") as f:

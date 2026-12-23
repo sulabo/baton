@@ -162,6 +162,25 @@ class HandoffCheckHookTest(unittest.TestCase):
         env["PYTHONPYCACHEPREFIX"] = "/dev/null/x"  # 캐시를 못 쓰는 설치 폴더
         self.assertEqual(run(os.path.join(HERE, "run.py"), HOOK).stdout, direct.stdout)
 
+    def test_launcher_survives_a_broken_cache(self):
+        # 잘린 .pyc에서 죽으면 저장 검사가 조용히 꺼진다(별도 검토 12-24) — 원본으로 돌아야 한다
+        with tempfile.TemporaryDirectory() as d:
+            script = os.path.join(d, "hook.py")
+            with open(script, "w") as f:
+                f.write("print('ran')\n")
+            env = {k: v for k, v in os.environ.items() if k != "PYTHONDONTWRITEBYTECODE"}
+            env["PYTHONPYCACHEPREFIX"] = os.path.join(d, "pyc")
+            go = lambda: subprocess.run([sys.executable, os.path.join(HERE, "run.py"), script], capture_output=True, text=True, env=env).stdout
+            self.assertEqual(go(), "ran\n")
+            pyc = [os.path.join(r, n) for r, _, ns in os.walk(d) for n in ns if n.endswith(".pyc")]
+            self.assertEqual(len(pyc), 1)
+            with open(pyc[0], "rb") as f:
+                good = f.read()
+            for bad in (good[:30], good[:16] + b"\0" * 40):
+                with open(pyc[0], "wb") as f:
+                    f.write(bad)
+                self.assertEqual(go(), "ran\n")
+
     def test_bad_handoff_returns_reason_to_model(self):
         out = self.post(self.handoff("# Session Handoff\n"))
         self.assertEqual(out["decision"], "block")

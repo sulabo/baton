@@ -33,7 +33,7 @@ lib, root, path = sys.argv[1:]
 sys.path.insert(0, lib)
 def switch():
     import config
-    return config.get("BATON_DRIFT_NOTICE", root).strip().lower()
+    return " ".join(config.get("BATON_DRIFT_NOTICE", root).lower().split())  # 값에 줄바꿈이 있어도 한 줄로
 def lang():
     import i18n
     return i18n.lang(root)
