@@ -21,6 +21,16 @@ class TestCommandTest(unittest.TestCase):
                   "dotnet test", "rspec", "npm run test:unit", "make -C sub test", "bash -lc \"pytest -q\"", "bundle exec rspec spec/a_spec.rb", "tox -e py312", "deno test"):
             self.assertTrue(st.is_test(c), c)
 
+    def test_runners_after_a_heredoc_or_under_xargs_and_loops(self):  # 12-23 실사용: 테스트 실행 167번 중 98번을 못 알아봤다
+        for c in ("python3 - <<'E'\nopen('f.py', 'w').write('1')\nE\npython3 -m unittest t", "cat > a.py <<EOF\nit's x\nEOF\ncd x && pytest -q",
+                  'git commit -qm "$(cat <<\'EOF\'\nfix: it\'s\nEOF\n)" && npm test', "git ls-files -z 'test_*.py' | xargs -0 python3 -m unittest",
+                  "ls test_*.py | HOME=$H xargs -n 1 -P 4 python3 -m unittest", "for t in a b; do python3 -m unittest $t; done",
+                  "if true; then pytest; fi"):
+            self.assertTrue(st.is_test(c), c)
+        for c in ("cat > run.sh <<'EOF'\npytest -q\nEOF", "cat > run.sh <<'EOF'\npytest -q\nEOF\nchmod +x run.sh", "ls | xargs grep pytest",
+                  "for f in a; do echo pytest; done", "echo $(date) pytest", "xargs", "do", "cat <<EOF\npytest"):
+            self.assertFalse(st.is_test(c), c)
+
     def test_not_runners(self):
         for c in ("grep -n pytest README.md", "cat hooks/test_scout_hint.py", "echo npm test", "git log --grep test",
                   "ls tests", "pip install pytest", 'git commit -m "chore: bump (jest 29)"', 'git commit -m "fix\n\npytest now passes"',
@@ -51,6 +61,11 @@ class TestCommandTest(unittest.TestCase):
                   "echo x > $PWD/src/a.py", "echo x > ${HOME:-.}/a.py",  # 훅 프로세스의 환경 변수로는 풀지 않는다
                   'git commit -qm "note: X=/tmp default"; echo a > $X/src/a.py'):  # 따옴표 안 X=는 대입이 아니다
             self.assertTrue(st.writes(c, root), c)
+
+    def test_shell_writes_after_a_heredoc(self):
+        self.assertTrue(st.writes("cat > /tmp/x <<'EOF'\na\nEOF\nsed -i '' 's/a/b/' a.py", "/r"))
+        self.assertTrue(st.writes("ls *.py | xargs sed -i '' 's/a/b/'", "/r"))
+        self.assertFalse(st.writes("cat > /tmp/x <<'EOF'\nsed -i s/a/b/ a.py\nx > y\nEOF\ncat /tmp/x", "/r"))
 
     def test_many_redirect_targets_stay_fast(self):
         import time

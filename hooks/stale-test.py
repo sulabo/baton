@@ -26,7 +26,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 EDITS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
 SEG = re.compile(r"&&|\|\||[;|\n(]|\$\(")
 SH_C = re.compile(r"\b(?:ba|z)?sh\s+-\w*c\s+(['\"])(.*?)\1", re.S)  # sh -c '…' — 안쪽만 명령으로 본다
-WRAP = re.compile(r"^(?:['\"`]+|(?:\w+=\S*|sudo|env|time|nice|command|exec|xvfb-run|npx|bunx|rtk(?:\s+proxy)?"
+WRAP = re.compile(r"^(?:['\"`]+|(?:\w+=\S*|do|then|sudo|env|time|nice|command|exec|xargs(?:\s+-(?:[nPLI]\s+)?\S+)*|xvfb-run|npx|bunx|rtk(?:\s+proxy)?"
                   r"|timeout\s+\S+|(?:uv|poetry|pipenv|hatch|pdm)\s+run|bundle\s+exec|pnpm\s+(?:exec|dlx)|yarn\s+dlx)\s+)")
 RUNNER = re.compile(r"^(?:\S*/)?(?:pytest|py\.test|tox|nox|jest|vitest|mocha|ava|rspec|phpunit|ctest|bats"
                     r"|(?:deno|go|swift|dotnet|mix|zig)\s+test|cargo\s+(?:test|nextest)|make\s+(?:-C\s+\S+\s+)?(?:test|check)\b[\w:-]*"
@@ -46,19 +46,10 @@ FAILED_OUT = re.compile(r"^(?:FAILED \(|(?:FAIL|ERROR): \w|NO TESTS RAN|Assertio
                         r"|\b\d+ examples?, [1-9]\d* failures?\b", re.M)  # rspec
 
 
-def head(cmd):
-    """heredoc 본문을 뺀 명령 — 본문 안의 `a > b`는 리다이렉트가 아니다. 첫 `<<` 줄까지만 본다."""
-    i = cmd.find("<<")
-    if i < 0:
-        return cmd
-    j = cmd.find("\n", i)
-    return cmd if j < 0 else cmd[:j]
-
-
 def segments(cmd):
     """명령 조각들 — 따옴표 안 글(커밋 메시지 등)은 명령이 아니다. `sh -c '…'`는 안쪽을 본다."""
     import explore
-    for part in SEG.split(explore.QUOTED.sub("''", SH_C.sub(lambda m: m.group(2), head(cmd)))):
+    for part in SEG.split(explore.QUOTED.sub("''", SH_C.sub(lambda m: m.group(2), explore.strip_heredocs(cmd)))):
         p = part.strip()
         while True:
             q = WRAP.sub("", p, count=1).strip()
@@ -122,7 +113,7 @@ def writes(cmd, root):
         return False
     if any(SHELL_EDIT.match(p) for p in segments(cmd)):
         return True
-    h = head(cmd)  # 따옴표 글은 비우되, 쓰기 대상 자리의 따옴표(`> "$S/a.txt"`)는 벗겨 경로를 본다
+    h = explore.strip_heredocs(cmd)  # 따옴표 글은 비우되, 쓰기 대상 자리의 따옴표(`> "$S/a.txt"`)는 벗겨 경로를 본다
     flat = explore.FD.sub(" ", explore.QUOTED.sub(
         lambda q: q.group(0)[1:-1] if AT_TARGET.search(h[max(0, q.start() - 12):q.start()]) else "''", h))
     names = assigned(h)
