@@ -482,7 +482,7 @@ class EnglishRulesTest(unittest.TestCase):
         self.assertIn("domain    UNCONFIGURED — not set by a person yet (not counted)", out)
         self.assertIn("handoff   MATCHED — but not injected: the prompt asks to confirm the handoff (matched: handoff)",
                       rules.explain(r, "confirm the handoff"))
-        self.assertEqual(lines[-1], "verdict path: rules (no Jev yet — before roadmap step 4)")
+        self.assertEqual(lines[-1], "domain    UNCONFIGURED — not set by a person yet (not counted)")  # 내부 용어 줄(Jev·compiler.py)로 끝나지 않는다
         self.assertNotRegex(out.replace("세이브", ""), "[가-힣]")  # 개념 이름 말고는 한국어가 없다
         self.assertIn("there is no HANDOFF.md to inject", rules.explain(repo({}), "where were we"))
         self.assertIn("no map (CONCEPTS.md missing or unreadable)", rules.explain(repo({}), "x"))

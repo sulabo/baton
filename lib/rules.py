@@ -285,10 +285,6 @@ def explain(repo, prompt):
         tv = t["value"] if isinstance(t["value"], str) else ", ".join(t["value"] or []) or tr("없음", "none")
         lines.append(tr(f"작업 종류 {t['state']} — {tv}", f"task type {t['state']} — {tv}"))
     lines.append(tr("도메인   UNCONFIGURED — 사람이 아직 정하지 않았다(못 셈)", "domain    UNCONFIGURED — not set by a person yet (not counted)"))
-    lines.append(tr("맥락 조립: lib/compiler.py explain으로 따로 본다 — 아직 훅에 안 붙어 넣지도 로그에 남기지도 않는다",
-                    "context assembly: see lib/compiler.py explain — not wired into the hook yet, so nothing is injected or logged"))
-    lines.append("")
-    lines.append(tr("판단 경로: rules (Jev 없음 — 길 단계 4 전)", "verdict path: rules (no Jev yet — before roadmap step 4)"))
     return "\n".join(lines)
 
 
