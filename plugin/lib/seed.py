@@ -28,6 +28,7 @@ RECENT_COMMITS = 5   # 최근에 바뀐 파일을 볼 커밋 수
 MAX_UNCOMMITTED = 5  # '관련 파일·심볼'에 적는 커밋하지 않은 파일 수
 MAX_RECENT = 4       # 그 뒤에 적는 최근 커밋 파일 수
 MAX_WALK = 2000      # git 저장소가 아닐 때 훑는 파일 수 상한
+SKIP_DIRS = {"node_modules", "venv", "__pycache__"}  # 설치·생성된 파일 — 작업한 파일을 목록에서 밀어낸다
 SUBJECT = 90         # 커밋 제목을 자르는 길이
 
 
@@ -35,8 +36,8 @@ def git(root, *args):
     """git 출력(문자열). 실패·시한 초과·git 없음이면 None — 0건과 못 읽음을 구분하려고.
     로컬 읽기 명령만 쓴다. LC_ALL=C로 메시지를 고정하고, 쓰기 잠금(--no-optional-locks)을 잡지 않는다."""
     try:
-        r = subprocess.run(["git", "--no-optional-locks", "-C", root, *args], capture_output=True, text=True,
-                           errors="replace", timeout=GIT_TIMEOUT,
+        r = subprocess.run(["git", "--no-optional-locks", "-C", root, *args], capture_output=True,
+                           encoding="utf-8", errors="replace", timeout=GIT_TIMEOUT,
                            env=dict(os.environ, LC_ALL="C", LANGUAGE="", GIT_TERMINAL_PROMPT="0"))
     except (OSError, subprocess.SubprocessError):
         return None
@@ -88,11 +89,21 @@ def _recent(root):
     return out
 
 
+def _looked(d):
+    """최근에 바뀐 파일을 실제로 본 커밋 수 — 커밋이 RECENT_COMMITS개보다 적은 새 저장소에서 5개라고 말하지 않는다."""
+    return min(RECENT_COMMITS, d.get("commits") or RECENT_COMMITS)
+
+
+def _commits_en(d):
+    return "commit" if _looked(d) == 1 else f"{_looked(d)} commits"
+
+
 def _walk(root):
-    """git 저장소가 아닐 때: (본 파일 수, 고친 순 파일 경로). .으로 시작하는 폴더는 뺀다. MAX_WALK개까지만 본다."""
+    """git 저장소가 아닐 때: (본 파일 수, 고친 순 파일 경로). .으로 시작하는 폴더와 SKIP_DIRS는 뺀다.
+    MAX_WALK개까지만 보고, 더 있으면 파일 수를 MAX_WALK+1로 돌려준다."""
     found, seen = [], 0
     for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = sorted(d for d in dirnames if not d.startswith("."))
+        dirnames[:] = sorted(d for d in dirnames if not d.startswith(".") and d not in SKIP_DIRS)
         for name in filenames:
             seen += 1
             if seen > MAX_WALK:
@@ -105,7 +116,7 @@ def _walk(root):
         if seen > MAX_WALK:
             break
     found.sort(reverse=True)
-    return MAX_WALK if seen > MAX_WALK else seen, [p for _, p in found[:MAX_RECENT]]
+    return seen, [p for _, p in found[:MAX_RECENT]]
 
 
 def collect(path="."):
@@ -211,7 +222,7 @@ def render(d, lang=None, today=None, terms=None):
                            f"- [?] Current work: what comes after \"{subj}\" — inferred from the commit log only"))
     else:
         count, recent = d.get("walk") or (0, [])
-        many = t(f"{count:,}개 넘음", f"more than {count:,}") if count > MAX_WALK else t(f"{count:,}개", f"{count:,}")
+        many = t(f"{MAX_WALK:,}개 넘음", f"more than {MAX_WALK:,}") if count > MAX_WALK else t(f"{count:,}개", f"{count:,}")
         facts.append(t("- [?] git을 찾지 못해 저장소인지 확인하지 못했다 (PATH에 git 없음)",
                        "- [?] git was not found, so whether this is a repo could not be checked (no git on PATH)")
                      if d.get("git_missing") else
@@ -220,8 +231,9 @@ def render(d, lang=None, today=None, terms=None):
                      if d.get("home_git") else
                      t("- [V] git 저장소가 아니다 (git rev-parse --show-toplevel)",
                        "- [V] not a git repo (git rev-parse --show-toplevel)"))
-        facts.append(t(f"- [V] 폴더 {d['name']} · 파일 {many} (하위 폴더 포함, .으로 시작하는 폴더 제외)",
-                       f"- [V] folder {d['name']}, files: {many} (subfolders included, dot folders left out)"))
+        skipped = ", ".join(sorted(SKIP_DIRS))
+        facts.append(t(f"- [V] 폴더 {d['name']} · 파일 {many} (하위 폴더 포함, .으로 시작하는 폴더와 {skipped} 제외)",
+                       f"- [V] folder {d['name']}, files: {many} (subfolders included; dot folders and {skipped} left out)"))
         if recent:
             facts.append(t(f"- [?] 최근에 고친 파일: 고친 시각 순 — 작업이 어떤 파일에 닿았는지는 모른다",
                            "- [?] Recently modified files, newest first; which of them the work touched is not known"))
@@ -238,18 +250,22 @@ def render(d, lang=None, today=None, terms=None):
         if p in seen:
             continue
         seen.add(p)
-        files.append(t(f"- `{p}`: 최근 커밋 {RECENT_COMMITS}개에서 바뀜 (git log --name-only)",
-                       f"- `{p}`: changed in the last {RECENT_COMMITS} commits (git log --name-only)"))
+        files.append(t(f"- `{p}`: 최근 커밋 {_looked(d)}개에서 바뀜 (git log --name-only)",
+                       f"- `{p}`: changed in the last {_commits_en(d)} (git log --name-only)"))
     if not files:
         for p in (d.get("walk") or (0, []))[1]:
             files.append(t(f"- `{p}`: 최근에 고침 (고친 시각 순)", f"- `{p}`: modified recently (newest first)"))
     parts.append(block(t("## 관련 파일·심볼", "## Files and symbols"), files, t("- 없음", "- None")))
 
+    # git diff에는 새 파일이 나오지 않고(빈 출력), 스테이징한 변경은 HEAD를 붙여야 나온다
+    diff = "`git diff HEAD`" if d.get("head") else "`git diff --cached`"
+    view_ko = ((f"{diff}, " if changed else "") + ("새 파일은 직접 연다" if untracked else "")).rstrip(", ")
+    view_en = ((f"with {diff}" + (", and open the new files" if untracked else "")) if changed else "by opening the new files")
     if status:
         changes = [t(f"- [?] 커밋하지 않은 변경 {n}개 — 파일 이름만 확인했고 동작 변화는 아직 모른다. "
-                     f"다음 세션이 `git diff`로 확인한다",
+                     f"다음 세션이 확인한다({view_ko})",
                      f"- [?] {n} uncommitted change{'' if n == 1 else 's'}: only the file names are known, not what "
-                     f"changed. The next session reads `git diff`")]
+                     f"changed. The next session checks {view_en}")]
     elif not d["git"]:
         changes = [t("- [?] 알 수 없다 — git 기록이 없어 무엇을 바꿨는지 남지 않는다",
                      "- [?] Not known: without git there is no record of what changed")]
@@ -275,16 +291,16 @@ def render(d, lang=None, today=None, terms=None):
                  t("- 다음 행동: git 저장소에서 열거나 목표를 직접 적는다 → '완료 조건'을 한 줄로 채운다",
                    "- Next action: open this in a git repo, or write the goal yourself → then write Done when in one line")]
     else:
-        risks = [t(f"- 리스크/블로커: [?] 커밋하지 않은 변경 {n}개는 `git diff`로만 알 수 있다",
-                   f"- Risks/blockers: [?] the {n} uncommitted change{'' if n == 1 else 's'} can only be read with `git diff`")
+        risks = [t(f"- 리스크/블로커: [?] 커밋하지 않은 변경 {n}개의 내용은 아직 보지 않았다",
+                   f"- Risks/blockers: [?] the content of the {n} uncommitted change{'' if n == 1 else 's'} has not been read yet")
                  if status else
                  t("- 리스크/블로커: [?] 마지막 커밋 뒤에 한 일은 git에 남지 않는다",
                    "- Risks/blockers: [?] work done since the last commit leaves no trace in git")]
-        risks.append(t(f"- 다음 행동: 커밋하지 않은 변경 {n}개를 `git diff`로 확인한다 → '이미 한 변경'에 동작 변화를 한 줄씩 적는다",
-                       f"- Next action: read the {n} uncommitted change{'' if n == 1 else 's'} with `git diff` → write each "
+        risks.append(t(f"- 다음 행동: 커밋하지 않은 변경 {n}개를 확인한다({view_ko}) → '이미 한 변경'에 동작 변화를 한 줄씩 적는다",
+                       f"- Next action: read the {n} uncommitted change{'' if n == 1 else 's'} {view_en} → write each "
                        f"change in behavior under Changes made") if status else
-                     t("- 다음 행동: 목표가 [?]로만 적혀 있다(커밋 기록에서 추정) → 맞는지 확인해 [V]로 바꾸고 '완료 조건'을 한 줄로 채운다",
-                       "- Next action: the goal is only [?] (inferred from the commit log) → check it and change it to [V], "
+                     t("- 다음 행동: 목표가 [?]로만 적혀 있다(추정) → 맞는지 확인해 [V]로 바꾸고 '완료 조건'을 한 줄로 채운다",
+                       "- Next action: the goal is only [?] (a guess) → check it and change it to [V], "
                        "then write Done when in one line"))
     risks += [t("- 소유자 확인:", "- Owner decisions:"), t("  - 없음", "  - None")]
     parts.append(block(t("## 남은 리스크와 다음 행동", "## Risks and next actions"), risks, t("- 없음", "- None")))
@@ -315,8 +331,8 @@ def summary(d, lang):
         bits.append(t(f"커밋하지 않은 변경 {len(d['status'])}개",
                       f"{len(d['status'])} uncommitted change{'' if len(d['status']) == 1 else 's'}"))
     if d.get("recent"):
-        bits.append(t(f"최근 커밋 {RECENT_COMMITS}개에서 바뀐 파일 {len(d['recent'])}개",
-                      f"{len(d['recent'])} file{'' if len(d['recent']) == 1 else 's'} changed in the last {RECENT_COMMITS} commits"))
+        bits.append(t(f"최근 커밋 {_looked(d)}개에서 바뀐 파일 {len(d['recent'])}개",
+                      f"{len(d['recent'])} file{'' if len(d['recent']) == 1 else 's'} changed in the last {_commits_en(d)}"))
     return t(" · ", ", ").join(bits) or t("빈 저장소", "empty repo")
 
 
@@ -367,8 +383,8 @@ def main(argv=None):
     head = t("baton seed — HANDOFF.md 초안을 만들었다", "baton seed — wrote a HANDOFF.md draft")
     if existed:
         head += t("(덮어썼다)", " (overwrote the old one)")
-    print(t(f"{head}(저장소 {d['name']} · 브랜치 {d['branch'] or '없음'}).",
-             f"{head} (repo {d['name']}, branch {d['branch'] or 'none'}).")
+    print(t(f"{head}(저장소 {d['name']} · 브랜치 {'없음(분리된 HEAD)' if d['branch'] == 'HEAD' else d['branch'] or '없음'}).",
+             f"{head} (repo {d['name']}, branch {'none, detached HEAD' if d['branch'] == 'HEAD' else d['branch'] or 'none'}).")
           if d["git"] else
           t(f"{head}(폴더 {d['name']} · 이 폴더만의 git 저장소 없음).", f"{head} (folder {d['name']}, no git repo of its own)."))
     if existed:

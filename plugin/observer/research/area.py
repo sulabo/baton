@@ -228,15 +228,7 @@ def weights(path):
     parts = dict.fromkeys(("file", "bash", "tool", "text", "think"), 0.0)
     models, seen = collections.Counter(), set()
     try:
-        fh = open(path, encoding="utf-8", errors="replace")
-    except OSError:
-        return None
-    with fh:
-        for line in fh:
-            try:
-                d = json.loads(line)
-            except ValueError:
-                continue
+        for d in usage_week.records(path):
             m = d.get("message") if isinstance(d, dict) and d.get("type") == "assistant" else None
             if not isinstance(m, dict):
                 continue
@@ -267,6 +259,8 @@ def weights(path):
                     parts["bash"] += rough_tokens(str(i.get("command", "")))
                 elif t == "tool_use":
                     parts["tool"] += rough_tokens(json.dumps(i, ensure_ascii=False))
+    except OSError:
+        return None
     return {"calls": len(seen), "tokens": tok, "models": dict(models), "out_parts": parts}
 
 
@@ -322,21 +316,86 @@ _strs = lambda v: [x for x in (v if isinstance(v, list) else []) if isinstance(x
 _server = lambda tool: tool.split("__")[1] if tool.count("__") >= 2 else tool
 
 
+def calls_in(rows):
+    """기록 줄들에서 부른 것마다 (종류, 이름, 구별 값). 종류는 "skill"(Skill 도구·사람이 친 /명령), "agent"(Agent 도구), "mcp"(이름은 서버).
+    기록은 이어 받거나 fork할 때 줄이 복사된다 — 구별 값(tool_use id, 친 명령은 시각)이 같으면 같은 호출이니 모아서 한 번만 센다."""
+    for d in rows:
+        if not isinstance(d, dict): continue
+        content = usage_week.obj(d.get("message")).get("content")
+        if d.get("type") == "user" and isinstance(content, str):
+            for name in _COMMAND.findall(content): yield "skill", name, d.get("timestamp") or d.get("uuid")
+        elif d.get("type") == "assistant":
+            for k, b in enumerate(content if isinstance(content, list) else []):
+                if not isinstance(b, dict) or b.get("type") != "tool_use": continue
+                name, inp, key = str(b.get("name")), usage_week.obj(b.get("input")), str(b.get("id") or (d.get("uuid"), k))
+                if name == "Skill" and isinstance(inp.get("skill"), str): yield "skill", inp["skill"].lstrip("/"), key
+                elif name in ("Agent", "Task"): yield "agent", str(inp.get("subagent_type") or "general-purpose"), key
+                elif name.startswith("mcp__"): yield "mcp", _server(name), key
+
+
+def file_calls(path):
+    """기록 파일 하나(본선이나 서브에이전트)에서 부른 것 — calls_in과 같은 모양. 못 읽으면 빈 목록."""
+    try: out = list(calls_in(usage_week.records(path)))
+    except OSError: return []
+    if os.path.basename(os.path.dirname(os.path.dirname(path))) == "workflows" and os.path.basename(path).startswith("agent-"):
+        out.append(("agent", agent_kind(path), path))  # 워크플로는 Agent 도구 없이 에이전트를 부른다
+    return out
+
+
+def carried(path):
+    """세션 하나가 싣는 목록의 크기와 별칭: ({(종류, 이름, 조각): 어림 토큰}, {스킬 별칭: 이름}). mcp의 이름은 서버다.
+    스킬 목록은 한 덩어리 글이라, "- "로 시작하는 줄 수가 이름 수와 같고 순서대로 맞을 때만 나눈다. 안 맞으면 그 스킬들의 크기는 없다(0이 아니다)."""
+    size, alias, shaped, started = {}, {}, False, False  # started: 첫 호출 뒤에 불러온 도구 정의는 시작 맥락이 아니다
+    lines = lambda a, names, texts: list(zip(_strs(a.get(names)), a[texts])) if isinstance(a.get(texts), list) and len(_strs(a.get(names))) == len(a[texts]) else []
+    tool = lambda n, part, text: size.__setitem__(("mcp", _server(n), n + part), rough_tokens(text)) if n.startswith("mcp__") else None
+    for d in usage_week.records(path):
+        if not isinstance(d, dict) or d.get("isSidechain"): continue
+        started = started or d.get("type") == "assistant" and usage_week.obj(d.get("message")).get("model") != "<synthetic>"
+        a = usage_week.obj(d.get("attachment")); k = a.get("type")
+        if k == "skill_listing":
+            names, items = _strs(a.get("names")), re.split(r"^- ", str(a.get("content") or ""), flags=re.M)[1:]
+            if len(names) != len(items) or not all(t.startswith(n) for n, t in zip(names, items)): continue
+            for n, t in zip(names, items):
+                size["skill", n, ""] = rough_tokens("- " + t)
+                m = re.match(r" \(([^()\s]+)\)", t[len(n):])
+                if m: alias[m.group(1)] = n
+        elif k == "agent_listing_delta":
+            for n, t in lines(a, "addedTypes", "addedLines"): size["agent", n, ""] = rough_tokens(str(t))
+        elif k == "mcp_instructions_delta":
+            for n, t in lines(a, "addedNames", "addedBlocks"): size["mcp", re.sub(r"[^\w-]", "_", n), ""] = rough_tokens(str(t))
+        elif k == "deferred_tools_delta":
+            for n, t in lines(a, "addedNames", "addedLines"): tool(n, " line", str(t))
+            for x in [] if started else a.get("surfacedDefinitions") or []:
+                if isinstance(x, dict): tool(str(x.get("name")), " def", json.dumps(x, ensure_ascii=False))
+        elif d.get("type") == "api-request-shape" and not shaped:
+            shaped, tools = True, usage_week.obj(d.get("shape")).get("tools")
+            for x in tools if isinstance(tools, list) else []:
+                if isinstance(x, dict): tool(str(x.get("name")), " def", json.dumps(x, ensure_ascii=False))
+    return size, alias
+
+
+def bundle(kind, name):
+    """이름 → 끌 수 있는 묶음. "플러그인:이름"은 플러그인, MCP 서버 plugin_<플러그인>_<서버>도 그 플러그인, 다른 서버는 서버 이름, 나머지는 ""."""
+    if kind == "mcp": return name.split("_")[1] if name.startswith("plugin_") else name
+    return name.split(":", 1)[0] if ":" in name else ""
+
+
 def usage(path):
     """세션 하나의 주 대화에서 (목록에 실린 것, 부른 것, 훅이 넣은 글): 앞의 둘은 {"skill"·"agent"·"mcp": 이름 집합},
     훅은 {(훅 이름, 글 첫머리): [넣은 횟수, 글자 수로 어림한 토큰 합]}. 기록을 못 읽으면 None(0이 아니라 못 센 것).
     실린 것 = 스킬 목록의 이름, 에이전트 목록의 종류(Claude Code 기본 제공은 뺀다), 도구 목록에 오른 MCP 서버 — 세션 중에 빠진 것
     (removedTypes·removedNames)은 뺀다.
     부른 것 = Skill 도구·사람이 친 /명령·불러 둔 스킬 기록, Agent 도구의 종류, mcp__서버__도구 호출의 서버.
-    ponytail: 서브에이전트가 부른 스킬·도구는 세지 않는다(기록 파일이 따로다) — 세려면 subagents/agent-*.jsonl도 같은 식으로 읽는다.
+    서브에이전트가 부른 것은 기록 파일이 따로라 여기 없다 — file_calls로 그 파일을 센다.
     훅 글은 같은 훅이 같은 첫머리로 넣은 것끼리 묶는다 — 기록에는 어느 플러그인의 훅인지가 없다."""
     listed, used = ({k: set() for k in USE_KINDS} for _ in range(2))
     builtin, hooks, mcp_tools = set(), {}, set()  # mcp_tools: 도구 이름째로 들고 있다가 끝에 서버로 묶는다(도구가 다 빠져야 서버가 빠진다)
     try:
+        for k, name, _ in calls_in(d for d in usage_week.records(path) if isinstance(d, dict) and not d.get("isSidechain")):
+            used[k].add(name)
         for d in usage_week.records(path):
             if not isinstance(d, dict) or d.get("isSidechain"): continue
-            a, m = usage_week.obj(d.get("attachment")), usage_week.obj(d.get("message"))
-            content = m.get("content")
+            a = usage_week.obj(d.get("attachment"))
             if d.get("type") == "attachment":
                 k = a.get("type")
                 if k == "skill_listing": listed["skill"].update(_strs(a.get("names")))
@@ -356,15 +415,6 @@ def usage(path):
                 tools = usage_week.obj(d.get("shape")).get("tools")
                 mcp_tools.update(str(t.get("name")) for t in (tools if isinstance(tools, list) else [])
                                  if isinstance(t, dict) and str(t.get("name")).startswith("mcp__"))
-            elif d.get("type") == "user" and isinstance(content, str):
-                used["skill"].update(_COMMAND.findall(content))
-            elif d.get("type") == "assistant":
-                for b in content if isinstance(content, list) else []:
-                    if not isinstance(b, dict) or b.get("type") != "tool_use": continue
-                    name, inp = str(b.get("name")), usage_week.obj(b.get("input"))
-                    if name == "Skill" and isinstance(inp.get("skill"), str): used["skill"].add(inp["skill"].lstrip("/"))
-                    elif name in ("Agent", "Task"): used["agent"].add(str(inp.get("subagent_type") or "general-purpose"))
-                    elif name.startswith("mcp__"): used["mcp"].add(_server(name))
     except OSError:
         return None
     listed["agent"] -= builtin

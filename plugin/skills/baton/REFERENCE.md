@@ -307,7 +307,7 @@ from the handoff. Filled in by guessing, the most important line is false when s
 That is why the skill does not add entries on its own judgment, but does not stop you from writing down what the
 owner says.
 
-The `- 관련:` (related) line is where the decision connects to the concept map — the `/ontology` skill reads it and
+The `- 관련:` (related) line is where the decision connects to the concept map — the `driftmap` skill reads it and
 works out which concepts need a re-check. Its format: other projects as `[[name]]` and direction / concepts it
 changes / evidence paths, or `없음` (none). When you are not sure a candidate is the same judgment as an earlier one,
 raise it anyway; the owner can reject it.

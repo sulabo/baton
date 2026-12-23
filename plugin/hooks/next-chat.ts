@@ -10,6 +10,8 @@ type Job = { t: Texts; id: string; turnId?: string; isCancelled: boolean }
 
 let isTerminal = false
 let job: Job | undefined
+let running: string | undefined // 도는 본선 턴의 id
+let started = 0 // 시작한 본선 턴 수
 
 async function run<T>($: EngineInterface, ...args: string[]): Promise<T | undefined> {
   const { exitCode, stdout } = await $.process.run(['python3', `${$.plugin.root}/lib/next_chat.py`, ...args], { timeoutMs: 10_000 })
@@ -30,9 +32,21 @@ async function hasDraft($: EngineInterface) {
   return (await $.prompt.read()).text.trim() !== ''
 }
 
+// "Other"에 직접 쓴 글을 잃지 않게 입력칸에 옮긴다. 못 옮기면 화면에 보인다
+async function keep($: EngineInterface, text: string) {
+  try {
+    if ((await $.prompt.fill({ text, mode: 'append' })).isFilled) return
+  } catch {
+    // 아래에서 보인다
+  }
+  $.ui.log(text)
+}
+
 async function offer($: EngineInterface) {
   if (job || (await hasDraft($))) return // 글을 쓰는 중에 창을 띄우지 않는다. 다음 턴 끝에 다시 본다
   const id = await $.session.id()
+  if (running !== undefined) return // 다음 턴이 벌써 돈다 — 꺼내지 않았으니 그 턴 끝에 다시 본다
+  const seen = started
   const t = await run<Texts>($, 'take', id)
   if (!t) return
   let answer = ''
@@ -42,7 +56,13 @@ async function offer($: EngineInterface) {
     // Esc로 닫음 — 안 함과 같다
   }
   if (answer !== t.yes) {
+    if (answer && answer !== t.no) await keep($, answer)
     await run($, 'log', id, 'no')
+    return
+  }
+  if (started !== seen) { // 질문이 떠 있는 동안 다른 턴이 돌았다 — 그 답을 보고 고른 "예"인지 모른다
+    $.ui.log(t.kept)
+    await run($, 'log', id, 'kept')
     return
   }
   const mine: Job = { t, id, isCancelled: false }
@@ -101,6 +121,10 @@ export const register: Register = on => {
   })
   // `!명령`과 /compact 같은 명령은 prompt.submit을 내지 않는다(2.1.355) — 저장 뒤에 시작한 다른 턴과, 사람이 친 명령으로 알아본다
   on('turn.start', ($, e, next) => {
+    if (e.agentId === undefined) {
+      running = e.turnId
+      started++
+    }
     if (job && e.agentId === undefined) {
       if (job.turnId === undefined && e.text === job.t.prompt) job.turnId = e.turnId
       else if (job.turnId !== undefined && job.turnId !== e.turnId) drop($, job.t.kept)
@@ -112,6 +136,7 @@ export const register: Register = on => {
     return next(e)
   })
   on('turn.complete', async ($, e, next) => {
+    if (running === e.turnId) running = undefined
     const done = await next(e)
     if (!isTerminal || e.agentId !== undefined) return done
     const mine = job
@@ -121,6 +146,7 @@ export const register: Register = on => {
       return done
     }
     // $.command.run은 훅이 기다리는 동안 거절된다 — 훅을 끝내고 부른다
+    if (!mine && e.reason !== 'answer') return done // 멈췄거나 오류로 끝났다 — 다음 정상 턴 끝에 묻는다
     $.clock.after(50, () => void (mine ? move($, mine) : offer($)).catch(() => undefined))
     return done
   })
