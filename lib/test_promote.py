@@ -356,6 +356,19 @@ class PromoteStatusTest(PromoteFixture, unittest.TestCase):
         self.assertIn("1 day reviewed", self.run_promote(sub, "en", brief=True))
         self.assertIn("2 days reviewed", self.run_promote(r, "en", brief=True))
 
+    def test_folder_under_a_home_repo_does_not_read_the_home_handoff(self):
+        # 리뷰 12-23: 훅은 ~/proj의 대화에서 홈의 인계서를 보지 않는데 승격 검토만 홈의 것을 셌다
+        home = self.repo([handoff_en(["[V] One fact"], ["None"])] * 2)
+        proj = os.path.join(home, "proj")
+        os.mkdir(proj)
+        out = self.run_promote(".", "en", brief=True, cwd=proj, HOME=home)
+        self.assertIn(f"No HANDOFF.md: {os.path.realpath(proj)}", out)
+        self.assertIn("2 days reviewed", self.run_promote(".", "en", brief=True, cwd=home, HOME=home))
+
+    def test_the_repo_is_named_when_called_with_a_dot(self):
+        r = self.repo([handoff_en(["[V] One fact"], ["None"])])
+        self.assertIn(f"Repo: {os.path.basename(r)}  ", self.run_promote(".", "en", cwd=r))
+
     def test_unreadable_handoff_says_so(self):
         r = self.repo([handoff_en(["[V] One fact"], ["None"], ["Retry loop / 2026-10-01 / no"])] * 3)
         os.chmod(os.path.join(r, "HANDOFF.md"), 0)

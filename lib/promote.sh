@@ -85,8 +85,10 @@ if ! git -C "$R" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   die "$(t "git 저장소가 아니다: $R" "Not a git repository: $R")" \
       "$(t "사용법: promote.sh [--brief] <저장소 경로> [판수]" "Usage: promote.sh [--brief] <repo path> [versions (default 8)]")"
 fi
-# 주입 훅과 같은 자리(lib/reporoot.py): 받은 폴더에 인계서가 있으면 그것, 아니면 저장소 루트. 스킬은 대화 폴더에서 "."로 부른다
-[ -f "$R/HANDOFF.md" ] || R=$(git -C "$R" rev-parse --show-toplevel 2>/dev/null) || R="${ARGS[0]:-.}"
+# 주입 훅과 같은 자리(lib/reporoot.py). 스킬은 대화 폴더에서 "."로 부른다. python3이 없으면 받은 폴더의 인계서, 그다음 git 최상위
+ROOT=$(python3 "$(dirname "${BASH_SOURCE[0]}")/reporoot.py" "$R" 2>/dev/null) || ROOT=""
+if [ -n "$ROOT" ]; then R=$ROOT
+elif [ ! -f "$R/HANDOFF.md" ]; then R=$(git -C "$R" rev-parse --show-toplevel 2>/dev/null) || R="${ARGS[0]:-.}"; fi
 status   # 상태를 먼저 — 아래 셈이 시한에 끊겨도 남는다
 
 [ -f "$R/HANDOFF.md" ] || die \

@@ -1,6 +1,7 @@
 """대화가 쓰는 저장소 루트 하나 — 인계서(HANDOFF.md)를 어디서 찾고 어디에 쓰나. 훅과 명령이 모두 이것을 쓴다(rules.repo_root).
 
 Claude Code의 CLAUDE_PROJECT_DIR는 대화를 연 폴더라 저장소의 하위 폴더일 수 있다(12-23: 그대로 루트로 써서 최상위의 인계서를 "없다"고 했다).
+파이썬이 아닌 쪽(lib/promote.sh·/baton-doctor)은 `python3 lib/reporoot.py [폴더]`로 같은 답을 받는다.
 git을 부르지 않는다 — Bash·Read마다 도는 빠른 길도 쓴다. `.git`을 위로 찾는다(작업 사본·하위 모듈은 `.git`이 파일이다).
 """
 import os
@@ -40,3 +41,9 @@ def handoff_name(folder):
     except (OSError, ValueError):
         sub = False
     return os.path.join(of(folder), "HANDOFF.md") if sub else "HANDOFF.md"
+
+
+if __name__ == "__main__":
+    import sys
+    root = of(sys.argv[1] if len(sys.argv) > 1 else os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
+    sys.stdout.buffer.write(os.fsencode(os.path.abspath(root)) + b"\n")

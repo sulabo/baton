@@ -23,7 +23,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(ROOT, "observer"))
 sys.path.insert(0, os.path.join(ROOT, "observer", "research"))
-import config, i18n, rules
+import config, i18n, reporoot, rules
 import baton_init, split_sim, usage_week
 
 _spec = importlib.util.spec_from_file_location("handoff_check_hook", os.path.join(ROOT, "hooks", "handoff-check.py"))
@@ -332,7 +332,8 @@ def language(sessions, root, lang=None):
     return out
 
 
-def scan(root):
+def scan(root, opened=None):
+    """root는 설정 절의 키(git 최상위), opened는 대화를 연 폴더 — 인계서·개념 지도는 훅이 보는 자리(lib/reporoot.py)에서 찾는다."""
     lang = i18n.lang(root)  # 이 실행의 출력 언어 — 한 번만 정해 아래로 넘긴다
     t = config.tr(lang=lang)
     sessions, skipped, nfiles = load_sessions(root)
@@ -347,7 +348,7 @@ def scan(root):
         "nudge": nudge(sessions, lang),
         "triggers": triggers(sessions, root),
         "private_terms": private_candidates(root, lang),
-        "advice": repo_advice(root, lang),
+        "advice": repo_advice(reporoot.of(opened or root), lang),
         "language": language(sessions, root, lang),
     }
 
@@ -579,7 +580,7 @@ def main(argv):
     ap.add_argument("repo", nargs="?")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
-    r = scan(here(a.repo))
+    r = scan(here(a.repo), a.repo or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
     print(json.dumps(r, ensure_ascii=False, indent=2) if a.json else render(r))
 
 

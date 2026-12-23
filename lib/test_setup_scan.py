@@ -107,6 +107,25 @@ class ScanTest(ScanFixture):
             self.assertIn("DECISIONS.md", tips)
             self.assertLessEqual(set(re.findall(r"(?<![\w/.])/([a-z][a-z-]+)", tips)), have)
 
+    def test_advice_looks_at_the_handoff_the_hooks_use(self):
+        # 리뷰 12-23: 하위 폴더에 따로 둔 인계서, 홈이 git 저장소일 때의 폴더에서 훅과 다른 파일을 가리켰다
+        subprocess.run(["git", "init", "-q", self.repo], check=True)
+        sub = os.path.join(self.repo, "pkg")
+        os.mkdir(sub)
+        def advice(folder):
+            return subprocess.run([sys.executable, SCRIPT, folder], capture_output=True, text=True, check=True).stdout
+        self.assertIn("HANDOFF.md가 아직 없다", advice(sub))
+        with open(os.path.join(sub, "HANDOFF.md"), "w", encoding="utf-8") as f:
+            f.write("x\n")
+        self.assertIn("추적되지 않는다", advice(sub))
+        self.assertIn("HANDOFF.md가 아직 없다", advice(self.repo))
+        subprocess.run(["git", "init", "-q", self.home], check=True)
+        with open(os.path.join(self.home, "HANDOFF.md"), "w", encoding="utf-8") as f:
+            f.write("x\n")
+        proj = os.path.join(self.home, "proj")
+        os.mkdir(proj)
+        self.assertIn("HANDOFF.md가 아직 없다", advice(proj))
+
     def test_sample_floor_keeps_defaults(self):
         for _ in range(5):
             self.add(session(self.repo, "작업", [100, 500, 900], edits=["a.py", "b.py", "c.py", "d.py"], handoff_after=4))

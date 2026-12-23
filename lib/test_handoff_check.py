@@ -892,6 +892,29 @@ class SkillConfirmTest(unittest.TestCase):
 
 
 class DoctorSkillShadowTest(unittest.TestCase):
+    def test_doctor_asks_the_hooks_rule_for_the_folder(self):
+        # 리뷰 12-23: doctor가 git 최상위를 직접 찾아, 홈이 git 저장소일 때 등에서 훅과 다른 인계서를 점검했다
+        import re, subprocess, tempfile
+        root = os.path.dirname(HERE)
+        with open(os.path.join(root, "commands", "baton-doctor.md"), encoding="utf-8") as f:
+            front, body = f.read().split("\n---\n", 1)
+        block = body.split("```")[1]
+        first = re.search(r"python3 \$\{CLAUDE_PLUGIN_ROOT\}/lib/reporoot\.py(?= )", block).group(0)
+        self.assertIn(f"Bash({first})", front)
+        for line in block.splitlines():
+            if re.search(r"HANDOFF|CONCEPTS|DECISIONS|rev-parse", line):
+                self.assertIn('"<root>', line)
+        with tempfile.TemporaryDirectory() as home:
+            home = os.path.realpath(home)
+            proj, sub = os.path.join(home, "proj"), os.path.join(home, "repo", "pkg")
+            os.makedirs(proj); os.makedirs(sub)
+            for d in (home, os.path.dirname(sub)):
+                subprocess.run(["git", "init", "-q", d], check=True)
+            env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PROJECT_DIR"}
+            for cwd, want in ((proj, proj), (sub, os.path.dirname(sub)), (home, home)):
+                r = subprocess.run([sys.executable, os.path.join(HERE, "reporoot.py")], cwd=cwd, env=dict(env, HOME=home), capture_output=True, text=True)
+                self.assertEqual(r.stdout, want + "\n")
+
     def test_doctor_lists_every_plugin_skill_name(self):
         # 1.0.2: 같은 이름의 개인 스킬(~/.claude/skills/handoff·ontology)이 플러그인 스킬을 가렸다(11-25 실사용, 9월 사본) —
         # /baton-doctor의 ls가 플러그인 스킬 이름(SKILL.md의 name:)을 빠짐없이 본다. 스킬 이름을 바꾸면 이 줄도 바꿔야 한다
