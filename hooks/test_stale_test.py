@@ -83,14 +83,21 @@ class TestCommandTest(unittest.TestCase):
                   "echo x > $TMPDIR_NOT/a.py", 'echo x > "$(git rev-parse --show-toplevel)/a.py"', "for f in a.py; do sed -i '' 's/a/b/' $f; done",
                   "sed -i '' 's/a/b/' a.py > /tmp/log"):
             self.assertTrue(st.writes(c, "/r"), c)
-        self.assertTrue(st.writes("cd /r\\ s && echo x > a.py", "/r s"))  # 못 푼 cd(빈칸 든 경로)는 지금 폴더로 본다
+        self.assertTrue(st.writes("cd /r\\ s && echo x > a.py", "/r s"))
+        for c in ('echo x > "/r s/a.py"', "cd '/r s' && echo x > a.py", "sed -i '' 's/a b/c d/' \"/r s/a.py\"", "git -C '/r s' checkout -- a.py"):
+            self.assertTrue(st.writes(c, "/r s", "/tmp"), c)  # 12-23: 빈칸에서 끊겨 다른 폴더로 보였다
+            self.assertFalse(st.writes(c, "/r"), c)
+        for c in ("echo x > $(pwd)/a.py", "echo x | tee $(git rev-parse --show-toplevel)/a.py", 'cd "/r/(old)" && echo x > a.py'):
+            self.assertTrue(st.writes(c, "/r"), c)
+        for c in ("echo x > $(mktemp)", 'echo x > "$(mktemp -d)/a"', "cd $(mktemp -d) && echo x > a", 'cd "/x/(old)" && echo x > a', "ls 2> $(pwd)/err"):
+            self.assertFalse(st.writes(c, "/r"), c)
         self.assertFalse(st.writes("git checkout -- HANDOFF.md", "/r"))
         self.assertFalse(st.writes("echo x > a.txt", "/r", "/tmp/s"))  # 앞 호출에서 옮겨 간 폴더
         self.assertTrue(st.writes("echo x > a.txt", "/r", "/r/lib"))
 
     def test_long_commands_stay_fast(self):
         import time
-        for c in ("X='a' " * 20000, "cd a && " * 20000, "(" * 50000, "xargs" + " -n -0" * 20000, "cat <<EOF\nx > y\nEOF\n" * 10000):
+        for c in ("> $(" * 20000, "tee" + " " * 100000, "cd $(a) " * 20000, "X='a' " * 20000, "cd a && " * 20000, "(" * 50000, "xargs" + " -n -0" * 20000, "cat <<EOF\nx > y\nEOF\n" * 10000):
             t = time.monotonic()
             st.is_test(c), st.writes(c, "/r")
             self.assertLess(time.monotonic() - t, 5, c[:20])
@@ -250,6 +257,15 @@ class HookTest(unittest.TestCase):
         self.assertIn("pytest -q", self.run_hook(("Edit", {"file_path": os.path.join(proj, "lib", "a.py")}), cwd=proj, env=env))
         self.assertEqual(self.run_hook(("Edit", {"file_path": os.path.join(proj, "b.py")}), cwd=proj, env=env), "")
         self.assertIn("unittest t", self.run_hook(("Bash", {"command": f"cd {other} && echo x > a.py"}), cwd=proj, env=env))
+
+    def test_a_pass_after_cd_into_a_path_with_spaces_belongs_to_that_repository(self):  # 12-23: 지금 저장소의 통과로 적었다
+        for d in ("a", "s p"):
+            os.makedirs(os.path.join(self.root, d, ".git"))
+        a, b = os.path.join(self.root, "a"), os.path.join(self.root, "s p")
+        for i, cd in enumerate((f'cd "{b}"', "cd " + b.replace(" ", "\\ "), "cd '../s p'")):
+            self.run_hook(("Bash", {"command": cd + " && pytest"}), sid=f"c{i}", cwd=a)
+            self.assertEqual(self.run_hook(("Edit", {"file_path": os.path.join(a, "x.py")}), sid=f"c{i}", cwd=a), "", cd)
+            self.assertIn("`pytest`", self.run_hook(("Edit", {"file_path": os.path.join(b, "x.py")}), sid=f"c{i}", cwd=a), cd)
 
     def test_a_pass_in_a_temp_folder_is_not_a_pass_of_the_repository(self):
         self.run_hook(("Bash", {"command": "D=$(mktemp -d); cd $D && pytest -q"}))

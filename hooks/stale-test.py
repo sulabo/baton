@@ -19,6 +19,7 @@ ponytail: 테스트 명령은 이름으로만 알아본다(is_test) — 프로�
 쓰기는 못 보고, 명령에 HANDOFF.md가 들어 있으면 통째로 뺀다. 상대 경로는 그 자리까지의 `cd`를 따라가 푼다(steps). `$X/…`는 같은
 명령에서 정한 값으로만 푼다(12-17 실사용 오판 2번이 `H=$(mktemp …)`·`S=/private/tmp/…`) — `$(pwd)` 같은 값이나 못 푼 `cd`는 지금
 폴더로 보고, `mktemp -p .`처럼 저장소 안에 만든 임시 파일은 밖으로 본다. 서브모듈은 다른 저장소로 본다.
+git이 아닌 폴더에서 돌린 테스트는 그 아래 저장소 어디를 고쳐도 알린다 — 어느 저장소를 시험했는지 모른다.
 """
 import bisect, json, os, re, sys, time, zlib
 
@@ -37,8 +38,10 @@ RUNNER = re.compile(r"^(?:\S*/)?(?:pytest|py\.test|tox|nox|jest|vitest|mocha|ava
 SHELL_EDIT = re.compile(r"^(?:(?:sed|perl)\b.*\s-[a-zA-Z]*i|patch\b|git\s+(?:-C\s+\S+\s+)?(?:checkout(?!\s+-[bB]\b)|switch(?!\s+-[cC]\b)"
                         r"|restore|apply|merge|rebase|pull|cherry-pick|revert|reset|am|stash(?:\s+(?:pop|apply|push|save)\b|\s*$))\b)")
 TARGET = re.compile(r"(?:(?<![\d&>])>>?|\btee\s+(?:-a\s+)?)\s*([^\s;&|<>()]+)")  # 2> err.log 같은 오류 출력은 세지 않는다
-AT_TARGET = re.compile(r"(?:(?<![\d&>])>>?|\btee\s+(?:-a\s+)?)\s*$")  # 바로 뒤가 쓰기 대상 자리
-PLAIN = re.compile(r"[\w./${}~+:@-]+")  # 경로처럼 생긴 따옴표 글("$E/run.py")은 벗겨서 보고, 나머지('s/a|b/c/')는 지운다
+AT_PATH = r"(?:(?:(?<![\d&>])>>?|\btee\s+-a\b|\btee\b|\bcd\b)\s*)"  # 바로 뒤가 쓰기 대상이나 옮겨 갈 폴더 자리
+AT_END = re.compile(AT_PATH + "$")
+SUBST = re.compile("(" + AT_PATH + r")(\$\([^()]*\))")  # `> $(pwd)/a.py`가 새 조각으로 갈리지 않게
+PLAIN = re.compile(r"[\w./${}~+:@ -]+")  # 경로처럼 생긴 따옴표 글("$E/run.py")은 벗겨서 보고, 나머지('s/a|b/c/')는 지운다
 CD = re.compile(r"cd(?:\s+-\w+)*\s+(\S+)")
 ASSIGN = re.compile(r"(?:^|[\s;&|(])(\w+)=(\$\([^)]*\)|\"[^\"]*\"|'[^']*'|[^\s;&|()]+)")
 HANDOFF = "HANDOFF.md"
@@ -47,6 +50,15 @@ FAILED_OUT = re.compile(r"^(?:FAILED \(|(?:FAIL|ERROR): \w|NO TESTS RAN|Assertio
                         r"|\bno tests ran in\b"  # 긴 한 줄 출력에서 되돌이가 폭발하지 않게)
                         r"|test result: FAILED|^[ \t]*[1-9]\d* failing\b|^[ \t]*Tests?(?: Files)?:?[ \t]+[1-9]\d* failed\b"  # cargo·mocha·jest·vitest
                         r"|\b\d+ examples?, [1-9]\d* failures?\b", re.M)  # rspec
+
+
+def hide(text):
+    """한 낱말로 묶을 글의 빈칸·셸 기호를 표지 글자로 바꾼다 — 조각이나 낱말이 거기서 갈리지 않게. show가 되돌린다."""
+    return re.sub(r"[ \t\n()|;&<>]", lambda m: chr(0xE000 + ord(m.group())), text)
+
+
+def show(text):
+    return re.sub("[\ue000-\ue07f]", lambda m: chr(ord(m.group()) - 0xE000), text)
 
 
 def steps(cmd, cwd):
@@ -58,10 +70,9 @@ def steps(cmd, cwd):
 
     def bare(q):
         inner = q.group(0)[1:-1]
-        if AT_TARGET.search(text[max(0, q.start() - 12):q.start()]):
-            return re.sub(r"[()|;&\n]", "_", inner)  # `> "$(…)/a.py"`가 새 조각으로 갈리지 않게
-        return inner if PLAIN.fullmatch(inner) else "''"
-    flat = explore.FD.sub(" ", explore.QUOTED.sub(bare, text))
+        return hide(inner) if AT_END.search(text[max(0, q.start() - 12):q.start()]) or PLAIN.fullmatch(inner) else "''"
+    flat = explore.FD.sub(" ", explore.QUOTED.sub(bare, text)).replace("\\ ", hide(" "))
+    flat = SUBST.sub(lambda m: m.group(1) + hide(m.group(2)), flat)
     here, outer, sep = cwd, [], ""
     for i, part in enumerate(SEP.split(flat)):
         if i % 2:
@@ -105,7 +116,7 @@ def top(path):
 
 def place(path, here):
     """here에서 본 path의 절대 경로. 자리를 모르면(저장소 밖 임시 폴더) None."""
-    path = os.path.join(here or "", os.path.expanduser(path))
+    path = os.path.join(here or "", os.path.expanduser(show(path)))
     return path if os.path.isabs(path) else None
 
 
@@ -132,7 +143,7 @@ def assigned(h):
 def resolve(target, names, depth=3):
     """`$X/…`를 같은 명령의 X=값으로 푼다. mktemp 값과 $TMPDIR은 저장소 밖(None). 못 풀면 그대로 — 지금 폴더의 파일로 본다(`for f in …;
     do … > $f`). 훅 프로세스의 환경 변수(`$PWD` 등)는 셸의 것과 달라 쓰지 않는다. `${X:-d}`처럼 연산자가 붙으면 풀지 않는다."""
-    if "TMPDIR" not in names and re.match(r"\$\{?TMPDIR\b", target):
+    if show(target).startswith("$(mktemp") or "TMPDIR" not in names and re.match(r"\$\{?TMPDIR\b", target):
         return None
     m = re.match(r"\$(?:\{(\w+)\}|(\w+))", target)
     if not m or depth == 0 or (m.group(1) or m.group(2)) not in names:
@@ -173,7 +184,7 @@ def failed(resp):
 
 
 def shown(p):
-    p = " ".join(p.split()).replace("''", "…").replace("`", "'")
+    p = " ".join("…" if show(w) != w else w for w in p.split()).replace("''", "…").replace("`", "'")
     return p if len(p) <= 80 else p[:79] + "…"
 
 
