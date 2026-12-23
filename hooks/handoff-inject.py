@@ -587,11 +587,6 @@ def inject_handoff(repo, prompt, data, machine=False, hook_deadline=None, reserv
     fline = rules.freshness_line(fresh, lang)
     cap = rules.FRESHNESS_MAX if lang == "ko" else rules.FRESHNESS_MAX_EN
     try:
-        where = opened_below(repo, cap - len(fline))
-    except Exception:
-        where = ""  # 경로를 못 구해도 인계서는 그대로 넣는다
-    cap -= len(where)
-    try:
         dline = draft_line(repo, fresh, lang, deadline)
     except Exception:
         dline = ""  # 초안 줄이 깨져도 인계서는 그대로 넣는다
@@ -599,6 +594,10 @@ def inject_handoff(repo, prompt, data, machine=False, hook_deadline=None, reserv
         fline += "\n" + dline
     else:
         dline = ""
+    try:
+        where = opened_below(repo, cap - len(fline))  # 초안 줄 다음 순서 — 긴 절대 경로가 "확정 안 된 초안"을 밀어내지 않게
+    except Exception:
+        where = ""  # 경로를 못 구해도 인계서는 그대로 넣는다
     head = (HEAD if lang == "ko" else HEAD_EN).replace(". ", where + ". ", 1) + "\n" + fline
     try:
         must = handoff_check.must_read_line(text, lang)

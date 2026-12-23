@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -898,6 +899,21 @@ class HookOutputBudgetTest(unittest.TestCase):
                         self.assertEqual(h["lines"], h["total"])
                         self.assertLessEqual(len(out), hook.LIMIT_CHARS)
 
+    def test_subfolder_path_leaves_room_for_the_draft_line(self):
+        hook = self.load()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = os.path.realpath(tmp)
+            subprocess.run(["git", "init", "-q", root], check=True)
+            sub = os.path.join(root, "a" * 60)
+            os.makedirs(sub)
+            self.write_handoff(root, 500)  # 커밋 안 한 판이라 초안 줄이 붙어야 한다
+            for i, (lang, top) in enumerate((("ko", hook.rules.FRESHNESS_MAX), ("en", hook.rules.FRESHNESS_MAX_EN))):
+                fline = "F" * (top - 1 - len(hook.DRAFT_LINE[i]))
+                with self.subTest(lang=lang), mock.patch.dict(os.environ, {"BATON_LANG": lang, "CLAUDE_PROJECT_DIR": sub}), \
+                        mock.patch.object(hook.rules, "freshness_line", return_value=fline):
+                    out, _, _ = hook.inject_handoff(root, "이어서" if lang == "ko" else "where were we", {})
+                    self.assertIn(hook.DRAFT_LINE[i], out)
+
     def must_handoff(self, root, chars, lang):
         """필독 항목 3개(각 MUST_ENTRY자를 넘겨 잘리는 길이)를 단 인계서 — 검사기 상한(필독 줄 몫 포함)을 꽉 채운다."""
         hc = self.load().handoff_check
@@ -1284,8 +1300,8 @@ class HandoffPointerTest(unittest.TestCase):
         self.assertIn("최상위 다음 행동", out)
         # 머리말이 실제 경로를 말한다 — `HANDOFF.md`로만 고쳐 쓰면 pkg/에 새 파일이 생겨 최상위 것을 가린다(리뷰 12-23)
         self.assertIn(f"아래는 이 저장소 HANDOFF.md의 전문이다 ({os.path.realpath(self.root)}/HANDOFF.md). 파일을 다시", out)
-        self.assertIn(f"Below is this repo's full HANDOFF.md ({os.path.realpath(self.root)}/HANDOFF.md). No need",
-                      self.run_hook(pkg, "이어서", {"BATON_LANG": "en"}, session_id="s3").stdout)
+        out = self.run_hook(pkg, "이어서", {"BATON_LANG": "en"}, session_id="s3").stdout  # 초안 줄이 먼저라 경로가 길면 상대 경로로 적는다
+        self.assertRegex(out, r"Below is this repo's full HANDOFF\.md \((?:%s|\.\.)/HANDOFF\.md\)\. No need" % re.escape(os.path.realpath(self.root)))
         self.assertIn("HANDOFF.md의 전문이다. 파일을 다시", self.run_hook(self.root, "이어서", session_id="s4").stdout)  # 최상위에서 열면 그대로
         out = self.run_hook(own, "이어서", session_id="s2").stdout  # 하위 폴더에 따로 둔 인계서가 먼저다
         self.assertIn("하위 다음 행동", out)

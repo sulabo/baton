@@ -1131,7 +1131,7 @@ class BashHandoffCheckTest(unittest.TestCase):
             with self.subTest(cmd=cmd):
                 self.assertTrue(hook.reads_only(cmd))
         for cmd in ("awk -i inplace '{gsub(/a/,\"b\")}1' HANDOFF.md", "awk '{print > \"HANDOFF.md\"}' x", "cat HANDOFF.md & python3 fix.py HANDOFF.md",
-                    "find-and-fix.sh HANDOFF.md", "sed -e 's/a/b/w HANDOFF.md' src.md", "sed -i '' 's/a/b/' HANDOFF.md", "git diff --output=HANDOFF.md",
+                    "find-and-fix.sh HANDOFF.md", "sed -e 's/a/b/w HANDOFF.md' src.md", "sed -i '' 's/a/b/' HANDOFF.md", "sed -n '1,5p' -i HANDOFF.md", "git diff --output=HANDOFF.md",
                     "ls $(python3 gen.py --write HANDOFF.md)", 'echo "$(python3 gen.py HANDOFF.md)"', "git log `python3 gen.py HANDOFF.md`",
                     "cat <(python3 gen.py HANDOFF.md)", "cat <<EOF\nHANDOFF.md\nEOF", "find . -name HANDOFF.md -execdir python3 fix.py {} +",
                     "cat a # don't\npython3 fix.py HANDOFF.md # won't", "echo \\' ; python3 fix.py HANDOFF.md \\'", "cat x > HANDOFF.md",

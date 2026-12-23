@@ -395,7 +395,7 @@ def named_handoffs(cmd, cwd):
 # find-and-fix.sh를 find로 봄) — 여기서 틀리면 그 쓰기가 끝내 검사되지 않으므로 따로 좁게 본다
 READ_CMD = re.compile(r"(?:rtk\s+(?:proxy\s+)?)?(?:/usr/bin/|/bin/)?(?:cat|head|tail|grep|rg|find|ls|wc|nl|cd|echo|true"
                       r"|git\s+(?:log|show|diff|status|grep|ls-files|blame))(?!\S)")
-SED_PRINT = re.compile(r"\bsed[ \t]+-n[ \t]+(?:'[\d,$;p ]+'|\"[\d,;p ]+\"|[\d,]+p)(?!\S)")  # sed -n '1,20p' — 줄을 보이기만 한다
+SED_PRINT = re.compile(r"\bsed[ \t]+-n[ \t]+(?:'[\d,$;p ]+'|\"[\d,;p ]+\"|[\d,]+p)(?!\S)(?![^|;&\n]*\s-)")  # sed -n '1,20p' — 줄을 보이기만 한다
 NO_WRITE = re.compile(r"(?:\d?>&\d|\d?>[ \t]*/dev/null)(?![^\s;|&)])")
 WRITE_OPT = re.compile(r"(?<![\w-])-(?:exec|ok|delete|fprint|fls|O)|--(?:out|pre\b|open|ext-)")  # find·git diff --output·git grep -O·rg --pre
 UNSURE = re.compile(r"[&<>\\#'\"()]|\$_")  # 뒤에서 돌리기·리다이렉트·함수·주석·짝 없는 따옴표·$'…'

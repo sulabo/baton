@@ -88,7 +88,7 @@ On Claude Code, the baton Stop hook may add a request to your next prompt (after
 context has grown large; the rules are in `REFERENCE.md`). Before you answer:
 
 - Do step 2 without the commit: update `HANDOFF.md` starting from the current file. If the
-  save-time check says the check passed, do not run the checker; if it says part of the check couldn't run, run the
+  save-time check says it passed or found nothing new, do not run the checker; if it says part of the check couldn't run, run the
   checker (the gate's first part); otherwise fix what it reports, and restore each listed dropped line that is still
   true.
 - Check anything you need in one Bash call before you write (there is no step 1 call on this path: if step 1 shows a
