@@ -201,7 +201,7 @@ one-line draft), **why promote** (which versions, how many times, hashes) and **
 - Raise a rejected candidate again
 - Read past versions in full
 - Pipe `promote.sh --brief` through `head`/`tail`
-- Run the checker outside the gate after a check line that says it passed, or `git log`/`git show` after committing
+- Run the checker outside the gate after a check line that says it passed or found nothing new, or `git log`/`git show` after committing
 - Report a 0 from the script as "none"
 - Leave `HANDOFF.md` uncommitted, or commit it without the checker gate
 - Paste the full conversation or raw tool output into the handoff

@@ -205,8 +205,9 @@ makes it shorter than the last check only warns, and a size problem blocks at mo
 blocking. It also warns, without blocking, about lines dropped since the last committed version (lines in "Failed
 approaches", "Promotion candidates" and "Rejected"; "Verified facts and decisions" and "Risks and next actions" are
 not checked) and about more than 3 must-read marks. On Claude Code, saving with `Write`/`Edit` makes a hook run the
-checker and add one line to the context: "check passed (N lines, M chars)", or the problems and warnings. Codex's
-`apply_patch` gives the hook no path, so no check line appears there.
+checker and add one line to the context: "check passed (N lines, M chars)", "check found nothing new" when only
+warnings it already gave remain, or the problems and warnings. Codex's `apply_patch` gives the hook no path, so no
+check line appears there.
 
 **In a subfolder.** The hooks look for `HANDOFF.md` in the folder the conversation was opened in, then at the git
 top level. When the gate runs in a subfolder, the checker says where the repo's handoff is (for example
