@@ -113,9 +113,10 @@ def collect(path="."):
     root, is_git = root_of(path)
     d = {"root": root, "git": is_git, "name": os.path.basename(root.rstrip(os.sep)) or root,
          "branch": None, "head": None, "subject": None, "head_date": None, "commits": None, "tracked": None,
-         "status": None, "recent": [], "walk": None, "git_missing": False}
+         "status": None, "recent": [], "walk": None, "git_missing": False, "home_git": False}
     if not is_git:
         d["walk"] = _walk(root)
+        d["home_git"] = git(root, "rev-parse", "--show-toplevel") is not None  # 홈 폴더의 저장소 아래 — 그 기록은 이 폴더의 것이 아니다(lib/reporoot.py)
         d["git_missing"] = shutil.which("git") is None  # git이 없어서인지, 저장소가 아니라서인지 구분한다
         return d
     b = git(root, "branch", "--show-current")  # 커밋이 없는 저장소에서도 이름이 나온다
@@ -214,6 +215,9 @@ def render(d, lang=None, today=None, terms=None):
         facts.append(t("- [?] git을 찾지 못해 저장소인지 확인하지 못했다 (PATH에 git 없음)",
                        "- [?] git was not found, so whether this is a repo could not be checked (no git on PATH)")
                      if d.get("git_missing") else
+                     t("- [V] 이 폴더만의 git 저장소는 없다 — 홈 폴더의 저장소 아래라 그 기록은 넣지 않았다 (git rev-parse --show-toplevel)",
+                       "- [V] no git repo of its own: it is under the home folder's repo, whose history is left out (git rev-parse --show-toplevel)")
+                     if d.get("home_git") else
                      t("- [V] git 저장소가 아니다 (git rev-parse --show-toplevel)",
                        "- [V] not a git repo (git rev-parse --show-toplevel)"))
         facts.append(t(f"- [V] 폴더 {d['name']} · 파일 {many} (하위 폴더 포함, .으로 시작하는 폴더 제외)",
@@ -303,7 +307,7 @@ def summary(d, lang):
     t = config.tr(lang=lang)
     if not d["git"]:
         return (t("git을 찾지 못함", "git not found") if d.get("git_missing")
-                else t("git 저장소가 아님", "not a git repo"))
+                else t("이 폴더만의 git 저장소가 없음", "no git repo of its own"))
     bits = []
     if d.get("head"):
         bits.append(t(f"마지막 커밋 {d['head']}", f"last commit {d['head']}"))
@@ -366,7 +370,7 @@ def main(argv=None):
     print(t(f"{head}(저장소 {d['name']} · 브랜치 {d['branch'] or '없음'}).",
              f"{head} (repo {d['name']}, branch {d['branch'] or 'none'}).")
           if d["git"] else
-          t(f"{head}(폴더 {d['name']} · git 저장소 아님).", f"{head} (folder {d['name']}, not a git repo)."))
+          t(f"{head}(폴더 {d['name']} · 이 폴더만의 git 저장소 없음).", f"{head} (folder {d['name']}, no git repo of its own)."))
     if existed:
         print(t("  이전 판은 커밋했으면 `git checkout -- HANDOFF.md`로 되살린다",
                 "  If the old one was committed, `git checkout -- HANDOFF.md` brings it back"))

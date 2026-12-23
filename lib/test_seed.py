@@ -169,6 +169,22 @@ class DraftTest(SeedFixture):
         self.assertIn("`note.md`: 최근에 고침", text)
         self.assertEqual(handoff_check.check(text, lang="ko"), [])
 
+    def test_folder_under_a_home_repo_does_not_deny_the_repo(self):
+        # 리뷰 12-23: 홈 폴더가 git 저장소면 [V]로 "git 저장소가 아니다 (git rev-parse --show-toplevel)"라고 적었다 — 그 명령은 홈을 낸다
+        subprocess.run(["git", "init", "-q", self.home], check=True)
+        self.repo = os.path.join(self.home, "plain")
+        os.makedirs(self.repo)
+        self.write("note.md", "hello\n")
+        text, info = seed.build(self.repo, today=TODAY)
+        self.assertNotIn("git 저장소가 아니다", text)
+        self.assertIn("[V] 이 폴더만의 git 저장소는 없다 — 홈 폴더의 저장소 아래라", text)
+        self.assertEqual(handoff_check.check(text, lang="ko"), [])
+        en = seed.build(self.repo, lang="en", today=TODAY)[0]
+        self.assertIn("[V] no git repo of its own: it is under the home folder's repo", en)
+        out = self.cli().stdout
+        self.assertNotIn("저장소 아님", out)
+        self.assertNotIn("저장소가 아님", out)
+
     def test_english_draft(self):
         self.write("a.py")
         self.commit("feat: add a")
