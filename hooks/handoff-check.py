@@ -468,15 +468,16 @@ def on_bash(data):
         return
 
 
-def untold(data, path, warned):
+def untold(data, path, warned, full):
     """warned 중 이 대화(서브에이전트는 저마다)가 이 파일에 대해 아직 듣지 않은 것 — 상관없는 줄을 고칠 때마다 같은 경고가 되풀이됐다(12-23 기록:
-    표시 없음·빠진 줄 경고 108번 중 69번이 글자까지 같은 되풀이). 고쳐서 사라졌다가 다시 생긴 것과, 압축으로 앞서 들은 말이 요약에
+    표시 없음·빠진 줄 경고 108번 중 69번이 글자까지 같은 되풀이). 같은지는 적힌 글이 아니라 그 경고가 가리키는 것 전체로 본다(full: 경고 글 →
+    빠진 줄 전체) — 빠진 줄은 앞 8개만 적혀, 9번째 뒤가 다른 줄로 바뀌어도 글은 같다(리뷰 12-23). 고쳐서 사라졌다가 다시 생긴 것과, 압축으로 앞서 들은 말이 요약에
     묻혔을 때는 다시 말한다. 기억을 못 남기면 다 말한다."""
     who = re.sub(r"[^\w-]", "_", str(data.get("agent_id") or "main"))[:64]
     p, tr = seen_file(data.get("session_id"), path, f".told-{who}"), data.get("transcript_path")
     if data.get("agent_id") and isinstance(tr, str):
         tr = subagent_file(tr, data["agent_id"])
-    told, now = [], [text_sha(w) for w in warned]
+    told, now = [], [text_sha(full.get(w, w)) for w in warned]
     try:
         with open(p, encoding="utf-8") as f:
             d = json.load(f)
@@ -542,10 +543,12 @@ def check_handoff(path, data, t0, text=None, bash=False, other=False):
         warned = handoff_check.warnings(text, strict=False, lang=lang)
     except Exception:
         warned, partial = [], True  # 경고 규칙이 깨져도 막아야 할 문제는 그대로 돌려준다
+    full = {}  # 빠진 줄 경고 글 → 빠진 줄 전체(untold)
     try:  # 남은 시간만 쓴다. 깨져도 나머지는 그대로
         deadline = min(time.monotonic() + handoff_check.DROP_BUDGET, t0 + HOOK_DEADLINE)
         if deadline - time.monotonic() > 0.2:
-            warned += handoff_check.drop_warnings(path, text, lang, private_terms=terms, strict=False, deadline=deadline)
+            warned += handoff_check.drop_warnings(path, text, lang, private_terms=terms, strict=False, deadline=deadline,
+                                                  full=full)
         elif handoff_check.looks_ours(text):  # 안 본 것을 "빠진 줄 없음"으로 읽지 않게
             warned.append(t("경고: 훅 시간이 모자라 빠진 줄 검사를 건너뛰었다 — 빠진 줄 0개가 아니라 안 봤다",
                             "warning: the dropped-lines check was skipped because the hook ran out of time — not zero "
@@ -553,7 +556,7 @@ def check_handoff(path, data, t0, text=None, bash=False, other=False):
     except Exception:
         partial = True
     total = len(soft) + len(warned)
-    warned = soft + untold(data, path, warned)
+    warned = soft + untold(data, path, warned, full)
     kept = total - len(warned)
     note = t("[baton] HANDOFF.md 검사 일부를 돌리지 못했어요 — 검사기를 직접 돌려 주세요.",
              "[baton] Part of the HANDOFF.md check couldn't run — run the checker yourself.") if partial else ""
@@ -561,6 +564,7 @@ def check_handoff(path, data, t0, text=None, bash=False, other=False):
         note = "\n".join(x for x in (t(f"[baton] 앞서 알린 경고 {kept}개는 그대로다.",
                                        f"[baton] {kept} warning{'' if kept == 1 else 's'} from an earlier check still "
                                        f"appl{'ies' if kept == 1 else 'y'}."), note) if x)
+    ok = t("결과 새 문제 없음", "found nothing new") if kept else t("통과", "passed")  # 앞서 알린 경고가 남았으면 통과라고 하지 않는다
     name = path if other else "HANDOFF.md"
     if bash:  # 스킬 규칙을 한 번 더(도구 이름은 쓰지 않는다 — Codex의 편집 도구는 apply_patch다)
         note = "\n".join(x for x in (note, t("[baton] HANDOFF.md는 편집 도구로 고친다 — Bash로 쓰면 쓴 뒤에야 검사된다.",
@@ -569,13 +573,14 @@ def check_handoff(path, data, t0, text=None, bash=False, other=False):
         head = t(f"[baton] 이 Bash 호출 뒤 {name}가 바뀌어 있었다. ", f"[baton] {name} had changed after this Bash call. ")
         lead = (head + t("인계서 검사 문제가 있다. 고친 뒤 다시 저장한다:\n- ", "It has handoff-check problems. Fix them and save again:\n- "),
                 head + t("검사 경고(막지 않음):\n- ", "Handoff-check warnings (not blocking):\n- "),
-                head + t("검사 통과({n}줄·{c}자{m}).", "Check passed ({n} lines, {c} chars{m})."))
+                head + t(f"검사 {ok}({{n}}줄·{{c}}자{{m}}).", f"Check {ok} ({{n}} lines, {{c}} chars{{m}})."))
     else:
         lead = (t("[baton] 방금 쓴 HANDOFF.md에 인계서 검사 문제가 있다. 고친 뒤 다시 저장한다:\n- ",
                   "[baton] The HANDOFF.md you just wrote has handoff-check problems. Fix them and save again:\n- "),
                 t("[baton] 방금 쓴 HANDOFF.md 검사 경고(막지 않음):\n- ",
                   "[baton] Handoff-check warnings for the HANDOFF.md you just wrote (not blocking):\n- "),
-                t("[baton] HANDOFF.md 검사 통과({n}줄·{c}자{m}).", "[baton] HANDOFF.md check passed ({n} lines, {c} chars{m})."))
+                t(f"[baton] HANDOFF.md 검사 {ok}({{n}}줄·{{c}}자{{m}}).",
+                  f"[baton] HANDOFF.md check {ok} ({{n}} lines, {{c}} chars{{m}})."))
     event = data.get("hook_event_name") if data.get("hook_event_name") in BASH_EVENTS else "PostToolUse"  # 출력은 받은 이벤트 이름으로
     rec = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "event": "handoff_check",
            "session_id": data.get("session_id"), "problems": len(problems), "warnings": total}

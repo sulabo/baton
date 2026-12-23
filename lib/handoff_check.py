@@ -621,13 +621,14 @@ def committed(path, timeout=3.0):
         err.close()
 
 
-def drop_warnings(path, text, lang=None, old=None, private_terms=None, strict=True, deadline=None):
+def drop_warnings(path, text, lang=None, old=None, private_terms=None, strict=True, deadline=None, full=None):
     """마지막 커밋판보다 빠진 줄 경고(막지 않음). 보는 절은 dropped()와 같다(실패한 접근법·승격 후보·기각됨).
     결정·제약 표지가 있는 줄은 따로 더 세게 말한다. 내용은 DROP_LIST줄까지.
     strict=False(훅)면 baton 형식으로 보이는 인계서에만 한다(looks_ours).
     같은 폴더의 DECISIONS.md(지금 파일)에 옮긴 줄은 빠진 것이 아니다.
     줄이 유출 검사(비밀값·홈 경로·개인 자료 목록)에 걸리면 내용을 적지 않는다(맥락에 다시 옮기지 않으려고).
-    deadline(time.monotonic)까지만 쓴다 — 없으면 지금부터 DROP_BUDGET초. 못 끝내거나 앞 DROP_READ_MAX바이트만 봤으면 그렇게 말한다."""
+    deadline(time.monotonic)까지만 쓴다 — 없으면 지금부터 DROP_BUDGET초. 못 끝내거나 앞 DROP_READ_MAX바이트만 봤으면 그렇게 말한다.
+    full(dict)을 주면 줄 목록이 든 경고마다 "경고 글 → 경고 글 + 빠진 줄 전체"를 담는다 — 저장 훅이 같은 경고인지 볼 때 쓴다(글에는 앞줄만 있다)."""
     if not strict and not looks_ours(text):
         return []
     deadline = time.monotonic() + DROP_BUDGET if deadline is None else deadline
@@ -689,6 +690,8 @@ def drop_warnings(path, text, lang=None, old=None, private_terms=None, strict=Tr
                      f"committed version — check that they moved to DECISIONS.md, otherwise restore them:")
                    + dec_note + show(marked, min(len(marked), room)))
         room -= min(len(marked), room)
+        if full is not None:
+            full[out[-1]] = "\n".join([out[-1]] + [body for _, body in marked])
     if plain:
         # 보는 절은 실패한 접근법·승격 후보·기각됨뿐이다 — "끝난 일은 '이미 한 변경'으로"는 그 절들에 맞지 않는다(리뷰 11-26)
         out.append(t(f"경고: 마지막 커밋판에 있던 줄 {len(plain)}개가 새 인계서에 없다 — 아직 해당하는 줄은 되살리고, "
@@ -696,6 +699,8 @@ def drop_warnings(path, text, lang=None, old=None, private_terms=None, strict=Tr
                      f"warning: {len(plain)} line(s) from the last committed version are not in the new handoff — keep each "
                      f"one that still applies; if it moved to DECISIONS.md or you removed it on purpose, leave it out:")
                    + dec_note + show(plain, room))
+        if full is not None:
+            full[out[-1]] = "\n".join([out[-1]] + [body for _, body in plain])
     return partial + out
 
 

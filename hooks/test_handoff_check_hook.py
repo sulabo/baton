@@ -501,6 +501,20 @@ class HandoffCheckHookTest(unittest.TestCase):
         return self.run_hook({"hook_event_name": "PostToolUse", "tool_name": "Write", "session_id": sid,
                               "tool_input": {"file_path": path}, "cwd": self.root})
 
+    def test_a_newly_dropped_line_is_told_even_when_the_warning_reads_the_same(self):
+        # 리뷰 12-23: 경고에는 빠진 줄이 8개까지만 적혀, 그 뒤의 줄이 바뀌면 글이 같다 — 새로 지운 줄을 "앞서 알린 경고는 그대로"라고 했다
+        from test_handoff_check import git_repo
+        lines = [f"- 접근{i:02d}번{chr(0xAC00 + 28 * i)}{chr(0xAC00 + 28 * i)} 시도 / 이유{i:02d} / 대안{i:02d}\n" for i in range(20)]
+        text = lambda kept, extra="": GOOD.replace("검사기\n", f"검사기{extra}\n", 1).replace("\n## 검증 증거", "".join(kept) + "\n## 검증 증거", 1)
+        self.handoff(text(lines))
+        g = git_repo(self.root); g("add", "HANDOFF.md"); g("commit", "-qm", "h")
+        save = lambda t: self.post(self.handoff(t), tool="Edit")["hookSpecificOutput"]["additionalContext"]
+        first = save(text(lines[12:]))
+        self.assertIn("외 4개", first)
+        self.assertNotIn("줄 12개", save(text(lines[12:], " 하나 더")))  # 상관없는 줄을 고친 저장 — 되풀이하지 않는다
+        self.assertEqual(save(text([lines[11]] + lines[12:19])), first)  # 12번째는 되살리고 마지막 줄을 새로 지웠다
+        self.assertNotIn("줄 12개", save(text([lines[11]] + lines[12:19], " 하나 더")))
+
     def test_lines_a_person_removed_are_not_asked_back(self):
         # 1.0.4: 사람이 편집기로 지운 줄은 다음 AI 저장의 빠진 줄 경고에 나오지 않는다 — AI가 지운 줄은 그대로 나온다
         from test_handoff_check import DropCheckTest, git_repo
@@ -1150,7 +1164,8 @@ class BashHandoffCheckTest(unittest.TestCase):
             return out.get("reason") or out["hookSpecificOutput"]["additionalContext"]
         self.assertIn("[?]", save(bad()))
         again = save(bad("- 줄 1\n"))
-        self.assertRegex(again, r"^\[baton\] HANDOFF\.md 검사 통과\([^\n]*\)\.\n\[baton\] 앞서 알린 경고 1개는 그대로다\.$")
+        # 알린 경고가 남아 있으면 "통과"라고 하지 않는다(리뷰 12-23)
+        self.assertRegex(again, r"^\[baton\] HANDOFF\.md 검사 결과 새 문제 없음\([^\n]*\)\.\n\[baton\] 앞서 알린 경고 1개는 그대로다\.$")
         self.assertEqual([(e["warnings"], e.get("repeated")) for e in self.events()], [(1, None), (1, 1)])
         self.assertIn("[?]", save(bad("- 줄 1\n"), agent_id="a1"))  # 서브에이전트는 본 대화가 들은 말을 모른다
         self.assertIn("[?]", save(bad("- 줄 1\n"), session_id="s2"))
@@ -1166,7 +1181,7 @@ class BashHandoffCheckTest(unittest.TestCase):
         self.assertNotIn("[?]", save(bad("- 줄 3\n")))
         en = self.post(self.handoff(bad("- 줄 4\n")), extra_env={"BATON_LANG": "en"})["hookSpecificOutput"]["additionalContext"]
         en = self.post(self.handoff(bad("- 줄 5\n")), extra_env={"BATON_LANG": "en"})["hookSpecificOutput"]["additionalContext"]
-        self.assertTrue(en.endswith("\n[baton] 1 warning from an earlier check still applies."), en)
+        self.assertRegex(en, r"^\[baton\] HANDOFF\.md check found nothing new \([^\n]*\)\.\n\[baton\] 1 warning from an earlier check still applies\.$")
 
     def test_call_inside_a_subagent_is_timed_from_the_subagent_record(self):
         # 1.0.3: 서브에이전트 안의 Bash는 호출 줄이 메인 기록에 없다(실제 실행 11-26: 입력에 agent_id, transcript_path는 메인 기록,
