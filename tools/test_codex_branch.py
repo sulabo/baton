@@ -39,7 +39,7 @@ REF, DIR = SOURCE["ref"], SOURCE["path"]   # Codex가 실제로 보는 자리 �
 class CodexBranchTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        """이 저장소의 추적 파일(작업 트리 판)로 만든 원격 — 태그 하나, codex 가지는 없다."""
+        """이 저장소의 추적 파일(작업 트리 판)로 만든 원격 — 태그 하나, Codex 가지는 없다."""
         cls.base = tempfile.mkdtemp()
         seed = os.path.join(cls.base, "seed")
         for rel in git(ROOT, "ls-files", "-z").split("\0"):
@@ -94,6 +94,13 @@ class CodexBranchTest(unittest.TestCase):
         self.assertEqual(SOURCE["source"], "git-subdir")
         self.assertEqual(SOURCE["url"], got["repository"] + ".git")
         self.assertEqual(git(self.repo, "status", "--porcelain"), "")   # 작업 트리와 인덱스는 그대로
+
+    def test_branches_named_codex_slash_something_can_live_beside_it(self):
+        """Codex 앱은 작업 가지를 codex/…로 짓는다. git은 codex와 codex/…를 함께 두지 못한다."""
+        git(self.remote, "update-ref", "refs/heads/codex/fix-x", TAG)
+        self.ok()
+        self.assertNotEqual(self.tip(), "")
+        git(self.repo, "push", "-q", "origin", "HEAD:refs/heads/codex/fix-y")
 
     def test_same_tag_again_adds_nothing_and_a_new_release_adds_one_commit(self):
         self.ok()
@@ -163,6 +170,8 @@ class CodexBranchTest(unittest.TestCase):
         text = read(ROOT, ".github", "workflows", "release.yml")
         order = [text.index(s) for s in ("check_versions.py --tag", "release notes not found", "tools/codex-branch.sh", "gh release create \"$TAG\"")]
         self.assertEqual(order, sorted(order))
+        # 두 태그를 함께 밀면 차례로 돈다. 태그마다 묶음이 다르면 진 쪽의 가지 밀기가 거절되고, queue가 없으면 기다리던 것이 조용히 취소된다
+        self.assertIn("\n  group: release\n  cancel-in-progress: false\n  queue: max\n", text)
 
 
 if __name__ == "__main__":

@@ -567,7 +567,7 @@ Right after a release, if it says `already up to date` but you don't have the ne
 
 Codex checks that the whole plugin folder is the same as when you approved it, so you approve once more whenever a new version is installed. baton's hooks don't write any file to their own folder that would undo the approval (checked on Codex 0.179.0).
 
-Up to 1.12.1, even a docs-only commit in the baton repo undid the approval. Codex now gets the plugin from a `codex` branch that changes only at a release, so you approve again only for a new version. If you installed 1.12.1 or earlier, there is nothing to do: the first time you start Codex after this change it moves over by itself, and you approve once more.
+Up to 1.12.1, even a docs-only commit in the baton repo undid the approval. Codex now gets the plugin from a `codex-plugin` branch that changes only at a release, so you approve again only for a new version. If you installed 1.12.1 or earlier, there is nothing to do: the first time you start Codex after this change it moves over by itself, and you approve once more.
 
 If you installed from a folder you cloned (`~/baton-codex`), keep updating with `git -C ~/baton-codex pull && codex plugin add baton@baton`. Pinning a tag such as `--ref v1.12.0` is not recommended: with tags up to 1.12.1 the approval lapses at every start, and with later tags you get the newest release anyway.
 

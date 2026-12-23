@@ -2,7 +2,7 @@ name: Release
 
 # Push a v* tag -> GitHub Release whose body is docs/releases/<tag>.md.
 # A tag with a suffix (v1.2.0-beta.1) becomes a prerelease.
-# The `codex` branch (what Codex installs, #154) moves before the release is created: both steps can be rerun after a
+# The `codex-plugin` branch (what Codex installs, #154) moves before the release is created: both steps can be rerun after a
 # failure in this order, but `gh release create` fails on a second run, so a branch push after it could never be retried.
 on:
   push:
@@ -11,9 +11,12 @@ on:
 permissions:
   contents: write
 
+# One release at a time: two tags pushed together would race for the codex-plugin branch and the loser would fail.
+# queue: max keeps every waiting run; the default keeps one and silently cancels the rest.
 concurrency:
-  group: release-${{ github.ref }}
+  group: release
   cancel-in-progress: false
+  queue: max
 
 jobs:
   release:
@@ -32,7 +35,7 @@ jobs:
             echo "::error::release notes not found: $notes"
             exit 1
           fi
-      - name: Move the codex branch to this tag (prereleases don't)
+      - name: Move the codex-plugin branch to this tag (prereleases don't)
         env:
           GH_TOKEN: ${{ github.token }}
           GIT_AUTHOR_NAME: github-actions[bot]

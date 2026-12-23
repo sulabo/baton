@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Codex가 플러그인을 받는 가지(codex)를 릴리스 태그의 파일로 갱신한다. 릴리스 워크플로가 부른다.
+# Codex가 플러그인을 받는 가지(codex-plugin)를 릴리스 태그의 파일로 갱신한다. 릴리스 워크플로가 부른다.
 #   tools/codex-branch.sh vX.Y.Z [원격]   기본 원격: origin
 # 까닭(#154): Codex는 시작할 때 마켓플레이스 저장소에 새 커밋이 있으면 플러그인을 다시 깔고, 폴더 내용이 승인한 때와 다르면 훅 승인을 푼다.
 #   저장소 루트를 통째로 주면 문서 커밋에도 풀린다. .agents/plugins/marketplace.json은 이 가지의 plugin/만 가리킨다.
 # 같은 태그로 다시 돌리면 아무것도 올리지 않는다. 가지 위에 커밋을 더하기만 하고 강제로 밀지 않는다. 작업 트리는 건드리지 않는다.
+# 이름이 codex가 아닌 까닭: git은 codex와 codex/무엇을 함께 두지 못하는데, Codex 앱이 작업 가지에 codex/를 붙인다.
 set -euo pipefail
-BRANCH=codex DIR=plugin   # .agents/plugins/marketplace.json의 ref·path와 같아야 한다(tools/test_codex_branch.py가 본다)
+BRANCH=codex-plugin DIR=plugin   # .agents/plugins/marketplace.json의 ref·path와 같아야 한다(tools/test_codex_branch.py가 본다)
 # Codex에서 도는 것: 훅·스킬과 그것이 부르는 lib·agents. observer의 다섯 파일은 lib/setup_scan.py·cost_check.py가 불러온다(빠진 것이 없는지는 테스트가 본다).
 # .claude-plugin/plugin.json은 hooks/handoff-inject.py가 버전을 읽는 자리다.
 PARTS=(.codex-plugin .claude-plugin/plugin.json LICENSE agents hooks lib skills
