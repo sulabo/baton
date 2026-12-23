@@ -78,8 +78,11 @@ class TestCommandTest(unittest.TestCase):
         for c in ("(cd /tmp && echo a > b.txt); echo x > a.py", "D=$(cd /tmp && pwd); echo x > a.py", "cd /tmp && sed -i '' 's/a/b/' /r/a.py",
                   "cd /tmp; cd /r/lib && echo x > a.py", "cd lib && sed -i '' 's/a/b/' a.py", "git -C sub checkout -- a.py", "sed -i '' 's/a/b/' \"my file.py\"",
                   'cd "$SOMEWHERE" && echo x > a.py', "cd - && echo x > a.py", 'cd "/r/my dir" && echo x > a.py', "TMPDIR=lib; echo x > $TMPDIR/a.py",
-                  "echo x > $TMPDIR_NOT/a.py", 'echo x > "$(git rev-parse --show-toplevel)/a.py"', "for f in a.py; do sed -i '' 's/a/b/' $f; done"):
+                  "echo x > $TMPDIR_NOT/a.py", 'echo x > "$(git rev-parse --show-toplevel)/a.py"', "for f in a.py; do sed -i '' 's/a/b/' $f; done",
+                  "sed -i '' 's/a/b/' a.py > /tmp/log"):
             self.assertTrue(st.writes(c, "/r"), c)
+        self.assertTrue(st.writes("cd /r\\ s && echo x > a.py", "/r s"))  # 못 푼 cd(빈칸 든 경로)는 지금 폴더로 본다
+        self.assertFalse(st.writes("git checkout -- HANDOFF.md", "/r"))
         self.assertFalse(st.writes("echo x > a.txt", "/r", "/tmp/s"))  # 앞 호출에서 옮겨 간 폴더
         self.assertTrue(st.writes("echo x > a.txt", "/r", "/r/lib"))
 
@@ -249,6 +252,8 @@ class HookTest(unittest.TestCase):
     def test_a_pass_in_a_temp_folder_is_not_a_pass_of_the_repository(self):
         self.run_hook(("Bash", {"command": "D=$(mktemp -d); cd $D && pytest -q"}))
         self.assertEqual(self.run_hook(self.edit()), "")
+        self.run_hook(("Bash", {"command": "D=$(mktemp -d); (cd $D && pytest -q); npm test"}))  # 저장소에서도 돌렸다
+        self.assertIn("npm test", self.run_hook(self.edit()))
         self.run_hook(("Bash", {"command": "cd tests && pytest -q"}))  # git이 아닌 프로젝트의 아래 폴더 — 프로젝트 전체의 통과로 본다
         self.assertTrue(self.run_hook(self.edit()))
 
