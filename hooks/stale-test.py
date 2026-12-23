@@ -123,7 +123,7 @@ def place(path, here):
 def inside(path, root, here):
     """here에서 본 path가 root 저장소의 파일이고 인계서가 아닌가. root 안에 든 다른 작업 사본(.claude/worktrees/…)의 파일은 아니다."""
     path = place(path, here) if path and os.path.basename(path) != HANDOFF else None
-    if not path:
+    if not path or "\0" in path:  # 널 문자 경로: Python 3.9의 realpath는 오류를 내지 않는다
         return False
     root, path = os.path.realpath(root), os.path.realpath(path)
     return path.startswith(root.rstrip(os.sep) + os.sep) and top(root) in ("", top(path))

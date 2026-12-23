@@ -189,7 +189,7 @@ def cmd_refs(lines):
 
 
 def cmd_evidence(lines):
-    seen = sorted({m for line in lines for m in EVIDENCE.findall(line)})
+    seen = sorted({m for line in lines for m in EVIDENCE.findall(line) if not m.startswith("~")})  # ~/…은 저장소 밖이다
     print("\n".join(seen))
 
 

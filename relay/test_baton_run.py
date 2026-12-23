@@ -2470,7 +2470,11 @@ class Signals(Base):
     """The real process: a closed terminal (SIGHUP) or SIGTERM commits the work and ends the child, like Ctrl-C."""
     WORK = "echo $PPID > ../agent.pid; sleep 20"  # $PPID: the fake claude
 
-    def start(self, *args, setup=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL)):  # a background shell job starts with it ignored
+    def default_signals():  # a background shell job starts with SIGINT ignored, one under nohup with SIGHUP ignored
+        signal.signal(signal.SIGINT, signal.SIG_DFL)
+        signal.signal(signal.SIGHUP, signal.SIG_DFL)
+
+    def start(self, *args, setup=default_signals):
         e = dict(os.environ, HOME=self.tmp, PYTHONPYCACHEPREFIX=f"{self.tmp}/pyc")
         p = subprocess.Popen([sys.executable, baton_run.__file__, *args, "--repo", self.repo, "--stage", self.stage], env=e, text=True,
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True, preexec_fn=setup)
