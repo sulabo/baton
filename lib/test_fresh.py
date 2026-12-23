@@ -607,6 +607,15 @@ class EnglishMapParityTest(RepoCase):
                               outs[0][1])
 
 
+class CheckKoreanPathTest(RepoCase):
+    def test_suggested_path_is_readable(self):  # git ls-files는 기본 설정에서 한글을 8진수로 적는다
+        self.write("src/하위/나.ts", "x\n"); self.concepts(self.base)
+        self.write("CONCEPTS.md", "\n근거 `하위/나.ts:1`\n", "a"); self.commit("map")
+        out = subprocess.run(["bash", os.path.join(os.path.dirname(FRESH), "check.sh"), os.path.join(self.root, "CONCEPTS.md")],
+                             capture_output=True, text=True, env=dict(os.environ, BATON_LANG="ko")).stdout
+        self.assertIn("경로 누락: `하위/나.ts` → 루트 상대로는 `src/하위/나.ts`", out)
+
+
 class CheckEnglishTest(RepoCase):
     """check.sh·lib.sh의 영어 메시지."""
 

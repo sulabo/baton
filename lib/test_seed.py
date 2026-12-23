@@ -124,6 +124,16 @@ class DraftTest(SeedFixture):
         self.assertIn("아직 커밋이 없다", text)
         self.assertEqual(handoff_check.check(text, lang="ko"), [])
 
+    def test_korean_file_names_are_written_as_they_are(self):
+        self.write("src/하위/a.py")
+        self.write("src/하위/b.py")
+        self.commit("init")
+        self.write("src/하위/a.py", "y\n")
+        text, _ = seed.build(self.repo, today=TODAY)
+        self.assertEqual(self.section(text, "## 관련 파일·심볼"),
+                         ["- `src/하위/a.py`: 커밋하지 않은 변경 (git status)",
+                          "- `src/하위/b.py`: 최근 커밋 5개에서 바뀜 (git log --name-only)"])
+
     def test_folder_without_git_uses_file_names_and_times(self):
         self.repo = os.path.join(self.home, "plain")
         os.makedirs(self.repo)

@@ -77,7 +77,7 @@ def _status(root):
 
 def _recent(root):
     """최근 커밋 RECENT_COMMITS개에서 바뀐 파일, 최근 것부터. 못 읽으면 빈 목록."""
-    raw = git(root, "log", "-n", str(RECENT_COMMITS), "--name-only", "--format=")
+    raw = git(root, "-c", "core.quotepath=false", "log", "-n", str(RECENT_COMMITS), "--name-only", "--format=")
     if raw is None:
         return []
     out = []
