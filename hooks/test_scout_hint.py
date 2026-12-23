@@ -67,6 +67,8 @@ class ScoutHintTest(Base):
         self.assertEqual(self.run_hook(), "")
         self.assertIn("8번", self.run_hook(env={"BATON_SCOUT_TOKENS": "100000"}))
         self.assertIn("8번", self.run_hook(sid="s2", env={"BATON_SCOUT_TOKENS": "100000", "BATON_SCOUT_STREAK": "7"}))
+        for v in ("100_000", "+100000", "999", "x", ""):  # 진단이 "쓰이지 않는다"고 하는 값이면 기본 20만
+            self.assertEqual(self.run_hook(sid="s4", env={"BATON_SCOUT_TOKENS": v}), "", v)
         self.assertEqual(self.run_hook(sid="s3", env={"BATON_SCOUT_TOKENS": "100000", "BATON_SCOUT_STREAK": "8"}), "")
 
     def test_once_per_streak_again_after_a_break_and_at_most_three(self):
