@@ -104,9 +104,26 @@ class TestCommandTest(unittest.TestCase):
             self.assertTrue(st.writes(c, "/r"), c)
         self.assertTrue(st.is_test("[[ $(pytest -q) > x ]]"))
 
+    def test_tee_run_in_any_form_is_a_write(self):  # 12-23 검토: 조각 맨 앞의 tee만 세자 `|&`와 옵션 붙은 감싸개 뒤의 쓰기를 놓쳤다
+        for c in ("make |& tee f", "echo a | sudo -E tee f", "echo a | sudo -n tee -a f", "echo a | sudo -u x tee f", "echo a | nohup tee f", "echo a | nice -n 5 tee f",
+                  "echo a | stdbuf -oL tee f", "echo a | time -p tee f", "echo a | timeout -k 1 5 tee f", "echo a | { tee f; }", "f() { tee f; }", "if tee f < in; then x; fi",
+                  "if ! tee f < in; then x; fi", "while tee f; do x; done", "if a; then b; else tee f < in; fi", "sleep 1 & tee f < in", "echo a & tee f < in", "ls | xargs -0 tee f",
+                  "find . -name x -exec tee {} \\;", "grep x y |& tee f", "grep x y > tee"):
+            self.assertTrue(st.writes(c, "/r"), c)
+        for c in ("grep tee f", "/usr/bin/grep tee f", "sudo grep tee f", "if grep -q tee f; then x; fi", "! grep tee f", "a & grep tee f", "git grep tee f", "git log --grep tee f",
+                  "rg tee f", "echo tee x", "{ echo tee x; }", "printf 'x tee' f", "which tee f", "cat tee f"):
+            self.assertFalse(st.writes(c, "/r"), c)
+
+    def test_double_brackets_are_a_test_only_as_a_command(self):  # 12-23 검토: 글롭의 [[ 부터 다음 ]] 까지를 견주기로 읽어 쓰기를 놓쳤다
+        for c in ("ls a[[]* > f && [[ -f b ]]", "grep [[] a > f; ls b[]]", "echo [[ > f && [[ -f b ]]", "echo [[ a > f; echo ]]"):
+            self.assertTrue(st.writes(c, "/r"), c)
+        for c in ("[[ $a > $b ]]", "ls &&[[ $a > $b ]]", "ls\n  [[ $a > $b ]]", "if [[ $a > $b ]]; then x; fi", "while ! [[ $a > $b ]]; do x; done", "{ [[ $a > $b ]]; }",
+                  "[[ $a == [[:alpha:]] && $a > $b ]]"):
+            self.assertFalse(st.writes(c, "/r"), c)
+
     def test_long_commands_stay_fast(self):
         import time
-        for c in ("> $(" * 20000, "tee" + " " * 100000, "cd $(a) " * 20000, "X='a' " * 20000, "cd a && " * 20000, "(" * 50000, "xargs" + " -n -0" * 20000, "[[ a > " * 15000, "cat <<EOF\nx > y\nEOF\n" * 10000):
+        for c in ("> $(" * 20000, "tee" + " " * 100000, "cd $(a) " * 20000, "X='a' " * 20000, "cd a && " * 20000, "(" * 50000, "xargs" + " -n -0" * 20000, "[[ a > " * 15000, "[" * 1000000, ";[[ a" * 40000, "&&[[ a" * 40000, "cat <<EOF\nx > y\nEOF\n" * 10000):
             t = time.monotonic()
             st.is_test(c), st.writes(c, "/r")
             self.assertLess(time.monotonic() - t, 5, c[:20])

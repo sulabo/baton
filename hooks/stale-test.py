@@ -37,7 +37,9 @@ RUNNER = re.compile(r"^(?:\S*/)?(?:pytest|py\.test|tox|nox|jest|vitest|mocha|ava
                     r"(?!.*\s--(?:collect-only|co|no-run)\b)")  # 모으기만·빌드만 하는 실행은 통과가 아니다
 SHELL_EDIT = re.compile(r"^(?:(?:sed|perl)\b.*\s-[a-zA-Z]*i|patch\b|git\s+(?:-C\s+\S+\s+)?(?:checkout(?!\s+-[bB]\b)|switch(?!\s+-[cC]\b)"
                         r"|restore|apply|merge|rebase|pull|cherry-pick|revert|reset|am|stash(?:\s+(?:pop|apply|push|save)\b|\s*$))\b)")
-TARGET = re.compile(r"(?:(?<![\d&>])>>?|^(?:\S*/)?tee\s+(?:-a\s+)?)\s*([^\s;&|<>()]+)")  # 2> err.log 같은 오류 출력과 grep의 'tee'는 세지 않는다
+TARGET = re.compile(r"(?:(?<![\d&>])>>?|\btee\s+(?:-a\s+)?)\s*([^\s;&|<>()]+)")  # 2> err.log 같은 오류 출력은 세지 않는다
+# 읽거나 찍기만 하는 명령의 인자 `tee`는 실행이 아니다. 그 밖의 tee는 모두 쓰기로 본다 — 실행 꼴(`|& tee`·`sudo -E tee`·`{ tee`)을 늘어놓으면 빠뜨린다
+SAYS_TEE = re.compile(r"(?:^|&)\s*(?:(?:if|elif|while|until|else|[!{)])\s+)*(?:\S*/)?(?:[efz]?grep|rg|git|man|echo|printf|which|type|cat|ls)\s[^&>]*")
 AT_PATH = r"(?:(?:(?<![\d&>])>>?|\btee\s+-a\b|\btee\b|\bcd\b)\s*)"  # 바로 뒤가 쓰기 대상이나 옮겨 갈 폴더 자리
 AT_END = re.compile(AT_PATH + "$")
 SUBST = re.compile("(" + AT_PATH + r")(\$\([^()]*\))")  # `> $(pwd)/a.py`가 새 조각으로 갈리지 않게
@@ -170,7 +172,8 @@ def writes(cmd, root, cwd=None):
     if not isinstance(cmd, str) or HANDOFF in cmd:
         return False
     for p, here, names in steps(cmd, cwd or root):
-        for t in TARGET.findall(p) + ([edited(p)] if SHELL_EDIT.match(p) else []):
+        said = SAYS_TEE.sub(lambda m: m.group().replace("tee", "''"), p)
+        for t in TARGET.findall(said) + ([edited(p)] if SHELL_EDIT.match(p) else []):
             t = resolve(t, names)
             if t is not None and inside(t, root, here):
                 return True

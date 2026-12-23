@@ -735,8 +735,8 @@ def bash_writes(cmd):
     명령으로 읽음), git -C 폴더 mv(mv가 바로 뒤에 와야 한다)는 못 본다. 그런 일만 한 턴은 넘길 일이 없다고 본다."""
     if len(cmd) > CMD_SCAN:
         cmd = cmd[:CMD_SCAN // 2] + "\n" + cmd[-CMD_SCAN // 2:]
-    flat = TESTS.sub(" ", QUOTED.sub(lambda m: m.group(0)[1:-1] if PLAIN.fullmatch(m.group(0)[1:-1]) else "''",
-                                     strip_heredocs(cmd)))
+    flat = TESTS.sub(r"\1 ", QUOTED.sub(lambda m: m.group(0)[1:-1] if PLAIN.fullmatch(m.group(0)[1:-1]) else "''",
+                                         strip_heredocs(cmd)))
     hit = {"write": False, "handoff": False}
 
     def target(t):
