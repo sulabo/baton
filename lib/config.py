@@ -13,7 +13,7 @@
 
   config.py [저장소 루트]   설정 파일 위치와 읽히는지, 이 저장소에 적용되는 값을 보여 준다(바꾸는 것 없음)
 """
-import copy, json, os, subprocess, sys, tempfile, unicodedata
+import copy, json, os, subprocess, sys, unicodedata
 
 # 로캘이 UTF-8이 아니면(LANG=en_US·ko_KR.eucKR, 윈도우 cp949) 안내를 찍다가 UnicodeEncodeError로 죽고, 훅이 받은 한글도 깨진다.
 # Claude Code와는 UTF-8로 주고받는다. 터미널에 바로 찍을 때는 그 터미널의 인코딩을 두고 못 찍는 글자만 바꾼다.
@@ -242,6 +242,7 @@ def update(repo=None, set_=None, unset=(), add=None, remove=None, removed=None):
     if not os.path.isdir(d):
         os.makedirs(d, mode=0o700)
         os.chmod(d, 0o700)  # makedirs의 mode는 umask를 탄다
+    import tempfile  # 저장할 때만 — 이 모듈은 훅마다 불리고 tempfile은 무겁다
     fd, tmp = tempfile.mkstemp(dir=d, prefix=".config.json.")  # mkstemp는 600으로 만든다
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
