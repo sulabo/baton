@@ -37,7 +37,7 @@ RUNNER = re.compile(r"^(?:\S*/)?(?:pytest|py\.test|tox|nox|jest|vitest|mocha|ava
                     r"(?!.*\s--(?:collect-only|co|no-run)\b)")  # 모으기만·빌드만 하는 실행은 통과가 아니다
 SHELL_EDIT = re.compile(r"^(?:(?:sed|perl)\b.*\s-[a-zA-Z]*i|patch\b|git\s+(?:-C\s+\S+\s+)?(?:checkout(?!\s+-[bB]\b)|switch(?!\s+-[cC]\b)"
                         r"|restore|apply|merge|rebase|pull|cherry-pick|revert|reset|am|stash(?:\s+(?:pop|apply|push|save)\b|\s*$))\b)")
-TARGET = re.compile(r"(?:(?<![\d&>])>>?|\btee\s+(?:-a\s+)?)\s*([^\s;&|<>()]+)")  # 2> err.log 같은 오류 출력은 세지 않는다
+TARGET = re.compile(r"(?:(?<![\d&>])>>?|^(?:\S*/)?tee\s+(?:-a\s+)?)\s*([^\s;&|<>()]+)")  # 2> err.log 같은 오류 출력과 grep의 'tee'는 세지 않는다
 AT_PATH = r"(?:(?:(?<![\d&>])>>?|\btee\s+-a\b|\btee\b|\bcd\b)\s*)"  # 바로 뒤가 쓰기 대상이나 옮겨 갈 폴더 자리
 AT_END = re.compile(AT_PATH + "$")
 SUBST = re.compile("(" + AT_PATH + r")(\$\([^()]*\))")  # `> $(pwd)/a.py`가 새 조각으로 갈리지 않게
@@ -72,6 +72,7 @@ def steps(cmd, cwd):
         inner = q.group(0)[1:-1]
         return hide(inner) if AT_END.search(text[max(0, q.start() - 12):q.start()]) or PLAIN.fullmatch(inner) else "''"
     flat = explore.FD.sub(" ", explore.QUOTED.sub(bare, text)).replace("\\ ", hide(" "))
+    flat = explore.TESTS.sub(lambda m: m.group().replace(">", hide(">")), flat)  # 견주는 >
     flat = SUBST.sub(lambda m: m.group(1) + hide(m.group(2)), flat)
     here, outer, sep = cwd, [], ""
     for i, part in enumerate(SEP.split(flat)):

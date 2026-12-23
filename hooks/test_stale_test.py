@@ -95,9 +95,18 @@ class TestCommandTest(unittest.TestCase):
         self.assertFalse(st.writes("echo x > a.txt", "/r", "/tmp/s"))  # 앞 호출에서 옮겨 간 폴더
         self.assertTrue(st.writes("echo x > a.txt", "/r", "/r/lib"))
 
+    def test_comparisons_and_the_word_tee_are_not_writes(self):  # 12-23 검토: 읽기만 한 명령에 울렸다
+        for c in ("[[ $n > $(cat x) ]] && echo y", "[[ $n > $m ]] && echo y", "[[ $a == 1 && $n > $m ]] && echo y", "if (( n > 3 )); then echo y; fi",
+                  "echo $(( n > 3 ))", "grep -n 'a tee' f.py", "grep 'tee' f.py", "grep -rn tee src", "man tee", "[[ -f x ]] && ls [[:alpha:]]*"):
+            self.assertFalse(st.writes(c, "/r"), c)
+        for c in ("[[ -f x ]] && echo y > out.txt", "(( n > 3 )) && echo y > out.txt", "[[ $a > $b ]] > out.txt", "echo a | sudo tee -a out.txt", "ls | xargs tee out.txt",
+                  "if true; then echo a | tee b; fi", "ls 2>&1 | tee log", "tee out.txt < in", "echo a | /usr/bin/tee out.txt", "((cd a) && ls) > b"):
+            self.assertTrue(st.writes(c, "/r"), c)
+        self.assertTrue(st.is_test("[[ $(pytest -q) > x ]]"))
+
     def test_long_commands_stay_fast(self):
         import time
-        for c in ("> $(" * 20000, "tee" + " " * 100000, "cd $(a) " * 20000, "X='a' " * 20000, "cd a && " * 20000, "(" * 50000, "xargs" + " -n -0" * 20000, "cat <<EOF\nx > y\nEOF\n" * 10000):
+        for c in ("> $(" * 20000, "tee" + " " * 100000, "cd $(a) " * 20000, "X='a' " * 20000, "cd a && " * 20000, "(" * 50000, "xargs" + " -n -0" * 20000, "[[ a > " * 15000, "cat <<EOF\nx > y\nEOF\n" * 10000):
             t = time.monotonic()
             st.is_test(c), st.writes(c, "/r")
             self.assertLess(time.monotonic() - t, 5, c[:20])
