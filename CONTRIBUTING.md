@@ -67,6 +67,7 @@ Run this before a release, and after any cleanup. The first group runs in CI on 
 | No `HANDOFF.md` on the public `main` (handoffs stay on local branches) | `git fetch origin && git ls-tree --name-only origin/main HANDOFF.md` prints nothing |
 | Hooks fire in a real install (Claude Code) | `tools/stage-plugin.sh`, install it, open a new session, run `/baton-doctor` and `/baton-explain where were we` |
 | Hooks and skills in a real install (Codex) | Install in Codex, ask it to write a handoff |
+| What Codex installs (the `codex` branch, moved by the release workflow with `tools/codex-branch.sh`; never edit it by hand) | `python3 -m unittest tools.test_codex_branch` (part of the unit tests) |
 | Release, Pages and traffic workflows | `gh run list --workflow release.yml` (and `pages.yml`, `traffic.yml`) after a tag or a site change |
 
 ## Trying your change as an installed plugin
