@@ -15,6 +15,12 @@
 """
 import copy, json, os, subprocess, sys, tempfile, unicodedata
 
+# 로캘이 UTF-8이 아니면(LANG=en_US·ko_KR.eucKR, 윈도우 cp949) 안내를 찍다가 UnicodeEncodeError로 죽고, 훅이 받은 한글도 깨진다.
+# Claude Code와는 UTF-8로 주고받는다. 터미널에 바로 찍을 때는 그 터미널의 인코딩을 두고 못 찍는 글자만 바꾼다.
+for _s in (sys.stdin, sys.stdout, sys.stderr):
+    if hasattr(_s, "reconfigure") and (_s.encoding or "").lower().replace("-", "") != "utf8":
+        _s.reconfigure(encoding=_s.encoding if _s.isatty() else "utf-8", errors="replace")
+
 VERSION = 1
 LIST_KEYS = ("private_terms", "BATON_HANDOFF_TRIGGERS_EXTRA")
 SCALAR_KEYS = ("BATON_SPLIT_NOTICE", "BATON_SPLIT_TOKENS", "BATON_HANDOFF_INJECT", "BATON_HANDOFF_POINTER",

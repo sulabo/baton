@@ -429,5 +429,26 @@ class HooksReadConfigTest(unittest.TestCase):
         self.assertNotIn(prompt, log)
 
 
+class NonUtf8LocaleTest(ConfigFixture):
+    def test_output_and_piped_input_are_utf8_whatever_the_locale(self):
+        # 로캘이 UTF-8이 아니면(LANG=en_US, 윈도우 cp949) 처음 쓰는 명령이 전부 UnicodeEncodeError로 죽고, 훅은 한글 요청을 못 알아봤다
+        with open(os.path.join(self.repo, "HANDOFF.md"), "w", encoding="utf-8") as f:
+            f.write("# Session Handoff (작성: 2026-12-01)\n\n- 목표: 여기까지\n")
+        env = dict(os.environ, HOME=self.tmp.name, CLAUDE_PROJECT_DIR=self.repo, BATON_OBSERVE="off")
+        event = json.dumps({"session_id": "s1", "cwd": self.repo, "hook_event_name": "UserPromptSubmit",
+                            "prompt": "어디까지 했지?"}, ensure_ascii=False).encode()
+        for enc in ("latin-1", "euc_kr"):
+            env["PYTHONIOENCODING"] = enc
+            for script in ("seed.py", "config.py", "setup_scan.py", "gauge_setup.py"):
+                args = ["--print"] if script == "seed.py" else []
+                r = subprocess.run([sys.executable, os.path.join(HERE, script), *args], cwd=self.repo, env=env, capture_output=True)
+                self.assertEqual((r.returncode, r.stderr), (0, b""), (enc, script))
+                self.assertRegex(r.stdout.decode("utf-8"), "[가-힣]", (enc, script))
+            env["XDG_CACHE_HOME"] = os.path.join(self.tmp.name, enc)
+            r = subprocess.run([sys.executable, os.path.join(HOOKS, "handoff-inject.py")], input=event, cwd=self.repo,
+                               env=dict(env, HOME=os.path.join(self.tmp.name, enc)), capture_output=True)
+            self.assertIn("목표: 여기까지", json.loads(r.stdout.decode("utf-8"))["hookSpecificOutput"]["additionalContext"], enc)
+
+
 if __name__ == "__main__":
     unittest.main()
