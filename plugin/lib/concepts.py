@@ -14,7 +14,7 @@
   concepts.py <파일> related    →  stdin의 DECISIONS.md diff에서 새로 들어온 '관련' 줄이 가리킨 개념 번호 (중복 제거)
                                    번호 없이 이름으로 가리켰는데 절 이름과 안 맞으면  ? \t 이름
   concepts.py <파일> warnings   →  파서가 못 읽은 부분 경고 한 줄씩(열린 채 끝난 코드 펜스)
-  concepts.py <파일> index      →  개념 색인(index) — 개념마다 이름·제목의 '—' 뒤 한 줄·주요 파일 한 줄. 훅이 세션 첫 프롬프트에 넣는 것과 같다
+  concepts.py <파일> index      →  개념 색인(index) — 개념마다 이름·제목의 '—' 뒤 한 줄·주요 파일 한 줄. 훅이 세션 첫 프롬프트에 넣는 것과 같다(인계서를 보지 않아 늘 지도 순서)
 """
 import io
 import os
@@ -625,7 +625,7 @@ def index(text, max_chars=INDEX_LIMIT_CHARS, path="CONCEPTS.md", lang="ko", root
 
 
 def cmd_index(lines):
-    sys.stdout.write(index("\n".join(lines), lang=lang_of(), root=path_root(CLI_REPO)))  # 훅과 같은 색인
+    sys.stdout.write(index("\n".join(lines), lang=lang_of(), root=path_root(CLI_REPO)))  # 훅과 같은 색인(인계서는 모르므로 지도 순서)
 
 
 USAGE_EN = """CONCEPTS.md parser shared by baton's scripts. Prints tab-separated lines.
@@ -640,7 +640,8 @@ USAGE_EN = """CONCEPTS.md parser shared by baton's scripts. Prints tab-separated
   concepts.py <file> related    ->  concept numbers that new Related lines in a DECISIONS.md diff (stdin) point to
                                     a name that matches no section: ? \t name
   concepts.py <file> warnings   ->  parts the parser could not read (a code fence left open), one per line
-  concepts.py <file> index      ->  the concept index the hook adds to a session's first prompt
+  concepts.py <file> index      ->  the concept index the hook adds to a session's first prompt (always in map order: it
+                                    does not read the handoff)
 """
 
 COMMANDS = {

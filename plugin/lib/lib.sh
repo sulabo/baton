@@ -39,9 +39,10 @@ tracked() { [ -n "$(git -C "$ROOT" ls-files "$1" 2>/dev/null | head -1)" ]; }
 #   경로 누락 / 약칭 / 미추적(중첩 저장소) / 끊어진 참조
 diagnose_path() {
   local p="$1" hit rel disk
+  local g=${p//\[/\\[}   # `[slug].tsx`의 대괄호는 글롭이 아니라 이름이다
   tracked "$p" && return 0
 
-  hit=$(git -C "$ROOT" -c core.quotepath=false ls-files "*/$p" 2>/dev/null | head -1)
+  hit=$(git -C "$ROOT" -c core.quotepath=false ls-files "*/$g" 2>/dev/null | head -1)
   if [ -n "$hit" ]; then
     if [ "$L" = ko ]; then echo "    경로 누락: \`$p\` → 루트 상대로는 \`$hit\`"
     else echo "    Incomplete path: \`$p\` → relative to the repo root it is \`$hit\`"; fi
@@ -53,7 +54,7 @@ diagnose_path() {
     return 1
   fi
 
-  disk=$(find "$ROOT" -name "*$(basename "$p")" \
+  disk=$(find "$ROOT" -name "*$(basename "$g")" \
            -not -path "*/node_modules/*" -not -path "*/.git/*" 2>/dev/null | head -1)
   if [ -z "$disk" ]; then
     if [ "$L" = ko ]; then echo "    끊어진 참조: \`$p\` — 같은 이름의 파일이 저장소에 없다"

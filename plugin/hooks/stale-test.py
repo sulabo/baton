@@ -7,7 +7,7 @@
 (hooks/handoff-check.py BASH_EVENTS). 백그라운드 실행은 시작만 한 것이라 통과로 치지 않는다.
 고침 = 편집 도구, 또는 파일을 쓰는 셸 명령(writes). 저장소 밖 파일과 HANDOFF.md는 세지 않는다(인계서는 턴 끝에 늘 고친다).
 통과는 테스트를 돌린 저장소(작업 사본)마다 하나씩 적고, 그 저장소 안을 고쳤을 때만 알린다 — 다른 작업 사본을 고친 것은 그 통과와
-상관없다. 알림은 통과 한 번에 한 번 — 적어 둔 통과를 지우는 데 성공한 훅만 알려, 병렬 도구 호출의 훅이 함께 돌아도 하나만 알린다.
+상관없다. 알림은 통과 한 번에 한 번 — 적어 둔 통과를 가져간(take) 훅만 알려, 병렬 도구 호출의 훅이 함께 돌아도 하나만 알린다.
 서브에이전트(agent_id)는 본 대화와 따로 센다. 끄기: BATON_STALE_TEST=off.
 종료 코드 0이어도 결과 글에 실패 표지(FAILED_OUT)가 있으면 통과로 치지 않는다 — 파이프 끝(`| tail`·`| grep`)이나 뒤 명령
 (`; echo $?`)이 성공하면 실패도 여기로 온다(12-14 실사용 2/2 오판).
@@ -38,6 +38,8 @@ RUNNER = re.compile(r"^(?:\S*/)?(?:pytest|py\.test|tox|nox|jest|vitest|mocha|ava
 SHELL_EDIT = re.compile(r"^(?:(?:sed|perl)\b.*\s-[a-zA-Z]*i|patch\b|git\s+(?:-C\s+\S+\s+)?(?:checkout(?!\s+-[bB]\b)|switch(?!\s+-[cC]\b)"
                         r"|restore|apply|merge|rebase|pull|cherry-pick|revert|reset|am|stash(?:\s+(?:pop|apply|push|save)\b|\s*$))\b)")
 TARGET = re.compile(r"(?:(?<![\d&>])>>?|\btee\s+(?:-a\s+)?)\s*([^\s;&|<>()]+)")  # 2> err.log 같은 오류 출력은 세지 않는다
+# 읽거나 찍기만 하는 명령의 인자 `tee`는 실행이 아니다. 그 밖의 tee는 모두 쓰기로 본다 — 실행 꼴(`|& tee`·`sudo -E tee`·`{ tee`)을 늘어놓으면 빠뜨린다
+SAYS_TEE = re.compile(r"(?:^|&)\s*(?:(?:if|elif|while|until|else|[!{)])\s+)*(?:[^\s&]*/)?(?:[efz]?grep|rg|git|man|echo|printf|which|type|cat|ls)\s[^&>]*")
 AT_PATH = r"(?:(?:(?<![\d&>])>>?|\btee\s+-a\b|\btee\b|\bcd\b)\s*)"  # 바로 뒤가 쓰기 대상이나 옮겨 갈 폴더 자리
 AT_END = re.compile(AT_PATH + "$")
 SUBST = re.compile("(" + AT_PATH + r")(\$\([^()]*\))")  # `> $(pwd)/a.py`가 새 조각으로 갈리지 않게
@@ -72,6 +74,7 @@ def steps(cmd, cwd):
         inner = q.group(0)[1:-1]
         return hide(inner) if AT_END.search(text[max(0, q.start() - 12):q.start()]) or PLAIN.fullmatch(inner) else "''"
     flat = explore.FD.sub(" ", explore.QUOTED.sub(bare, text)).replace("\\ ", hide(" "))
+    flat = explore.TESTS.sub(lambda m: m.group().replace(">", hide(">")), flat)  # 견주는 >
     flat = SUBST.sub(lambda m: m.group(1) + hide(m.group(2)), flat)
     here, outer, sep = cwd, [], ""
     for i, part in enumerate(SEP.split(flat)):
@@ -169,7 +172,8 @@ def writes(cmd, root, cwd=None):
     if not isinstance(cmd, str) or HANDOFF in cmd:
         return False
     for p, here, names in steps(cmd, cwd or root):
-        for t in TARGET.findall(p) + ([edited(p)] if SHELL_EDIT.match(p) else []):
+        said = SAYS_TEE.sub(lambda m: m.group().replace("tee", "''"), p)
+        for t in TARGET.findall(said) + ([edited(p)] if SHELL_EDIT.match(p) else []):
             t = resolve(t, names)
             if t is not None and inside(t, root, here):
                 return True
@@ -181,6 +185,21 @@ def failed(resp):
     if isinstance(resp, dict):
         resp = "\n".join(str(resp.get(k) or "") for k in ("stdout", "stderr", "output"))
     return isinstance(resp, str) and bool(FAILED_OUT.search(resp))
+
+
+def take(state):
+    """적어 둔 통과를 이 훅이 가져갔나. 함께 부른 훅 중 하나만 참이다 — 지우기로 가리지 않는 것은 macOS에서 같은 파일을 동시에
+    지우면 둘 이상이 성공하기 때문이다(12-23: 여섯이 함께 지운 4천 번 중 1,450번). 이름 바꾸기는 하나만 성공한다."""
+    mine = f"{state}.{os.getpid()}"
+    try:
+        os.rename(state, mine)
+    except OSError:  # 병렬 호출이 먼저 가져갔거나 바꿀 수 없다
+        return False
+    try:
+        os.remove(mine)
+    except OSError:  # 남아도 이름이 .json으로 끝나지 않아 통과로 읽지 않는다
+        pass
+    return True
 
 
 def shown(p):
@@ -245,9 +264,7 @@ def main():
         repo = rules.repo_root(cwd)
         if config.off("BATON_STALE_TEST", repo):
             return
-        try:
-            os.remove(state)
-        except OSError:  # 병렬 호출이 먼저 알렸거나 못 지웠다
+        if not take(state):
             continue
         import i18n
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse",

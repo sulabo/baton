@@ -7,6 +7,8 @@ import json, os, re
 
 EDIT = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 READ = {"Read", "Grep", "Glob", "LS"}
+# (( a > b )) · [[ a > b ]]의 >는 리다이렉트가 아니다(쓰기 판정 두 훅이 쓴다). [[는 명령 자리의 낱말일 때만이다 — `ls a[[]* > f`는 쓰기다. 묶음 1은 [[ 앞의 글
+TESTS = re.compile(r"\(\([^()\n]*\)\)|((?:^|[;&|(){!\n]|\b(?:if|elif|while|until|then|do|else|time)\s)[ \t]*)\[\[\s[^\n]{0,1000}?\s\]\]")
 CMD = re.compile(r"^(?:rtk\s+(?:proxy\s+)?)?(?:/usr/bin/|/bin/)?(?:cat|sed|head|tail|less|grep|rg|find|ls|tree|wc|nl|awk"
                  r"|git\s+(?:log|show|diff|status|grep|ls-files|blame))\b")
 NEUTRAL = re.compile(r"^(?:cd|echo)\b")  # 자리 옮기기·구분선 출력은 탐색을 막지도 더하지도 않는다
@@ -46,6 +48,7 @@ class _Quoted:
 QUOTED = _Quoted()  # grep "a|b" 의 | 와 > 는 명령이 아니다
 FD = re.compile(r"\d?>&\d|\d>\s*/dev/null|(?<![\d>])>\s*/dev/null")  # 2>&1 · 2>/dev/null · >/dev/null 은 파일에 쓰지 않는다
 # 끝말은 따옴표 안 전체('END X')이거나 셸 기호 전까지(END-X, \EOF)다. `((…))` 안의 `<<`는 시프트라 heredoc이 아니다
+# ponytail: 따옴표 안의 `<<`도 여는 표시로 읽는다 — `printf 'a <<\n'` 다음 줄의 명령은 본문으로 보고 지운다
 HEREDOC_OPEN = re.compile(r"""(\(\()|(\)\))|(?<!<)<<(?!<)-?[ \t]*(?:'(\w[^'\n]*)'|"(\w[^"\n]*)"|\\?(\w[^\s;&|<>()'"`$]*))""")
 WRITES = re.compile(r">|\bsed\s+-i\b|-exec\b|-delete\b")  # 리다이렉트·제자리 고치기·find로 실행하기는 읽기가 아니다
 TOKEN_KEYS = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
