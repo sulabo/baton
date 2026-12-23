@@ -7,7 +7,7 @@
 (hooks/handoff-check.py BASH_EVENTS). 백그라운드 실행은 시작만 한 것이라 통과로 치지 않는다.
 고침 = 편집 도구, 또는 파일을 쓰는 셸 명령(writes). 저장소 밖 파일과 HANDOFF.md는 세지 않는다(인계서는 턴 끝에 늘 고친다).
 통과는 테스트를 돌린 저장소(작업 사본)마다 하나씩 적고, 그 저장소 안을 고쳤을 때만 알린다 — 다른 작업 사본을 고친 것은 그 통과와
-상관없다. 알림은 통과 한 번에 한 번 — 적어 둔 통과를 지우는 데 성공한 훅만 알려, 병렬 도구 호출의 훅이 함께 돌아도 하나만 알린다.
+상관없다. 알림은 통과 한 번에 한 번 — 적어 둔 통과를 가져간(take) 훅만 알려, 병렬 도구 호출의 훅이 함께 돌아도 하나만 알린다.
 서브에이전트(agent_id)는 본 대화와 따로 센다. 끄기: BATON_STALE_TEST=off.
 종료 코드 0이어도 결과 글에 실패 표지(FAILED_OUT)가 있으면 통과로 치지 않는다 — 파이프 끝(`| tail`·`| grep`)이나 뒤 명령
 (`; echo $?`)이 성공하면 실패도 여기로 온다(12-14 실사용 2/2 오판).
@@ -184,6 +184,21 @@ def failed(resp):
     return isinstance(resp, str) and bool(FAILED_OUT.search(resp))
 
 
+def take(state):
+    """적어 둔 통과를 이 훅이 가져갔나. 함께 부른 훅 중 하나만 참이다 — 지우기로 가리지 않는 것은 macOS에서 같은 파일을 동시에
+    지우면 둘 이상이 성공하기 때문이다(12-23: 여섯이 함께 지운 4천 번 중 1,450번). 이름 바꾸기는 하나만 성공한다."""
+    mine = f"{state}.{os.getpid()}"
+    try:
+        os.rename(state, mine)
+    except OSError:  # 병렬 호출이 먼저 가져갔거나 바꿀 수 없다
+        return False
+    try:
+        os.remove(mine)
+    except OSError:  # 남아도 이름이 .json으로 끝나지 않아 통과로 읽지 않는다
+        pass
+    return True
+
+
 def shown(p):
     p = " ".join("…" if show(w) != w else w for w in p.split()).replace("''", "…").replace("`", "'")
     return p if len(p) <= 80 else p[:79] + "…"
@@ -246,9 +261,7 @@ def main():
         repo = rules.repo_root(cwd)
         if config.off("BATON_STALE_TEST", repo):
             return
-        try:
-            os.remove(state)
-        except OSError:  # 병렬 호출이 먼저 알렸거나 못 지웠다
+        if not take(state):
             continue
         import i18n
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse",

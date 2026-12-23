@@ -291,6 +291,26 @@ class HookTest(unittest.TestCase):
             out = list(ex.map(lambda i: self.run_hook(self.edit(f"p{i}.py")), range(6)))
         self.assertEqual(sum(map(bool, out)), 1, out)
 
+    def test_only_one_of_the_hooks_running_together_takes_a_pass(self):
+        # 12-23: 위 테스트가 가끔 두 번 알렸다 — macOS는 같은 파일을 동시에 지운 호출 여럿에 성공을 준다. 가져가는 순간만 맞춰 되풀이한다
+        import threading
+        state, rounds, gate, won = os.path.join(self.root, "main.0.json"), 300, threading.Barrier(6, timeout=60), []
+
+        def hook(first):
+            for i in range(rounds):
+                if first:
+                    open(state, "w").close()
+                gate.wait()
+                if st.take(state):
+                    won.append(i)
+                gate.wait()
+        threads = [threading.Thread(target=hook, args=(n == 0,)) for n in range(6)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(won, list(range(rounds)))
+
     def test_the_notice_names_the_test_not_the_first_command(self):  # 12-23 실사용: 23번 중 10번은 적힌 명령에 테스트가 없었다
         for cmd, want in ((f"cd {self.root} && git diff > /tmp/x && python3 -m unittest lib.test_a 2>&1 | tail -1", "`python3 -m unittest lib.test_a`"),
                           ("python3 - <<'E'\nx\nE\npytest -k 'a or b' -q", "`pytest -k … -q`")):
