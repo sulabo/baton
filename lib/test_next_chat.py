@@ -99,11 +99,14 @@ class Take(Base):
         self.stop_note()  # 끝난 뒤의 턴에서 묻는다
         self.assertIsNotNone(next_chat.take(SID))
 
-    def test_a_question_left_over_from_before_compaction_is_dropped(self):
+    def test_compaction_while_waiting_only_puts_the_question_off(self):
+        """미뤄 둔 사이 요약되면 묻지 않고, 다시 문턱을 넘으면 묻는다 — split의 문턱 표시가 남아 offer는 다시 오지 않는다."""
+        self.offer({**IDLE, "background_tasks": [{"id": "1"}]})
         for context in (80_000, None):
-            self.offer({**IDLE, "background_tasks": [{"id": "1"}]})
             self.stop_note(context=context)
             self.assertIsNone(next_chat.take(SID))
+        self.stop_note(context=460_000)
+        self.assertIsNotNone(next_chat.take(SID))
 
     def test_switch_off_and_unwritable_state(self):
         self.offer()
@@ -157,6 +160,17 @@ class Ready(Base):
 
     def tearDownState(self):
         os.remove(next_chat.state_file(SID))
+
+    def test_only_the_time_changed(self):
+        """더 적을 것이 없던 인계서 — 프롬프트가 부탁한 대로 첫 줄에 시각만 적어도 넘어가고, 작성일도 그대로 읽힌다."""
+        import rules
+        for lang in ("ko", "en"):
+            self.assertIn("HH:MM", next_chat.texts(lang, "x", self.handoff)["prompt"])
+        self.saving()
+        new = GOOD.replace("2026-12-22", "2026-12-22 14:05")
+        self.write(new); self.stop_note()
+        self.assertEqual(next_chat.ready(SID), {"ok": True})
+        self.assertEqual(rules.WRITTEN.search(new.splitlines()[0]).group(1), "2026-12-22")
 
     def test_changed_by_another_window(self):
         self.saving()

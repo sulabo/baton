@@ -86,10 +86,8 @@ def note_stop(sid, data, context, wrote):
     그 인계서를 썼나(다른 창이 고친 것을 이 대화가 저장한 것으로 보지 않게)."""
     d = load(sid)
     if d.get("state") == "offered":
-        if (context() or 0) <= d.get("band", 0):  # 미뤄 둔 사이 자동 요약됐다 — 낡은 질문은 버린다
-            d = {}
-        else:
-            d["busy"] = busy(data)
+        # 미뤄 둔 사이 자동 요약됐으면 다시 문턱을 넘을 때까지 묻지 않는다. 버리면 안 된다 — 문턱은 한 번만 알리므로 offer가 다시 오지 않는다
+        d["busy"] = busy(data) or (context() or 0) <= d.get("band", 0)
     elif d.get("state") == "saving":
         import handoff_check
         path = handoff(d)
@@ -102,10 +100,12 @@ def note_stop(sid, data, context, wrote):
 
 
 def texts(lang, label, path):
+    # 시각을 적게 하는 까닭: 질문을 미룬 사이 인계서를 이미 썼으면 더 적을 것이 없는데, ready는 이 턴에 고친 것만 믿는다
     if lang == "ko":
         return {"question": f"대화가 {label}을 넘었어요. 인계서를 저장하고 새 대화로 이어 갈까요?",
                 "header": "새 대화", "yes": "새 대화로 이어 가기", "no": "지금은 안 함",
                 "prompt": f"인계서({path})를 지금 상태로 갱신해 줘. 곧 새 대화에서 이어 갈 거라, 아직 안 적은 결정과 다음 할 일도 적어 줘. "
+                          "더 적을 것이 없으면 첫 줄의 작성일 뒤에 지금 시각(HH:MM)만 적어 줘. "
                           "서브에이전트에 맡기지 말고 직접 고치고, 다른 일이나 커밋은 하지 마.",
                 "resume": "이어서",
                 "kept": "그사이 다른 요청이나 알림이 왔거나 쓰던 글이 있어서 대화를 비우지 않았어요. 넘어가려면 /clear를 입력하고 \"이어서\"라고 해 보세요.",
@@ -114,7 +114,8 @@ def texts(lang, label, path):
     return {"question": f"This conversation passed {label}. Save a handoff and continue in a new conversation?",
             "header": "New chat", "yes": "Continue in a new one", "no": "Not now",
             "prompt": f"Update the handoff ({path}) to the current state. I'm about to continue in a new conversation, so include "
-                      "decisions and next steps that aren't written down yet. Edit it yourself instead of delegating, do nothing else, and don't commit.",
+                      "decisions and next steps that aren't written down yet. If nothing is missing, just put the current time (HH:MM) "
+                      "after the date on its first line. Edit it yourself instead of delegating, do nothing else, and don't commit.",
             "resume": "where were we",
             "kept": "Another request or notification came in, or you have a draft, so the conversation was not cleared. To move, type /clear and say "
                     "\"where were we\".",

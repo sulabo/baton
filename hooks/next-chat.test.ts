@@ -45,6 +45,7 @@ function world(on: On, w: World) {
     return { result: { questions: e.questions, answers: { [T.question]: w.answer } } } as never
   })
   on('prompt.submit', async (_, e) => { did.push(`prompt ${e.text}`); await once('submit'); return { text: e.text } })
+  on('prompt.fill', (_, e) => { did.push(`fill ${e.text}`); return { isFilled: true } })
   on('command.run', async (_, e) => {
     did.push(`/${e.command}`)
     id = 's2'
@@ -83,13 +84,19 @@ test('고르면 저장하고, 판정이 ok면 비우고 이어 간다', async ($
   expect(k.did.slice(2)).toEqual(['/clear', 'action moved', 'prompt 이어서'])
 })
 
-for (const [name, answer] of [['안 함', T.no], ['Esc', undefined], ['직접 쓴 답', '나중에']] as const) {
+for (const [name, answer] of [['안 함', T.no], ['Esc', undefined]] as const) {
   test(`${name}이면 아무것도 하지 않는다`, async ($, on) => {
     const k = world(on, { answer, ready: OK })
     await first($, k)
     expect(k.did).toEqual(['asked', 'action no'])
   })
 }
+
+test('선택지 대신 직접 쓴 글은 입력칸에 남긴다', async ($, on) => {
+  const k = world(on, { answer: '이것부터 해 줘', ready: OK })
+  await first($, k)
+  expect(k.did).toEqual(['asked', 'action no', 'fill 이것부터 해 줘'])
+})
 
 for (const [name, reason, ready, log] of [
   ['저장을 멈추면', 'aborted', OK, undefined],

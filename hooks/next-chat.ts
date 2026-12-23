@@ -43,6 +43,7 @@ async function offer($: EngineInterface) {
   }
   if (answer !== t.yes) {
     await run($, 'log', id, 'no')
+    if (answer && answer !== t.no) await $.prompt.fill({ text: answer, mode: 'append' }) // "Other"에 직접 쓴 글을 잃지 않게 입력칸에 옮긴다
     return
   }
   const mine: Job = { t, id, isCancelled: false }
