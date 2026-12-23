@@ -1724,8 +1724,12 @@ def turn_loop(e, text, chat_mode, show, final=lambda t: False):
 
 
 def run(a):
+    try:
+        task = read(a.task).strip()  # before the engine: it moves the repo to a work branch
+    except (OSError, ValueError) as x:  # ValueError: not UTF-8
+        raise Stop(f"could not read the task file {a.task}: {x}")
     e = make_engine(a)
-    text = read(a.task).strip() + "\n\n" + PROTOCOL
+    text = task + "\n\n" + PROTOCOL  # after the engine: it sets the language of PROTOCOL
     try:
         retried = False
         for _ in range(a.max_chunks):

@@ -2363,5 +2363,16 @@ class Starting(Base):
         self.assertEqual(len(git(self.repo, "log", "-1", "--format=%p").split()), 2, "still a merge commit")
 
 
+    def test_run_without_a_readable_task_file_leaves_the_repo_alone(self):
+        with open(f"{self.tmp}/euc.md", "wb") as f:
+            f.write(b"\xc7\xd1\xb1\xdb\n")
+        for p in (f"{self.tmp}/nofile.md", f"{self.tmp}/euc.md", self.tmp):
+            rc, out = self.run_main("run", "--repo", self.repo, "--task", p)
+            self.assertEqual(rc, 1)
+            self.assertIn(p, out)
+            self.assertEqual(git(self.repo, "symbolic-ref", "--short", "HEAD"), "main")
+            self.assertFalse(os.path.exists(f"{self.repo}/.baton"), "no state of a run that never started")
+
+
 if __name__ == "__main__":
     unittest.main()
