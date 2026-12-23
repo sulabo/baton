@@ -616,6 +616,17 @@ class CheckKoreanPathTest(RepoCase):
         self.assertIn("경로 누락: `하위/나.ts` → 루트 상대로는 `src/하위/나.ts`", out)
 
 
+    def test_bracketed_short_name_finds_its_file(self):  # 대괄호를 글롭으로 읽어 "저장소에 없다"고 했다(12-23 검토)
+        self.write("app/[id]/[slug].tsx", "x\n"); self.write("app/[id]/pre-[slug].css", "x\n"); self.concepts(self.base)
+        self.write("CONCEPTS.md", "\n근거 `[slug].tsx:1` `[slug].css:1` `[gone].tsx:1` `app/[id]/[slug].tsx:1`\n", "a"); self.commit("map")
+        out = subprocess.run(["bash", CHECK, os.path.join(self.root, "CONCEPTS.md")],
+                             capture_output=True, text=True, env=dict(os.environ, BATON_LANG="ko")).stdout
+        self.assertIn("경로 누락: `[slug].tsx` → 루트 상대로는 `app/[id]/[slug].tsx`", out)
+        self.assertIn("약칭: `[slug].css` → 실제 파일은 `app/[id]/pre-[slug].css`", out)
+        self.assertIn("끊어진 참조: `[gone].tsx`", out)
+        self.assertNotIn("`app/[id]/[slug].tsx` →", out)
+
+
 class CheckEnglishTest(RepoCase):
     """check.sh·lib.sh의 영어 메시지."""
 
